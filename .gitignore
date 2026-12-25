@@ -20,9 +20,11 @@ tmp/
 dist/
 build/
 coverage/
+.vitest/
 **/dist/
 **/build/
 **/coverage/
+**/.vitest/
 
 # Logs
 logs/

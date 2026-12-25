@@ -15,8 +15,11 @@ export class AppError extends Error {
 
 export function formatZodFields(zodError) {
   const fields = {};
-  for (const issue of zodError.issues) {
-    const key = issue.path.join('.') || '_root';
+  const issues = Array.isArray(zodError?.issues) ? zodError.issues : [];
+  for (const issue of issues) {
+    const key = Array.isArray(issue.path) && issue.path.length
+      ? issue.path.map(String).join('.')
+      : '_root';
     if (!fields[key]) {
       fields[key] = issue.message;
     }

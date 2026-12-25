@@ -16,10 +16,14 @@ const optionalString = z
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  CLIENT_URL: z.string().url('CLIENT_URL must be a valid URL'),
-  MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
+  CLIENT_URL: z.url({ error: 'CLIENT_URL must be a valid URL' }),
+  MONGODB_URI: z.string({ error: 'MONGODB_URI is required' }).min(1, {
+    error: 'MONGODB_URI is required',
+  }),
   MONGODB_URI_TEST: optionalString,
-  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
+  JWT_SECRET: z.string({ error: 'JWT_SECRET is required' }).min(16, {
+    error: 'JWT_SECRET must be at least 16 characters',
+  }),
 
   // Seed / initial admin (used in later sections)
   ADMIN_USERNAME: optionalString,

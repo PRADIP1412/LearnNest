@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { isValidDateString } from '../../utils/date.js';
-import { isValidAcademicYear } from '../../utils/academics.js';
+import {
+  isValidAcademicYear,
+  makeAcademicEntityNameSchema,
+} from '../../utils/academics.js';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, {
   error: 'Invalid ID format',
@@ -46,11 +49,7 @@ export const listBatchesQuerySchema = z.object({
 export const createBatchSchema = z
   .object({
     courseId: objectIdSchema,
-    name: z
-      .string({ error: 'Batch name is required' })
-      .trim()
-      .min(2, { error: 'Batch name must be at least 2 characters' })
-      .max(100),
+    name: makeAcademicEntityNameSchema('Batch name'),
     academicYear: academicYearSchema,
     capacity: z.coerce
       .number({ error: 'Capacity is required' })
@@ -66,12 +65,7 @@ export const createBatchSchema = z
 export const updateBatchSchema = z
   .object({
     courseId: objectIdSchema.optional(),
-    name: z
-      .string()
-      .trim()
-      .min(2, { error: 'Batch name must be at least 2 characters' })
-      .max(100)
-      .optional(),
+    name: makeAcademicEntityNameSchema('Batch name').optional(),
     academicYear: academicYearSchema.optional(),
     capacity: z.coerce.number().int().min(1).max(1000).optional(),
     startDate: dateStringSchema,

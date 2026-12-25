@@ -84,7 +84,10 @@ const batchSchema = new Schema(
   }
 );
 
-batchSchema.index({ courseId: 1, name: 1, academicYear: 1 }, { unique: true });
+batchSchema.index(
+  { courseId: 1, name: 1, academicYear: 1 },
+  { unique: true, collation: { locale: 'en', strength: 2 } }
+);
 batchSchema.index({ 'teaching.teacherId': 1 });
 
 export const Batch = mongoose.models.Batch || mongoose.model('Batch', batchSchema);

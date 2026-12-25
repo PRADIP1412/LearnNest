@@ -373,6 +373,24 @@ export async function moveEnrollment({ actorId, enrollmentId, data }) {
         nextConcession = oldConcession;
       }
 
+      // Check target-year clash before writing so transactions abort cleanly with fewer write conflicts.
+      if (data.mode === 'promote') {
+        const clash = await Enrollment.findOne({
+          studentId: oldEnrollment.studentId,
+          academicYear: targetBatch.academicYear,
+          status: 'active',
+        })
+          .select('_id')
+          .session(session)
+          .lean();
+        if (clash) {
+          throw new AppError(
+            `Student already has an active enrollment for ${targetBatch.academicYear}.`,
+            { statusCode: 409, code: 'ALREADY_ENROLLED' }
+          );
+        }
+      }
+
       const nextStatus = data.mode === 'transfer' ? 'transferred' : 'promoted';
 
       // Atomic conditional transition guarantees double-clicks or racing admins cannot double-decrement.
@@ -418,24 +436,6 @@ export async function moveEnrollment({ actorId, enrollmentId, data }) {
           statusCode: 409,
           code: 'BATCH_FULL',
         });
-      }
-
-      // Ensure student doesn't already have an active enrollment in the target academic year.
-      if (data.mode === 'promote') {
-        const clash = await Enrollment.findOne({
-          studentId: oldEnrollment.studentId,
-          academicYear: targetBatch.academicYear,
-          status: 'active',
-        })
-          .select('_id')
-          .session(session)
-          .lean();
-        if (clash) {
-          throw new AppError(
-            `Student already has an active enrollment for ${targetBatch.academicYear}.`,
-            { statusCode: 409, code: 'ALREADY_ENROLLED' }
-          );
-        }
       }
 
       const [newEnrollment] = await Enrollment.create(

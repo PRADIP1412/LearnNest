@@ -1,12 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Archive,
   BookOpen,
   CheckCircle2,
   Edit3,
+  FileText,
   Plus,
   RotateCcw,
-  Trash2,
 } from 'lucide-react';
 import {
   Badge,
@@ -34,7 +35,7 @@ import {
 
 const TABS = [
   { value: 'courses', label: 'Courses' },
-  { value: 'subjects', label: 'Subjects & Topics' },
+  { value: 'subjects', label: 'Subjects & Syllabus' },
 ];
 
 export default function AcademicsPage() {
@@ -56,7 +57,7 @@ export default function AcademicsPage() {
   const updateSubject = useUpdateSubjectMutation();
 
   // Course modal state
-  const [courseModal, setCourseModal] = useState(null); // null | { mode: 'create' | 'edit', item? }
+  const [courseModal, setCourseModal] = useState(null);
   const [courseName, setCourseName] = useState('');
   const [courseStream, setCourseStream] = useState('');
 
@@ -64,11 +65,9 @@ export default function AcademicsPage() {
   const [subjectModal, setSubjectModal] = useState(null);
   const [subjectCourseId, setSubjectCourseId] = useState('');
   const [subjectName, setSubjectName] = useState('');
-  const [topics, setTopics] = useState([]);
-  const [newTopicName, setNewTopicName] = useState('');
 
   // Archive confirm modal
-  const [archiveTarget, setArchiveTarget] = useState(null); // { kind: 'course'|'subject', item }
+  const [archiveTarget, setArchiveTarget] = useState(null);
 
   const allCourses = coursesQuery.data?.courses || [];
   const activeCourses = allCourses.filter((c) => c.status === 'active');
@@ -112,51 +111,30 @@ export default function AcademicsPage() {
   const openCreateSubject = () => {
     setSubjectCourseId(activeCourses[0]?.id || '');
     setSubjectName('');
-    setTopics([]);
-    setNewTopicName('');
     setSubjectModal({ mode: 'create' });
   };
 
   const openEditSubject = (item) => {
     setSubjectCourseId(item.courseId);
     setSubjectName(item.name);
-    setTopics((item.topics || []).map((t) => ({ ...t })));
-    setNewTopicName('');
     setSubjectModal({ mode: 'edit', item });
-  };
-
-  const addTopicRow = () => {
-    const cleanName = newTopicName.trim();
-    if (!cleanName) return;
-    setTopics((prev) => [...prev, { name: cleanName, order: prev.length }]);
-    setNewTopicName('');
   };
 
   const handleSaveSubject = async (e) => {
     e.preventDefault();
     try {
-      const normalizedTopics = topics
-        .filter((t) => t.name.trim())
-        .map((t, idx) => ({
-          ...(t._id ? { _id: t._id } : {}),
-          name: t.name.trim(),
-          order: idx,
-        }));
-
       if (subjectModal.mode === 'create') {
         await createSubject.mutateAsync({
           courseId: subjectCourseId,
           name: subjectName.trim(),
-          topics: normalizedTopics,
         });
         toast({ tone: 'success', title: 'Subject created' });
       } else {
         await updateSubject.mutateAsync({
           id: subjectModal.item.id,
           name: subjectName.trim(),
-          topics: normalizedTopics,
         });
-        toast({ tone: 'success', title: 'Subject updated', message: 'Existing topic IDs preserved.' });
+        toast({ tone: 'success', title: 'Subject updated' });
       }
       setSubjectModal(null);
     } catch (err) {
@@ -203,7 +181,7 @@ export default function AcademicsPage() {
       label: 'Actions',
       align: 'right',
       render: (c) => (
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="secondary" leftIcon={Edit3} onClick={() => openEditCourse(c)}>
             Edit
           </Button>
@@ -222,7 +200,18 @@ export default function AcademicsPage() {
   ];
 
   const subjectColumns = [
-    { key: 'name', label: 'Subject' },
+    {
+      key: 'name',
+      label: 'Subject',
+      render: (s) => (
+        <div className="min-w-0">
+          <p className="font-semibold text-text">{s.name}</p>
+          {s.hasDraft && (
+            <Badge variant="accent" className="mt-1">Draft pending</Badge>
+          )}
+        </div>
+      ),
+    },
     {
       key: 'course',
       label: 'Course',
@@ -230,9 +219,14 @@ export default function AcademicsPage() {
         s.course ? `${s.course.name}${s.course.stream ? ` · ${s.course.stream}` : ''}` : '—',
     },
     {
-      key: 'topics',
-      label: 'Topics',
-      render: (s) => <span className="text-sm text-muted">{s.topics?.length || 0} topics</span>,
+      key: 'syllabus',
+      label: 'Syllabus',
+      render: (s) => (
+        <span className="text-sm text-muted">
+          {s.unitCount ?? 0} units · {s.topicCount ?? 0} topics
+          {s.version > 0 ? ` · v${s.version}` : ''}
+        </span>
+      ),
     },
     {
       key: 'status',
@@ -251,7 +245,14 @@ export default function AcademicsPage() {
       label: 'Actions',
       align: 'right',
       render: (s) => (
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Link
+            to={`/admin/subjects/${s.id}/syllabus`}
+            className="inline-flex h-8 items-center gap-1.5 rounded-input border border-primary/40 bg-primary/10 px-3 text-sm font-medium text-primary hover:bg-primary/15 whitespace-nowrap"
+          >
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Syllabus</span>
+          </Link>
           <Button size="sm" variant="secondary" leftIcon={Edit3} onClick={() => openEditSubject(s)}>
             Edit
           </Button>
@@ -273,7 +274,7 @@ export default function AcademicsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Academics"
-        description="Manage courses, subjects, and stable chapter topics. Records in use are archived instead of deleted."
+        description="Manage courses, subjects, and smart syllabi. Records in use are archived instead of deleted."
         actions={
           activeTab === 'courses' ? (
             <Button leftIcon={Plus} onClick={openCreateCourse}>
@@ -358,7 +359,7 @@ export default function AcademicsPage() {
             <EmptyState
               icon={BookOpen}
               title="No subjects yet"
-              description="Add subjects and topics under an active course."
+              description="Add subjects under an active course, then upload or build each syllabus."
               action={
                 activeCourses.length > 0 && (
                   <Button size="sm" onClick={openCreateSubject}>Add Subject</Button>
@@ -396,6 +397,7 @@ export default function AcademicsPage() {
             label="Course name"
             required
             placeholder="e.g. Class 11"
+            helperText="2–60 characters, must include at least one letter."
             value={courseName}
             onChange={(e) => setCourseName(e.target.value)}
           />
@@ -408,12 +410,11 @@ export default function AcademicsPage() {
         </form>
       </Modal>
 
-      {/* Subject & Topics modal */}
+      {/* Subject modal */}
       <Modal
         open={Boolean(subjectModal)}
         onClose={() => setSubjectModal(null)}
-        title={subjectModal?.mode === 'edit' ? 'Edit Subject & Topics' : 'Add Subject'}
-        size="lg"
+        title={subjectModal?.mode === 'edit' ? 'Edit Subject' : 'Add Subject'}
         footer={
           <>
             <Button variant="secondary" onClick={() => setSubjectModal(null)}>
@@ -446,60 +447,10 @@ export default function AcademicsPage() {
             label="Subject name"
             required
             placeholder="e.g. Physics"
+            helperText="2–60 characters. Manage units and topics from the Syllabus button."
             value={subjectName}
             onChange={(e) => setSubjectName(e.target.value)}
           />
-
-          <div className="space-y-2.5">
-            <p className="text-sm font-medium text-text">Topics (stable IDs preserved on edit)</p>
-            <div className="flex gap-2">
-              <Input
-                aria-label="New topic name"
-                placeholder="Add topic name..."
-                value={newTopicName}
-                onChange={(e) => setNewTopicName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addTopicRow();
-                  }
-                }}
-              />
-              <Button type="button" variant="secondary" onClick={addTopicRow}>
-                Add
-              </Button>
-            </div>
-
-            {topics.length > 0 && (
-              <ul className="space-y-2 pt-1">
-                {topics.map((topic, idx) => (
-                  <li key={topic._id || `new-${idx}`} className="flex items-center gap-2">
-                    <span className="w-6 text-xs text-muted text-right">{idx + 1}.</span>
-                    <Input
-                      aria-label={`Topic ${idx + 1}`}
-                      value={topic.name}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setTopics((prev) =>
-                          prev.map((t, i) => (i === idx ? { ...t, name: val } : t))
-                        );
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label="Remove topic"
-                      className="text-danger hover:bg-danger/10"
-                      onClick={() => setTopics((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
         </form>
       </Modal>
 

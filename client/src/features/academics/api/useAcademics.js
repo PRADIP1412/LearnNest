@@ -7,6 +7,8 @@ export const academicsKeys = {
   courseList: (params) => ['courses', 'list', params],
   subjects: ['subjects'],
   subjectList: (params) => ['subjects', 'list', params],
+  subjectDetail: (id) => ['subjects', 'detail', id],
+  syllabusCompare: (id) => ['subjects', 'compare', id],
   batches: ['batches'],
   batchList: (params) => ['batches', 'list', params],
   batchDetail: (id) => ['batches', 'detail', id],
@@ -197,6 +199,96 @@ export function useAddRemarkMutation(studentId) {
       (await apiClient.post(`/users/${studentId}/remarks`, payload)).data.remark,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: usersKeys.detail(studentId) });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+export function useSubjectQuery(id, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: academicsKeys.subjectDetail(id),
+    queryFn: async () => (await apiClient.get(`/subjects/${id}`)).data.subject,
+    enabled: Boolean(id) && enabled,
+    staleTime: 10 * 1000,
+  });
+}
+
+export function useCompareSyllabusQuery(id, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: academicsKeys.syllabusCompare(id),
+    queryFn: async () => (await apiClient.get(`/subjects/${id}/syllabus/compare`)).data,
+    enabled: Boolean(id) && enabled,
+    staleTime: 0,
+  });
+}
+
+export function useExtractSyllabusMutation(id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) =>
+      (await apiClient.post(`/subjects/${id}/syllabus/extract`, payload)).data,
+    onSuccess: (data) => {
+      qc.setQueryData(academicsKeys.subjectDetail(id), (prev) =>
+        prev ? { ...prev, revision: data.revision, draft: data.draft, affectedBatches: data.affectedBatches ?? prev.affectedBatches } : prev
+      );
+      qc.setQueryData(academicsKeys.syllabusCompare(id), {
+        revision: data.revision,
+        diff: data.diff,
+        affectedBatches: data.affectedBatches || [],
+      });
+      qc.invalidateQueries({ queryKey: academicsKeys.subjects });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+export function useSaveSyllabusDraftMutation(id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) =>
+      (await apiClient.put(`/subjects/${id}/syllabus/draft`, payload)).data,
+    onSuccess: (data) => {
+      qc.setQueryData(academicsKeys.subjectDetail(id), (prev) =>
+        prev ? { ...prev, revision: data.revision, draft: data.draft, affectedBatches: data.affectedBatches ?? prev.affectedBatches } : prev
+      );
+      qc.setQueryData(academicsKeys.syllabusCompare(id), {
+        revision: data.revision,
+        diff: data.diff,
+        affectedBatches: data.affectedBatches || [],
+      });
+      qc.invalidateQueries({ queryKey: academicsKeys.subjects });
+    },
+  });
+}
+
+export function useConfirmSyllabusMutation(id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) =>
+      (await apiClient.post(`/subjects/${id}/syllabus/confirm`, payload)).data.subject,
+    onSuccess: (subject) => {
+      qc.setQueryData(academicsKeys.subjectDetail(id), subject);
+      // Draft no longer exists after publish — remove cached compare query instead of refetching (avoids 404).
+      qc.removeQueries({ queryKey: academicsKeys.syllabusCompare(id) });
+      qc.invalidateQueries({ queryKey: academicsKeys.subjects });
+      qc.invalidateQueries({ queryKey: academicsKeys.batches });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+export function useDiscardSyllabusDraftMutation(id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      (await apiClient.delete(`/subjects/${id}/syllabus/draft`)).data,
+    onSuccess: () => {
+      qc.setQueryData(academicsKeys.subjectDetail(id), (prev) =>
+        prev ? { ...prev, draft: null } : prev
+      );
+      qc.removeQueries({ queryKey: academicsKeys.syllabusCompare(id) });
+      qc.invalidateQueries({ queryKey: academicsKeys.subjectDetail(id) });
+      qc.invalidateQueries({ queryKey: academicsKeys.subjects });
       qc.invalidateQueries({ queryKey: activityLogsKeys.all });
     },
   });

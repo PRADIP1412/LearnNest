@@ -1,4 +1,5 @@
-import { BookOpen, Layers } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BookOpen, FileText, Layers } from 'lucide-react';
 import {
   Badge,
   Card,
@@ -68,12 +69,21 @@ export default function StudentBatchPage() {
                   return (
                     <li
                       key={subj.id}
-                      className="rounded-input border border-border bg-bg p-3.5 text-sm space-y-1"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-input border border-border bg-bg p-3.5 text-sm"
                     >
-                      <p className="font-semibold text-text">{subj.name}</p>
-                      <p className="text-xs text-muted">
-                        Teacher: {teacher?.teacherName || 'To be assigned'}
-                      </p>
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-semibold text-text">{subj.name}</p>
+                        <p className="text-xs text-muted">
+                          Teacher: {teacher?.teacherName || 'To be assigned'}
+                        </p>
+                      </div>
+                      <Link
+                        to={`/syllabus/${subj.id}`}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-input border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary hover:bg-primary/15 whitespace-nowrap"
+                      >
+                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Syllabus</span>
+                      </Link>
                     </li>
                   );
                 })}

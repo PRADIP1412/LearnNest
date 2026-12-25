@@ -75,6 +75,14 @@ describe('Section 2.1 — Courses, subjects, batches, enrollments, remarks (inte
 
   beforeAll(async () => {
     await connectDB(getEnv().MONGODB_URI);
+    for (const model of [Course, Subject, Batch]) {
+      const idxs = await model.collection.indexes().catch(() => []);
+      for (const idx of idxs) {
+        if (idx.name !== '_id_' && idx.unique && !idx.collation) {
+          await model.collection.dropIndex(idx.name).catch(() => {});
+        }
+      }
+    }
     await Promise.all([
       User.syncIndexes(),
       Course.syncIndexes(),
@@ -111,33 +119,58 @@ describe('Section 2.1 — Courses, subjects, batches, enrollments, remarks (inte
       .send({ name: 'Class 11', stream: 'Science' });
     expect(dupCourse.status).toBe(409);
 
-    // Subject with topics
+    // Subject with units & topics
     const subjRes = await request(app)
       .post('/api/v1/subjects')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         courseId,
         name: 'Physics',
-        topics: [{ name: 'Kinematics' }, { name: 'Laws of Motion' }],
+        units: [
+          {
+            title: 'Mechanics',
+            topics: [
+              { name: 'Kinematics', estimatedClasses: 2 },
+              { name: 'Laws of Motion', estimatedClasses: 3 },
+            ],
+          },
+        ],
       });
     expect(subjRes.status).toBe(201);
     const subjectId = subjRes.body.data.subject.id;
-    const origTopics = subjRes.body.data.subject.topics;
+    const detail1 = await request(app)
+      .get(`/api/v1/subjects/${subjectId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(detail1.status).toBe(200);
+    const unit1 = detail1.body.data.subject.units[0];
+    const origTopics = unit1.topics;
     expect(origTopics).toHaveLength(2);
 
-    // Edit topic name & add topic — existing _id must stay identical!
-    const editSubj = await request(app)
-      .patch(`/api/v1/subjects/${subjectId}`)
+    // Edit topic name, reorder & add topic via draft -> confirm — existing _id must stay identical!
+    const saveDraft = await request(app)
+      .put(`/api/v1/subjects/${subjectId}/syllabus/draft`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        topics: [
-          { _id: origTopics[1]._id, name: 'Newton Laws', order: 0 },
-          { _id: origTopics[0]._id, name: 'Kinematics 1D', order: 1 },
-          { name: 'Work & Energy', order: 2 },
+        expectedRevision: detail1.body.data.subject.revision,
+        units: [
+          {
+            _id: unit1._id,
+            title: 'Mechanics',
+            topics: [
+              { _id: origTopics[1]._id, name: 'Newton Laws', estimatedClasses: 3 },
+              { _id: origTopics[0]._id, name: 'Kinematics 1D', estimatedClasses: 2 },
+              { name: 'Work & Energy', estimatedClasses: 2 },
+            ],
+          },
         ],
       });
-    expect(editSubj.status).toBe(200);
-    const updatedTopics = editSubj.body.data.subject.topics;
+    expect(saveDraft.status).toBe(200);
+    const pubRes = await request(app)
+      .post(`/api/v1/subjects/${subjectId}/syllabus/confirm`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ expectedRevision: saveDraft.body.data.revision });
+    expect(pubRes.status).toBe(200);
+    const updatedTopics = pubRes.body.data.subject.units[0].topics;
     expect(updatedTopics[0]._id).toBe(origTopics[1]._id);
     expect(updatedTopics[0].name).toBe('Newton Laws');
     expect(updatedTopics[1]._id).toBe(origTopics[0]._id);
@@ -556,6 +589,64 @@ describe('Section 2.1 — Courses, subjects, batches, enrollments, remarks (inte
 
     const historyCount = await Enrollment.countDocuments({ studentId: student._id });
     expect(historyCount).toBe(4); // active + transferred + promoted + left
+
+    // Step 0: GET /enrollments filters & admin-only check
+    const listRes = await request(app)
+      .get(`/api/v1/enrollments?studentId=${student._id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.data.enrollments).toHaveLength(4);
+    expect(listRes.body.meta.total).toBe(4);
+
+    // Step 0: duplicate active enrollment in same academic year across two open batches -> 409 ALREADY_ENROLLED
+    const bSecondOpen = await Batch.create({
+      courseId: c12._id,
+      name: '12-B',
+      academicYear: '2027-28',
+      capacity: 5,
+      activeCount: 0,
+    });
+    const dupYearRes = await request(app)
+      .post('/api/v1/enrollments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ studentId: String(student._id), batchId: String(bSecondOpen._id) });
+    expect(dupYearRes.status).toBe(409);
+    expect(dupYearRes.body.error.code).toBe('ALREADY_ENROLLED');
+
+    // Non-admin blocked from GET /enrollments
+    const sTok = await login(app, student.username);
+    expect(
+      (await request(app).get('/api/v1/enrollments').set('Authorization', `Bearer ${sTok}`)).status
+    ).toBe(403);
+
+    // Step 0: promote rollback when target academic year already has an active enrollment
+    const bEarlier = await Batch.create({
+      courseId: c11._id,
+      name: '11-Early',
+      academicYear: '2026-27',
+      capacity: 5,
+      activeCount: 0,
+    });
+    const sPromo = await makeUser({ username: `${PREFIX}promo_clash`, role: 'student', name: 'Promo Clash' });
+    const eEarly = await request(app)
+      .post('/api/v1/enrollments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ studentId: String(sPromo._id), batchId: String(bEarlier._id) });
+    await Enrollment.create({
+      studentId: sPromo._id,
+      batchId: bSecondOpen._id,
+      academicYear: '2027-28',
+      status: 'active',
+      from: '2027-06-01',
+    });
+    const clashPromote = await request(app)
+      .post(`/api/v1/enrollments/${eEarly.body.data.enrollment.id}/move`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ mode: 'promote', targetBatchId: String(bNextYear._id), concessionPercent: 0 });
+    expect(clashPromote.status).toBe(409);
+    expect(clashPromote.body.error.code).toBe('ALREADY_ENROLLED');
+    expect((await Batch.findById(bEarlier._id).lean()).activeCount).toBe(1);
+    expect((await Batch.findById(bNextYear._id).lean()).activeCount).toBe(1);
   });
 
   it('enforces role privacy, teacher access revocation after transfer, remarks visibility, and activity logs', async () => {

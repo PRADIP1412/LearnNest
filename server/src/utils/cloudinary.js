@@ -19,6 +19,9 @@ export const DOC_ALLOWED_MIME_TYPES = [
 ];
 export const DOC_LINK_TTL_SEC = 10 * 60; // 10 minutes
 
+export const SYLLABUS_PDF_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+export const SYLLABUS_PDF_ALLOWED_MIME_TYPES = ['application/pdf'];
+
 function ensureConfigured() {
   const env = getEnv();
   if (
@@ -48,6 +51,21 @@ export function getAvatarFolder(userId) {
 
 export function getStudentDocFolder(studentId) {
   return `learnnest/documents/${String(studentId)}`;
+}
+
+export function getSyllabusFolder(subjectId) {
+  return `learnnest/syllabus/${String(subjectId)}`;
+}
+
+export function isSyllabusPdfOwnedBySubject(publicId, subjectId) {
+  if (typeof publicId !== 'string' || !publicId.trim()) return false;
+  const prefix = `${getSyllabusFolder(subjectId)}/`;
+  const trimmed = publicId.trim();
+  return (
+    trimmed.startsWith(prefix) &&
+    !trimmed.includes('..') &&
+    trimmed.length > prefix.length
+  );
 }
 
 export function isAvatarOwnedByUser(publicId, userId) {
@@ -151,6 +169,39 @@ export function signStudentDocumentUpload({ studentId, mimeType }) {
     allowedFormats: DOC_ALLOWED_FORMATS,
     maxFileSize: DOC_MAX_BYTES,
     uploadUrl: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
+  };
+}
+
+/**
+ * Generates a signed PRIVATE (raw + type=authenticated) upload payload for subject syllabus PDFs.
+ */
+export function signSyllabusPdfUpload({ subjectId }) {
+  const env = ensureConfigured();
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = getSyllabusFolder(subjectId);
+  const publicId = `syllabus_${timestamp}.pdf`;
+  const resourceType = 'raw';
+  const type = 'authenticated';
+
+  const paramsToSign = { folder, public_id: publicId, timestamp, type };
+  const signature = cloudinary.utils.api_sign_request(
+    paramsToSign,
+    env.CLOUDINARY_API_SECRET
+  );
+
+  return {
+    cloudName: env.CLOUDINARY_CLOUD_NAME,
+    apiKey: env.CLOUDINARY_API_KEY,
+    timestamp,
+    signature,
+    folder,
+    publicId,
+    fullPublicId: `${folder}/${publicId}`,
+    resourceType,
+    type,
+    allowedFormats: ['pdf'],
+    maxFileSize: SYLLABUS_PDF_MAX_BYTES,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/raw/upload`,
   };
 }
 
@@ -297,6 +348,64 @@ export async function verifyUploadedStudentDocument({
     size: bytes,
     _format: rawFormat,
     _resourceType: resourceType,
+  };
+}
+
+/**
+ * Verifies an uploaded private syllabus PDF directly via Cloudinary Admin API.
+ * Enforces ownership, raw + authenticated type, PDF extension/format, and 10 MB max size.
+ */
+export async function verifyUploadedSyllabusPdf({ publicId, subjectId, originalName = 'syllabus.pdf' }) {
+  if (!isSyllabusPdfOwnedBySubject(publicId, subjectId)) {
+    throw new AppError('Syllabus PDF does not belong to this subject.', {
+      statusCode: 403,
+      code: 'SYLLABUS_FILE_FORBIDDEN',
+    });
+  }
+
+  ensureConfigured();
+  const trimmedId = publicId.trim();
+
+  let asset;
+  try {
+    asset = await cloudinary.api.resource(trimmedId, {
+      resource_type: 'raw',
+      type: 'authenticated',
+    });
+  } catch {
+    throw new AppError('Uploaded syllabus PDF could not be verified as a private file.', {
+      statusCode: 400,
+      code: 'SYLLABUS_FILE_NOT_FOUND',
+    });
+  }
+
+  const bytes = Number(asset?.bytes || 0);
+  const ext = String(asset?.format || trimmedId.split('.').pop() || '').toLowerCase();
+
+  if (ext !== 'pdf') {
+    await deleteCloudinaryAsset(asset.public_id, { resourceType: 'raw', type: 'authenticated' });
+    throw new AppError('Syllabus file must be a PDF.', {
+      statusCode: 400,
+      code: 'INVALID_FILE_TYPE',
+    });
+  }
+
+  if (!Number.isFinite(bytes) || bytes <= 0 || bytes > SYLLABUS_PDF_MAX_BYTES) {
+    await deleteCloudinaryAsset(asset.public_id, { resourceType: 'raw', type: 'authenticated' });
+    throw new AppError('Syllabus PDF must be 10 MB or smaller.', {
+      statusCode: 400,
+      code: 'FILE_TOO_LARGE',
+    });
+  }
+
+  const cleanName = String(originalName || 'syllabus.pdf').trim().slice(0, 120) || 'syllabus.pdf';
+
+  return {
+    url: `authenticated://raw/${asset.public_id}`,
+    publicId: asset.public_id,
+    type: 'application/pdf',
+    name: cleanName,
+    size: bytes,
   };
 }
 

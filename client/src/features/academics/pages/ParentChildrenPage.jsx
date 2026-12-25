@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Eye, Layers, Users } from 'lucide-react';
 import {
   Badge,
@@ -194,9 +195,14 @@ function ParentBatchCard({ batchSummary, onDiscover, onSelectChild, selectedChil
             {(batchSummary.teaching || []).length > 0 && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {batchSummary.teaching.map((t) => (
-                  <Badge key={`${t.subjectId}-${t.teacherId}`} variant="neutral">
-                    {t.subjectName}: {t.teacherName}
-                  </Badge>
+                  <Link
+                    key={`${t.subjectId}-${t.teacherId}`}
+                    to={`/syllabus/${t.subjectId}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-3 py-1 text-xs font-medium text-text hover:border-primary/50 hover:text-primary transition-colors"
+                  >
+                    <span>{t.subjectName}: {t.teacherName}</span>
+                    <span className="text-primary">· Syllabus</span>
+                  </Link>
                 ))}
               </div>
             )}

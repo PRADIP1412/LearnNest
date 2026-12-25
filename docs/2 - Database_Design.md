@@ -36,20 +36,23 @@ One document for the institute. (features K)
 
 ### courses
 Standard with stream. (features D1)
-- Fields: name* (Class 11), stream (Science), status active|archived
-- Indexes: name + stream unique
+- Fields: name* (Class 11, 2-60 chars), stream (Science, 2-60 chars or empty), status active|archived
+- Indexes: name + stream unique (case-insensitive collation en/strength 2)
 
 ### subjects
-Subjects and their topics. (features D1, I)
-- Fields: courseId*, name*, topics [{_id, name, order}], status
-- Indexes: courseId + name unique
+Subjects and structured smart syllabus. (features D1, I)
+- Fields: courseId*, name* (2-60 chars), status active|archived, revision (optimistic concurrency)
+- units: [{_id, title (2-200 chars), order, status active|retired, topics [{_id, name (2-200 chars), order, estimatedClasses 1-100, status active|retired}]}]
+- syllabus: {file, version, uploadedAt, uploadedBy}
+- draft (admin only, select:false): {units, sourceFile, extractionMeta, baseRevision, updatedBy, updatedAt}
+- Indexes: courseId + name unique (case-insensitive collation en/strength 2)
 
 ### batches
 Batch, teachers and weekly timetable. (features C, D)
-- Fields: courseId*, name*, academicYear*, capacity*, activeCount, startDate, endDate, status
+- Fields: courseId*, name* (2-60 chars), academicYear*, capacity*, activeCount, startDate, endDate, status
 - teaching: [{subjectId, teacherId}]
 - slots: [{_id, day 1-7, startMin, endMin, subjectId}]
-- Indexes: courseId + name + academicYear unique; teaching.teacherId
+- Indexes: courseId + name + academicYear unique (case-insensitive collation en/strength 2); teaching.teacherId
 
 ### enrollments
 Student in a batch, with history. (features B3, B4, D2)

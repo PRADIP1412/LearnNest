@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { ARCHIVABLE_STATUSES } from '../../models/Course.js';
+import {
+  makeAcademicEntityNameSchema,
+  makeOptionalStreamSchema,
+} from '../../utils/academics.js';
 
 export const courseIdParamsSchema = z.object({
   id: z.string().regex(/^[0-9a-fA-F]{24}$/, { error: 'Invalid course ID' }),
@@ -14,24 +18,15 @@ export const listCoursesQuerySchema = z.object({
 
 export const createCourseSchema = z
   .object({
-    name: z
-      .string({ error: 'Course name is required' })
-      .trim()
-      .min(2, { error: 'Course name must be at least 2 characters' })
-      .max(100),
-    stream: z.string().trim().max(100).optional().default(''),
+    name: makeAcademicEntityNameSchema('Course name'),
+    stream: makeOptionalStreamSchema().optional().default(''),
   })
   .strict();
 
 export const updateCourseSchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(2, { error: 'Course name must be at least 2 characters' })
-      .max(100)
-      .optional(),
-    stream: z.string().trim().max(100).optional(),
+    name: makeAcademicEntityNameSchema('Course name').optional(),
+    stream: makeOptionalStreamSchema().optional(),
     status: z.enum(ARCHIVABLE_STATUSES).optional(),
   })
   .strict();

@@ -44,7 +44,12 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
 | GET POST /courses, PATCH /courses/:id | A writes; All read | Archive blocked while batches are active | D1 |
-| GET POST /subjects, PATCH /subjects/:id | A writes; All read | Topics edited here; used topic cannot be removed | D1 |
+| GET POST /subjects, GET PATCH /subjects/:id | A writes; GET /:id scoped to A, teachers of subject, taking students, their parents | Summary list never leaks draft/units; syllabus read requires access; published PDF short-lived link allowed for authorised viewers | D1 |
+| POST /subjects/:id/syllabus/extract | A | PDF only, max 10 MB, Gemini extraction saved as draft only; handles timeout, 503 retry, daily limit, unreadable | D1,I |
+| PUT /subjects/:id/syllabus/draft | A | Saves draft edits (add/edit/delete/reorder/merge/split/rename-map); optimistic `revision` (`409` if stale) | D1 |
+| GET /subjects/:id/syllabus/compare | A | Diffs draft vs live (added/changed/removed, `inUse`, affected batches) | D1 |
+| POST /subjects/:id/syllabus/confirm | A | Atomic publish with `revision` check; rejects empty syllabus/unit; keeps/reactivates IDs; retires in-use, deletes unused; cleans old PDF after save | D1 |
+| DELETE /subjects/:id/syllabus/draft | A | Discards draft and cleans up orphaned draft PDF | D1 |
 | GET POST /batches, GET PATCH /batches/:id | A writes; T, S own | Teaching and slots; teacher or time clash | D2,D3 |
 | GET /enrollments, POST /enrollments | A | Batch full; already active this year | D2 |
 | POST /enrollments/:id/move | A | Transfer or promote in one transaction | B4 |

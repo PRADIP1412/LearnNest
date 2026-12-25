@@ -28,6 +28,9 @@ const courseSchema = new Schema(
   }
 );
 
-courseSchema.index({ name: 1, stream: 1 }, { unique: true });
+courseSchema.index(
+  { name: 1, stream: 1 },
+  { unique: true, collation: { locale: 'en', strength: 2 } }
+);
 
 export const Course = mongoose.models.Course || mongoose.model('Course', courseSchema);

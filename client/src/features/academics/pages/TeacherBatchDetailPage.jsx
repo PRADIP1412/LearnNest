@@ -85,9 +85,14 @@ export default function TeacherBatchDetailPage() {
       <Card title="Teaching Assignments">
         <div className="flex flex-wrap gap-2">
           {(batch.teaching || []).map((t) => (
-            <Badge key={`${t.subjectId}-${t.teacherId}`} variant="neutral">
-              {t.subjectName}: {t.teacherName}
-            </Badge>
+            <Link
+              key={`${t.subjectId}-${t.teacherId}`}
+              to={`/syllabus/${t.subjectId}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-3 py-1 text-xs font-medium text-text hover:border-primary/50 hover:text-primary transition-colors"
+            >
+              <span>{t.subjectName}: {t.teacherName}</span>
+              <span className="text-primary">· Syllabus</span>
+            </Link>
           ))}
         </div>
       </Card>

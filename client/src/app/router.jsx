@@ -26,6 +26,8 @@ const UserCreatePage = lazy(() => import('../features/users/pages/UserCreatePage
 const UserDetailPage = lazy(() => import('../features/users/pages/UserDetailPage.jsx'));
 const ActivityLogsPage = lazy(() => import('../features/activityLogs/pages/ActivityLogsPage.jsx'));
 const AcademicsPage = lazy(() => import('../features/academics/pages/AcademicsPage.jsx'));
+const SubjectSyllabusPage = lazy(() => import('../features/academics/pages/SubjectSyllabusPage.jsx'));
+const SyllabusViewPage = lazy(() => import('../features/academics/pages/SyllabusViewPage.jsx'));
 const BatchesListPage = lazy(() => import('../features/academics/pages/BatchesListPage.jsx'));
 const BatchDetailPage = lazy(() => import('../features/academics/pages/BatchDetailPage.jsx'));
 const TeacherDashboardPage = lazy(() => import('../features/dashboards/TeacherDashboardPage.jsx'));
@@ -105,6 +107,12 @@ const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       {
+        element: <RoleAwareLayout />,
+        children: [
+          { path: '/syllabus/:id', element: <LazyPage Component={SyllabusViewPage} /> },
+        ],
+      },
+      {
         path: '/admin',
         element: <RequireRole role="admin" />,
         children: [
@@ -116,6 +124,7 @@ const router = createBrowserRouter([
               { path: 'users/new', element: <LazyPage Component={UserCreatePage} /> },
               { path: 'users/:id', element: <LazyPage Component={UserDetailPage} /> },
               { path: 'academics', element: <LazyPage Component={AcademicsPage} /> },
+              { path: 'subjects/:id/syllabus', element: <LazyPage Component={SubjectSyllabusPage} /> },
               { path: 'batches', element: <LazyPage Component={BatchesListPage} /> },
               { path: 'batches/:id', element: <LazyPage Component={BatchDetailPage} /> },
               { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },

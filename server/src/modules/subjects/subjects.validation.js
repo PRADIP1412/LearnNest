@@ -1,20 +1,12 @@
 import { z } from 'zod';
+import {
+  makeAcademicEntityNameSchema,
+  makeSyllabusTitleSchema,
+} from '../../utils/academics.js';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, {
   error: 'Invalid ID format',
 });
-
-const topicInputSchema = z
-  .object({
-    _id: objectIdSchema.optional(),
-    name: z
-      .string({ error: 'Topic name is required' })
-      .trim()
-      .min(1, { error: 'Topic name is required' })
-      .max(120),
-    order: z.coerce.number().int().min(0).max(1000).optional(),
-  })
-  .strict();
 
 export const subjectIdParamsSchema = z.object({
   id: objectIdSchema,
@@ -28,27 +20,65 @@ export const listSubjectsQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
 });
 
+const draftTopicSchema = z
+  .object({
+    _id: objectIdSchema.optional(),
+    mappedFromId: objectIdSchema.nullable().optional(),
+    name: makeSyllabusTitleSchema('Topic name'),
+    order: z.coerce.number().int().min(0).max(1000).optional(),
+    estimatedClasses: z.coerce
+      .number({ error: 'Estimated classes is required' })
+      .int({ error: 'Estimated classes must be a whole number' })
+      .min(1, { error: 'Estimated classes must be between 1 and 100' })
+      .max(100, { error: 'Estimated classes must be between 1 and 100' })
+      .default(1),
+    printedHours: z.coerce.number().min(0).max(500).nullable().optional(),
+    isSuggestion: z.boolean().optional(),
+  })
+  .strict();
+
+const draftUnitSchema = z
+  .object({
+    _id: objectIdSchema.optional(),
+    mappedFromId: objectIdSchema.nullable().optional(),
+    title: makeSyllabusTitleSchema('Unit title'),
+    order: z.coerce.number().int().min(0).max(1000).optional(),
+    printedHours: z.coerce.number().min(0).max(500).nullable().optional(),
+    topics: z.array(draftTopicSchema).max(300).default([]),
+  })
+  .strict();
+
 export const createSubjectSchema = z
   .object({
     courseId: objectIdSchema,
-    name: z
-      .string({ error: 'Subject name is required' })
-      .trim()
-      .min(2, { error: 'Subject name must be at least 2 characters' })
-      .max(100),
-    topics: z.array(topicInputSchema).max(200).optional().default([]),
+    name: makeAcademicEntityNameSchema('Subject name'),
+    units: z.array(draftUnitSchema).max(100).optional().default([]),
   })
   .strict();
 
 export const updateSubjectSchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(2, { error: 'Subject name must be at least 2 characters' })
-      .max(100)
-      .optional(),
-    topics: z.array(topicInputSchema).max(200).optional(),
+    name: makeAcademicEntityNameSchema('Subject name').optional(),
     status: z.enum(['active', 'archived']).optional(),
+  })
+  .strict();
+
+export const extractSyllabusSchema = z
+  .object({
+    publicId: z.string({ error: 'Uploaded PDF publicId is required' }).trim().min(1).max(300),
+    fileName: z.string().trim().max(120).optional(),
+  })
+  .strict();
+
+export const saveSyllabusDraftSchema = z
+  .object({
+    expectedRevision: z.coerce.number().int().min(0),
+    units: z.array(draftUnitSchema).max(100),
+  })
+  .strict();
+
+export const confirmSyllabusSchema = z
+  .object({
+    expectedRevision: z.coerce.number().int().min(0),
   })
   .strict();

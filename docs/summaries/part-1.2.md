@@ -77,11 +77,12 @@
 ## 6. Not done, known issues, assumptions
 - The two post-browser fixes (`RoleShell.jsx` duplicate mobile `Profile` item and `ProfilePage.jsx` `<Link>` semantics) passed `npm run build` but were not re-checked in a second browser pass.
 - Real Cloudinary direct upload from browser and real Brevo email delivery were not run end-to-end in 1.2 (covered via mocks/stubs in integration tests).
-- `server/.env` has `ADMIN_EMAIL=<SET_ADMIN_EMAIL>` placeholder; `npm run seed:admin` against the main database was not run yet until you set a real email.
+- **Live admin seed & login check**: **PASS** — `ADMIN_EMAIL` configured; `npm run seed:admin` created `admin` (`status: "active"`, `mustChangePassword: true`); API `GET /api/v1/health` returned `200 OK` (`database: "connected"`); login route returned `401` on dummy wrong password with CORS origin `http://localhost:5173`; client `/login` returned `200 OK`; user confirmed working end-to-end.
+- **External services (`npm run check:services`, latest re-run)**: **4/6 PASS, 2/6 FAIL** — MongoDB (`1359ms`), Cloudinary (`1024ms`), Razorpay (`413ms`), LiveKit (`1125ms`) passed. Brevo (`HTTP 401`) still blocks IPv6 `2409:40c1:6439:37d0:4e8:db4f:780d:64f6`; Gemini (`503 UNAVAILABLE`) still reads `GEMINI_MODEL=gemini-3.8-flash` in `server/.env`.
 - Minor Vite build notice from `zod/v4` dependency comments (harmless Rollup annotation warnings).
 
 ## 7. Manual steps for you
-1. Replace `ADMIN_EMAIL=<SET_ADMIN_EMAIL>` in `server/.env` with your real admin email, and update `ADMIN_PASSWORD` to a strong temporary password if desired, then run `npm run seed:admin`.
-2. Finish the two `check:services` items from 1.1 if still pending (Brevo IPv6 allowlist + saved `GEMINI_MODEL`).
-3. Verify `/admin` and `/profile` at full desktop width (`>=768px`) and `360px` mobile width to confirm the fixed mobile bottom nav (`Dashboard | Profile | Menu`).
-4. Ready for Section 1, Prompt 1.3 (user management) when you say.
+1. **Brevo (external):** Authorize IPv6 `2409:40c1:6439:37d0:4e8:db4f:780d:64f6` (or disable IP restriction) at `https://app.brevo.com/security/authorised_ips`, then re-run `npm run check:services`.
+2. **Gemini (external):** Switch `GEMINI_MODEL=gemini-3.5-flash-lite` in `server/.env` (tested working with your key) or retry when `gemini-3.8-flash` demand drops.
+3. **Razorpay webhook:** Set `RAZORPAY_WEBHOOK_SECRET` in `server/.env` before Section 3.2.
+4. Ready for **Section 1, Prompt 1.3** (user management) when you say.

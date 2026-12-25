@@ -9,6 +9,8 @@ import { getISTToday, nowUTC } from './utils/date.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import meRoutes from './modules/me/me.routes.js';
 import uploadsRoutes from './modules/uploads/uploads.routes.js';
+import usersRoutes from './modules/users/users.routes.js';
+import activityLogsRoutes from './modules/activityLogs/activityLogs.routes.js';
 
 export function createApp({
   clientUrl,
@@ -75,6 +77,8 @@ export function createApp({
   );
   app.use('/api/v1/me', meRoutes);
   app.use('/api/v1/uploads', uploadsRoutes);
+  app.use('/api/v1/users', usersRoutes);
+  app.use('/api/v1/activity-logs', activityLogsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

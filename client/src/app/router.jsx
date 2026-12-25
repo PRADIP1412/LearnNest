@@ -21,6 +21,10 @@ const ChangePasswordPage = lazy(() => import('../features/auth/pages/ChangePassw
 const ProfilePage = lazy(() => import('../features/auth/pages/ProfilePage.jsx'));
 
 const AdminDashboardPage = lazy(() => import('../features/dashboards/AdminDashboardPage.jsx'));
+const UsersListPage = lazy(() => import('../features/users/pages/UsersListPage.jsx'));
+const UserCreatePage = lazy(() => import('../features/users/pages/UserCreatePage.jsx'));
+const UserDetailPage = lazy(() => import('../features/users/pages/UserDetailPage.jsx'));
+const ActivityLogsPage = lazy(() => import('../features/activityLogs/pages/ActivityLogsPage.jsx'));
 const TeacherDashboardPage = lazy(() => import('../features/dashboards/TeacherDashboardPage.jsx'));
 const StudentDashboardPage = lazy(() => import('../features/dashboards/StudentDashboardPage.jsx'));
 const ParentDashboardPage = lazy(() => import('../features/dashboards/ParentDashboardPage.jsx'));
@@ -97,7 +101,13 @@ const router = createBrowserRouter([
         children: [
           {
             element: <AdminLayout />,
-            children: [{ index: true, element: <LazyPage Component={AdminDashboardPage} /> }],
+            children: [
+              { index: true, element: <LazyPage Component={AdminDashboardPage} /> },
+              { path: 'users', element: <LazyPage Component={UsersListPage} /> },
+              { path: 'users/new', element: <LazyPage Component={UserCreatePage} /> },
+              { path: 'users/:id', element: <LazyPage Component={UserDetailPage} /> },
+              { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },
+            ],
           },
         ],
       },

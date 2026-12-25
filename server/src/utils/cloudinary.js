@@ -10,6 +10,15 @@ export const AVATAR_ALLOWED_MIME_TYPES = [
   'image/webp',
 ];
 
+export const DOC_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+export const DOC_ALLOWED_FORMATS = ['pdf', 'jpg', 'jpeg', 'png'];
+export const DOC_ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+];
+export const DOC_LINK_TTL_SEC = 10 * 60; // 10 minutes
+
 function ensureConfigured() {
   const env = getEnv();
   if (
@@ -37,9 +46,24 @@ export function getAvatarFolder(userId) {
   return `learnnest/avatars/${String(userId)}`;
 }
 
+export function getStudentDocFolder(studentId) {
+  return `learnnest/documents/${String(studentId)}`;
+}
+
 export function isAvatarOwnedByUser(publicId, userId) {
   if (typeof publicId !== 'string' || !publicId.trim()) return false;
   const prefix = `${getAvatarFolder(userId)}/`;
+  const trimmed = publicId.trim();
+  return (
+    trimmed.startsWith(prefix) &&
+    !trimmed.includes('..') &&
+    trimmed.length > prefix.length
+  );
+}
+
+export function isStudentDocOwnedByStudent(publicId, studentId) {
+  if (typeof publicId !== 'string' || !publicId.trim()) return false;
+  const prefix = `${getStudentDocFolder(studentId)}/`;
   const trimmed = publicId.trim();
   return (
     trimmed.startsWith(prefix) &&
@@ -85,6 +109,52 @@ export function signAvatarUpload({ userId }) {
 }
 
 /**
+ * Generates a signed PRIVATE (type=authenticated) upload payload for student documents.
+ * PDFs, JPGs, and PNGs are uploaded with resource_type='image' and type='authenticated'
+ * so Cloudinary blocks public CDN delivery and enforces expiring private_download_url links.
+ */
+export function signStudentDocumentUpload({ studentId, mimeType }) {
+  const env = ensureConfigured();
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = getStudentDocFolder(studentId);
+  const publicId = `doc_${timestamp}`;
+  const isPdf = mimeType === 'application/pdf';
+  const resourceType = isPdf ? 'raw' : 'image';
+  const type = 'authenticated';
+
+  // Include type='authenticated' in signed parameters so the client cannot downgrade to public upload.
+  const paramsToSign = isPdf
+    ? { folder, public_id: publicId, timestamp, type }
+    : {
+        folder,
+        public_id: publicId,
+        timestamp,
+        type,
+        allowed_formats: DOC_ALLOWED_FORMATS.join(','),
+      };
+
+  const signature = cloudinary.utils.api_sign_request(
+    paramsToSign,
+    env.CLOUDINARY_API_SECRET
+  );
+
+  return {
+    cloudName: env.CLOUDINARY_CLOUD_NAME,
+    apiKey: env.CLOUDINARY_API_KEY,
+    timestamp,
+    signature,
+    folder,
+    publicId,
+    fullPublicId: `${folder}/${publicId}`,
+    resourceType,
+    type,
+    allowedFormats: DOC_ALLOWED_FORMATS,
+    maxFileSize: DOC_MAX_BYTES,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
+  };
+}
+
+/**
  * Verifies an uploaded avatar directly with Cloudinary Admin API.
  * Never trusts client-supplied URL, type, or size.
  */
@@ -114,7 +184,7 @@ export async function verifyUploadedAvatar({ publicId, userId, originalName = 'a
   const bytes = Number(asset?.bytes || 0);
 
   if (!AVATAR_ALLOWED_FORMATS.includes(format)) {
-    await deleteCloudinaryImage(asset.public_id);
+    await deleteCloudinaryAsset(asset.public_id, { resourceType: 'image' });
     throw new AppError('Avatar must be a JPG, PNG, or WebP image.', {
       statusCode: 400,
       code: 'INVALID_FILE_TYPE',
@@ -122,7 +192,7 @@ export async function verifyUploadedAvatar({ publicId, userId, originalName = 'a
   }
 
   if (!Number.isFinite(bytes) || bytes <= 0 || bytes > AVATAR_MAX_BYTES) {
-    await deleteCloudinaryImage(asset.public_id);
+    await deleteCloudinaryAsset(asset.public_id, { resourceType: 'image' });
     throw new AppError('Avatar must be 2 MB or smaller.', {
       statusCode: 400,
       code: 'FILE_TOO_LARGE',
@@ -142,19 +212,159 @@ export async function verifyUploadedAvatar({ publicId, userId, originalName = 'a
 }
 
 /**
- * Safely deletes a previously uploaded image asset from Cloudinary.
+ * Verifies an uploaded private student document directly via Cloudinary Admin API.
+ * Enforces ownership, authenticated delivery type, PDF/JPG/PNG type, and 5 MB max size.
+ */
+export async function verifyUploadedStudentDocument({
+  publicId,
+  studentId,
+  originalName = 'document',
+}) {
+  if (!isStudentDocOwnedByStudent(publicId, studentId)) {
+    throw new AppError('Document does not belong to this student.', {
+      statusCode: 403,
+      code: 'DOCUMENT_FORBIDDEN',
+    });
+  }
+
+  ensureConfigured();
+  const trimmedId = publicId.trim();
+
+  let asset;
+  let resourceType = 'image';
+  try {
+    asset = await cloudinary.api.resource(trimmedId, {
+      resource_type: 'image',
+      type: 'authenticated',
+    });
+  } catch {
+    try {
+      asset = await cloudinary.api.resource(trimmedId, {
+        resource_type: 'raw',
+        type: 'authenticated',
+      });
+      resourceType = 'raw';
+    } catch {
+      throw new AppError('Uploaded document could not be verified as a private asset.', {
+        statusCode: 400,
+        code: 'DOCUMENT_NOT_FOUND',
+      });
+    }
+  }
+
+  const bytes = Number(asset?.bytes || 0);
+  const rawFormat = String(
+    asset?.format || (resourceType === 'raw' ? trimmedId.split('.').pop() || '' : '')
+  ).toLowerCase();
+
+  if (!DOC_ALLOWED_FORMATS.includes(rawFormat)) {
+    await deleteCloudinaryAsset(asset.public_id, {
+      resourceType,
+      type: 'authenticated',
+    });
+    throw new AppError('Document must be a PDF, JPG, or PNG file.', {
+      statusCode: 400,
+      code: 'INVALID_FILE_TYPE',
+    });
+  }
+
+  if (!Number.isFinite(bytes) || bytes <= 0 || bytes > DOC_MAX_BYTES) {
+    await deleteCloudinaryAsset(asset.public_id, {
+      resourceType,
+      type: 'authenticated',
+    });
+    throw new AppError('Document must be 5 MB or smaller.', {
+      statusCode: 400,
+      code: 'FILE_TOO_LARGE',
+    });
+  }
+
+  const mimeType =
+    rawFormat === 'pdf'
+      ? 'application/pdf'
+      : rawFormat === 'jpg'
+        ? 'image/jpeg'
+        : `image/${rawFormat}`;
+
+  const cleanName = String(originalName || 'document').trim().slice(0, 120) || 'document';
+
+  return {
+    // Store non-public reference marker; expiring download URLs are generated on demand.
+    url: `authenticated://${resourceType}/${asset.public_id}`,
+    publicId: asset.public_id,
+    type: mimeType,
+    name: cleanName,
+    size: bytes,
+    _format: rawFormat,
+    _resourceType: resourceType,
+  };
+}
+
+/**
+ * Generates a truly expiring download URL via Cloudinary's private_download_url API.
+ * Assets delivered this way bypass CDN caching and fail after expires_at.
+ */
+export function getExpiringDocumentUrl({
+  publicId,
+  mimeType,
+  urlMarker = '',
+  ttlSec = DOC_LINK_TTL_SEC,
+  attachment = false,
+}) {
+  ensureConfigured();
+  const isPdf = mimeType === 'application/pdf';
+  const resourceType = urlMarker.startsWith('authenticated://raw/')
+    ? 'raw'
+    : urlMarker.startsWith('authenticated://image/')
+      ? 'image'
+      : isPdf
+        ? 'raw'
+        : 'image';
+  const format = isPdf
+    ? 'pdf'
+    : mimeType === 'image/png'
+      ? 'png'
+      : mimeType === 'image/webp'
+        ? 'webp'
+        : 'jpg';
+  const expiresAt = Math.floor(Date.now() / 1000) + ttlSec;
+
+  // For raw assets, Cloudinary stores format inside public_id extension when uploaded raw.
+  const downloadFormat = resourceType === 'raw' ? '' : format;
+
+  return {
+    url: cloudinary.utils.private_download_url(publicId, downloadFormat, {
+      resource_type: resourceType,
+      type: 'authenticated',
+      expires_at: expiresAt,
+      attachment,
+    }),
+    expiresAt: new Date(expiresAt * 1000).toISOString(),
+  };
+}
+
+/**
+ * Safely deletes an uploaded asset from Cloudinary.
  * Logs sanitized errors and never throws.
  */
-export async function deleteCloudinaryImage(publicId) {
+export async function deleteCloudinaryAsset(
+  publicId,
+  { resourceType = 'image', type = 'upload' } = {}
+) {
   if (!publicId || typeof publicId !== 'string') return { deleted: false };
   try {
     ensureConfigured();
     const res = await cloudinary.uploader.destroy(publicId, {
-      resource_type: 'image',
+      resource_type: resourceType,
+      type,
     });
     return { deleted: res?.result === 'ok', result: res?.result };
   } catch (err) {
-    console.warn('[cloudinary] Failed to delete old asset:', err?.message || 'unknown');
+    console.warn('[cloudinary] Failed to delete asset:', err?.message || 'unknown');
     return { deleted: false };
   }
+}
+
+export function deleteCloudinaryImage(publicId) {
+  return deleteCloudinaryAsset(publicId, { resourceType: 'image', type: 'upload' });
 }

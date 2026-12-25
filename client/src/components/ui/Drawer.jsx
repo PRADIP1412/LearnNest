@@ -31,7 +31,7 @@ export function Drawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex"
+      className="fixed inset-0 z-[60] flex"
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}

@@ -42,8 +42,9 @@ export function Select({
           required={required}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={describedBy}
+          style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none' }}
           className={cn(
-            'h-10 w-full appearance-none rounded-input border bg-surface pl-3 pr-9 text-sm text-text transition-colors disabled:opacity-60 disabled:cursor-not-allowed',
+            'h-10 w-full appearance-none rounded-input border bg-surface py-0 pl-3 pr-9 text-sm leading-normal text-text transition-colors disabled:opacity-60 disabled:cursor-not-allowed',
             error ? 'border-danger' : 'border-border hover:border-muted/60',
             selectClassName
           )}

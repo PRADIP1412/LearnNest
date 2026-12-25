@@ -2,6 +2,7 @@ import {
   BookOpen,
   Calendar,
   FileBarChart2,
+  History,
   IndianRupee,
   LayoutDashboard,
   Settings,
@@ -12,7 +13,8 @@ import { RoleShell } from './RoleShell.jsx';
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { label: 'Users', icon: Users, disabled: true },
+  { to: '/admin/users', label: 'Users', icon: Users },
+  { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
   { label: 'Academics', icon: BookOpen, disabled: true },
   { label: 'Timetable', icon: Calendar, disabled: true },
   { label: 'Fees', icon: IndianRupee, disabled: true },

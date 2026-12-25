@@ -127,7 +127,7 @@ export function RoleShell({ roleLabel, badgeVariant = 'primary', navItems = [] }
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-input border border-border bg-bg text-text hover:border-primary/60 md:hidden cursor-pointer"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-input border border-border bg-bg text-text hover:border-primary/60 md:hidden cursor-pointer"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>

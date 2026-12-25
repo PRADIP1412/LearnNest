@@ -542,7 +542,10 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
       .send({ avatar: { publicId: newPublicId, name: 'fake-small.png' } });
     expect(oversizeRes.status).toBe(400);
     expect(oversizeRes.body.error.code).toBe('FILE_TOO_LARGE');
-    expect(destroySpy).toHaveBeenCalledWith(newPublicId, { resource_type: 'image' });
+    expect(destroySpy).toHaveBeenCalledWith(newPublicId, {
+      resource_type: 'image',
+      type: 'upload',
+    });
 
     // Accept valid asset, store Cloudinary metadata, and delete OLD avatar after save.
     destroySpy.mockClear();
@@ -568,6 +571,7 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
     });
     expect(destroySpy).toHaveBeenCalledWith(`learnnest/avatars/old_${TEST_PREFIX}`, {
       resource_type: 'image',
+      type: 'upload',
     });
 
     // Clearing avatar deletes the current Cloudinary asset.
@@ -578,7 +582,10 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
       .send({ avatar: null });
     expect(cleared.status).toBe(200);
     expect(cleared.body.data.user.avatar).toBeNull();
-    expect(destroySpy).toHaveBeenCalledWith(validPublicId, { resource_type: 'image' });
+    expect(destroySpy).toHaveBeenCalledWith(validPublicId, {
+      resource_type: 'image',
+      type: 'upload',
+    });
   });
 
   it('enforces role guard and rejects expired JWT tokens', async () => {

@@ -57,34 +57,41 @@ All `/users` and `/activity-logs` routes require `auth` + `requirePasswordChange
 - **`notifications`**: `userId`, `type`, `title`, `body`, `link`, `readAt`, `emailedAt`, `dedupeKey` (unique sparse), 90-day TTL on `createdAt`.
 
 ## 5. Tests run, with real results
-- **MongoDB DB-name startup guard (`env.js`, `env.test.js`)**: **PASS** — `tests/env.test.js` (`3/3` passed); running `node server/src/server.js` against URIs missing a database name exited `1` with clear errors for both `MONGODB_URI` and `MONGODB_URI_TEST`.
-- **Full Vitest + Supertest suite (`npm test`, run earlier on `learnnest_test`)**: **PASS** — `6` files, `39` tests passed (`29.56s`, `0` warnings). *(Re-run pending once MongoDB credentials in `server/.env` are fixed.)*
-- **Client production build (`npm run build`)**: **PASS** — `1862` modules transformed in `11.87s` (rebuilt after `Select.jsx`, `Tabs.jsx`, `Modal`/`Drawer`/`Toast`, and mobile header fixes).
+- **MongoDB DB-name startup guard (`env.js`, `testDb.js`, `env.test.js`)**: **PASS** — rejects missing database names and double slashes (`//dbname`) before database names; `node server/src/server.js` failed fast with clear messages when tested against invalid URIs.
+- **Full Vitest + Supertest suite (`npm test` on `learnnest_test`)**: **PASS** — `6` files, `40` tests passed (`33.89s`, `0` warnings):
+  - `tests/health.test.js`: 5 passed
+  - `tests/env.test.js`: 3 passed
+  - `tests/helpers.test.js`: 9 passed
+  - `tests/testDb.test.js`: 6 passed
+  - `tests/auth.test.js`: 9 passed
+  - `tests/users.test.js`: 8 passed
+- **Client production build (`npm run build`)**: **PASS** — `1862` modules transformed in `15.32s`.
 - **Raw hex scan on `client/src/` (excluding `styles/index.css`)**: **PASS** — `0` matches.
-- **External services (`npm run check:services`, Cloudinary upgraded to ping+upload+delete)**: **5/6 PASS, 1/6 FAIL**
-  - `FAIL` MongoDB (connect + transaction) — `bad auth : Authentication failed.` (both `MONGODB_URI` and `MONGODB_URI_TEST` in `server/.env` currently have 8-character placeholders instead of real Atlas credentials)
-  - `PASS` Cloudinary (ping + upload + delete) — `2532ms`
-  - `PASS` Razorpay (test order, 100 paise) — `451ms`
-  - `PASS` Brevo (account check) — `833ms` (`1` plan entry)
-  - `PASS` Gemini (`gemini-3.5-flash-lite`) — `1935ms`
-  - `PASS` LiveKit (list rooms) — `778ms` (`0` active rooms)
+- **Admin seed (`npm run seed:admin`)**: **PASS** — created `admin` in `learnnest` (`mustChangePassword: true`).
+- **External services (`npm run check:services`, Cloudinary upgraded to ping+upload+delete)**: **6/6 PASS**
+  - `PASS` MongoDB (connect + transaction) — `1394ms`
+  - `PASS` Cloudinary (ping + upload + delete) — `2323ms`
+  - `PASS` Razorpay (test order, 100 paise) — `339ms`
+  - `PASS` Brevo (account check) — `734ms` (`1` plan entry)
+  - `PASS` Gemini (`gemini-3.5-flash-lite`) — `4291ms`
+  - `PASS` LiveKit (list rooms) — `339ms` (`0` active rooms)
 - **Real Cloudinary upload, open, expiry & cleanup test**: **PASS**
   - Avatar (`upload`): uploaded & opened (`HTTP 200`), deleted (`ok`).
   - Private student image (`image`, `authenticated`): fresh `private_download_url` `HTTP 200`, expired link **`HTTP 401`** (`Stale request - expires_at ... has passed`), deleted (`ok`).
   - Private student PDF (`raw`, `authenticated`): fresh `private_download_url` `HTTP 200`, expired link **`HTTP 401`**, deleted (`ok`).
-- **Real Brevo password reset email test**: **SENT (`{ sent: true, skipped: false }`)** to `makwanapradip1412@gmail.com` (no password was changed; awaiting user inbox confirmation).
+- **Real Brevo password reset email test**: **PASS** — `{ sent: true, skipped: false }` to `makwanapradip1412@gmail.com`; **confirmed received by user** (no password was changed).
 - **360px visual re-check (on isolated `learnnest_test`, cleaned up: `2` users, `1` log, `1` counter deleted)**:
   - Mobile role tab scrollbar hidden & `0` horizontal overflow: **PASS**.
   - `TempPasswordModal` not overlapped by toast: **PASS**.
   - Duplicate `<select>` arrow: Chromium still rendered the native triangle with `appearance: none`, so `Select.jsx` was simplified to a single clean native arrow (no custom chevron), and mobile header subtitle was hidden below `768px` in `RoleShell.jsx`/`AppShell.jsx`. *(Rebuilt cleanly; not re-checked in a second browser pass.)*
 
 ## 6. Not done, known issues, assumptions
-- **MongoDB `check:services` (`bad auth`):** `MONGODB_URI` and `MONGODB_URI_TEST` now include `/learnnest` and `/learnnest_test`, but their username/password are currently 8-character placeholders. Once replaced with real Atlas credentials, re-run `npm run check:services`, `npm test`, and `npm run seed:admin`.
-- **Brevo email receipt:** awaiting user confirmation that the real test email arrived in `makwanapradip1412@gmail.com`.
 - `Select.jsx` single-arrow & mobile header subtitle fixes passed `npm run build`; not yet re-checked in a second browser pass.
 - `RAZORPAY_WEBHOOK_SECRET` is still `<SET_LATER>` (needed before Section 3.2).
+- Note: your earlier `seed:admin` (before DB names were restored) left one unused admin document in Atlas's default `test` database; the active database is now `learnnest`.
 
 ## 7. Manual steps for you
-1. **Fix MongoDB credentials in `server/.env`:** put your real Atlas database username and password back into `MONGODB_URI` (`/learnnest?...`) and `MONGODB_URI_TEST` (`/learnnest_test?...`).
-2. **Confirm Brevo email:** check `makwanapradip1412@gmail.com` (including Spam/Promotions) for `LearnNest password reset test (@admin)`.
-3. Reply once done so I can run the final `check:services` (`6/6`), `npm test` (`40/40`), `npm run seed:admin` into `learnnest`, and close out Section 1.3 cleanly.
+1. Optional cleanup: you may drop the unused default `test` database in MongoDB Atlas if you don't need it.
+2. Quick glance at `/admin/users` at `360px` to confirm the single native `<select>` arrow and spacious mobile header.
+3. Set `RAZORPAY_WEBHOOK_SECRET` in `server/.env` before Section 3.2.
+4. **Section 1 is fully verified (6/6 services, 40/40 tests, real Cloudinary expiry + Brevo email confirmed).** Ready for **Section 2, Prompt 2.1** whenever you say.

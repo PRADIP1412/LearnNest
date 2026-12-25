@@ -20,7 +20,11 @@ export function parseMongoTarget(uri) {
     .sort()
     .join(',');
 
-  const dbName = decodeURIComponent((match[2] || '').trim()).toLowerCase();
+  const rawDbPath = decodeURIComponent((match[2] || '').trim());
+  if (rawDbPath.startsWith('/')) {
+    throw new Error('MongoDB URI contains a double slash before the database name.');
+  }
+  const dbName = rawDbPath.toLowerCase();
 
   return { hosts, dbName };
 }

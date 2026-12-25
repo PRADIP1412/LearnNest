@@ -5,15 +5,17 @@ import {
   LayoutDashboard,
   MessageSquare,
   UserCircle,
+  Users,
   Video,
 } from 'lucide-react';
 import { RoleShell } from './RoleShell.jsx';
 
 const TEACHER_NAV = [
   { to: '/teacher', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/teacher/batches', label: 'My Batches', icon: BookOpen },
+  { to: '/teacher/students', label: 'Students', icon: Users },
   { label: 'Classes', icon: Video, disabled: true },
   { label: 'Attendance', icon: CheckSquare, disabled: true },
-  { label: 'Study Material', icon: BookOpen, disabled: true },
   { label: 'Tests', icon: ClipboardList, disabled: true },
   { label: 'Doubts', icon: MessageSquare, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },

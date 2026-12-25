@@ -4,6 +4,7 @@ import { requirePasswordChanged } from '../../middlewares/requirePasswordChanged
 import { requireRole } from '../../middlewares/requireRole.js';
 import { validate } from '../../middlewares/validate.js';
 import {
+  addRemarkController,
   createUserController,
   getUserByIdController,
   listUsersController,
@@ -11,6 +12,7 @@ import {
   updateUserController,
 } from './users.controller.js';
 import {
+  addRemarkSchema,
   createUserSchema,
   listUsersQuerySchema,
   updateUserSchema,
@@ -19,21 +21,50 @@ import {
 
 const router = Router();
 
-// Admin only in Section 1.3 (teacher access comes with batches in Section 2).
-router.use(auth, requirePasswordChanged, requireRole('admin'));
+router.use(auth, requirePasswordChanged);
 
-router.get('/', validate({ query: listUsersQuerySchema }), listUsersController);
-router.post('/', validate({ body: createUserSchema }), createUserController);
-router.get('/:id', validate({ params: userIdParamsSchema }), getUserByIdController);
+// Admin lists all; Teacher reads own actively enrolled students only.
+router.get(
+  '/',
+  requireRole('admin', 'teacher'),
+  validate({ query: listUsersQuerySchema }),
+  listUsersController
+);
+
+router.post(
+  '/',
+  requireRole('admin'),
+  validate({ body: createUserSchema }),
+  createUserController
+);
+
+// Admin full; Teacher limited own students; Parent limited linked children (visible remarks only).
+router.get(
+  '/:id',
+  requireRole('admin', 'teacher', 'parent'),
+  validate({ params: userIdParamsSchema }),
+  getUserByIdController
+);
+
 router.patch(
   '/:id',
+  requireRole('admin'),
   validate({ params: userIdParamsSchema, body: updateUserSchema }),
   updateUserController
 );
+
 router.post(
   '/:id/reset-password',
+  requireRole('admin'),
   validate({ params: userIdParamsSchema }),
   resetUserPasswordController
+);
+
+router.post(
+  '/:id/remarks',
+  requireRole('admin', 'teacher'),
+  validate({ params: userIdParamsSchema, body: addRemarkSchema }),
+  addRemarkController
 );
 
 export default router;

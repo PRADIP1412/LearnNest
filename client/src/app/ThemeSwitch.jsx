@@ -31,7 +31,8 @@ export function ThemeSwitch({ compact = false, className }) {
             aria-label={`${label} theme`}
             title={`${label} theme`}
             className={cn(
-              'inline-flex items-center justify-center gap-1.5 rounded-[6px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+              'inline-flex items-center justify-center gap-1.5 rounded-[6px] py-1.5 text-xs font-medium transition-colors cursor-pointer',
+              compact ? 'px-1.5' : 'px-2.5',
               active
                 ? 'bg-surface text-primary ln-card-shadow'
                 : 'text-muted hover:text-text'

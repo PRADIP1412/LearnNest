@@ -42,6 +42,10 @@ import {
   useUsersQuery,
 } from '../api/useUsers.js';
 import { TempPasswordModal } from '../components/TempPasswordModal.jsx';
+import {
+  AdminStudentRemarksCard,
+  TeacherAcademicCard,
+} from '../components/UserAcademicSections.jsx';
 
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
 const ALLOWED_DOC_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -462,9 +466,15 @@ export default function UserDetailPage() {
         </form>
       </Card>
 
+      {/* Teacher subjects & weekly availability */}
+      {user.role === 'teacher' && (
+        <TeacherAcademicCard user={user} updateMutation={updateMutation} />
+      )}
+
       {/* Student parents, consent, and documents */}
       {user.role === 'student' && (
         <>
+          <AdminStudentRemarksCard student={user} />
           <Card
             title="Linked Parents"
             description="Only parent accounts can be linked. One parent may be linked to multiple siblings."

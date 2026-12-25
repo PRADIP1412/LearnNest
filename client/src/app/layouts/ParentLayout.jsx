@@ -5,11 +5,13 @@ import {
   LayoutDashboard,
   MessageSquare,
   UserCircle,
+  Users,
 } from 'lucide-react';
 import { RoleShell } from './RoleShell.jsx';
 
 const PARENT_NAV = [
   { to: '/parent', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/parent/children', label: 'My Children', icon: Users },
   { label: 'Attendance', icon: CheckSquare, disabled: true },
   { label: 'Progress', icon: BarChart3, disabled: true },
   { label: 'Fees', icon: IndianRupee, disabled: true },

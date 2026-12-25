@@ -7,5 +7,6 @@ export default defineConfig({
     include: ['tests/**/*.test.js'],
     setupFiles: ['./tests/setup.js'],
     testTimeout: 15000,
+    fileParallelism: false,
   },
 });

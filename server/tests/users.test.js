@@ -108,14 +108,22 @@ describe('Section 1.3 — Users, student IDs, docs, consent, activityLogs (integ
     adminToken = await loginAs(app, adminUser.username);
   });
 
-  it('blocks non-admin roles from /users and /activity-logs', async () => {
+  it('blocks non-admin roles from admin user writes and activity logs (teacher GET /users is scoped to own students)', async () => {
     for (const role of ['teacher', 'student', 'parent']) {
       const u = await makeUser({ username: `${PREFIX}${role}`, role });
       const token = await loginAs(app, u.username);
 
-      expect(
-        (await request(app).get('/api/v1/users').set('Authorization', `Bearer ${token}`)).status
-      ).toBe(403);
+      if (role === 'teacher') {
+        const listRes = await request(app)
+          .get('/api/v1/users')
+          .set('Authorization', `Bearer ${token}`);
+        expect(listRes.status).toBe(200);
+        expect(listRes.body.data.users).toEqual([]);
+      } else {
+        expect(
+          (await request(app).get('/api/v1/users').set('Authorization', `Bearer ${token}`)).status
+        ).toBe(403);
+      }
       expect(
         (await request(app).post('/api/v1/users').set('Authorization', `Bearer ${token}`).send({}))
           .status

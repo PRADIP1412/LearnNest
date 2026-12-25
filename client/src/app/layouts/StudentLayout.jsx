@@ -1,6 +1,7 @@
 import {
   BookOpen,
   ClipboardList,
+  Layers,
   LayoutDashboard,
   MessageSquare,
   RefreshCw,
@@ -11,6 +12,7 @@ import { RoleShell } from './RoleShell.jsx';
 
 const STUDENT_NAV = [
   { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/student/batch', label: 'My Batch', icon: Layers },
   { label: 'Classes', icon: Video, disabled: true },
   { label: 'Notes & DPP', icon: BookOpen, disabled: true },
   { label: 'Tests', icon: ClipboardList, disabled: true },

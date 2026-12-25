@@ -25,9 +25,18 @@ const UsersListPage = lazy(() => import('../features/users/pages/UsersListPage.j
 const UserCreatePage = lazy(() => import('../features/users/pages/UserCreatePage.jsx'));
 const UserDetailPage = lazy(() => import('../features/users/pages/UserDetailPage.jsx'));
 const ActivityLogsPage = lazy(() => import('../features/activityLogs/pages/ActivityLogsPage.jsx'));
+const AcademicsPage = lazy(() => import('../features/academics/pages/AcademicsPage.jsx'));
+const BatchesListPage = lazy(() => import('../features/academics/pages/BatchesListPage.jsx'));
+const BatchDetailPage = lazy(() => import('../features/academics/pages/BatchDetailPage.jsx'));
 const TeacherDashboardPage = lazy(() => import('../features/dashboards/TeacherDashboardPage.jsx'));
+const TeacherBatchesPage = lazy(() => import('../features/academics/pages/TeacherBatchesPage.jsx'));
+const TeacherBatchDetailPage = lazy(() => import('../features/academics/pages/TeacherBatchDetailPage.jsx'));
+const TeacherStudentsPage = lazy(() => import('../features/academics/pages/TeacherStudentsPage.jsx'));
+const TeacherStudentDetailPage = lazy(() => import('../features/academics/pages/TeacherStudentDetailPage.jsx'));
 const StudentDashboardPage = lazy(() => import('../features/dashboards/StudentDashboardPage.jsx'));
+const StudentBatchPage = lazy(() => import('../features/academics/pages/StudentBatchPage.jsx'));
 const ParentDashboardPage = lazy(() => import('../features/dashboards/ParentDashboardPage.jsx'));
+const ParentChildrenPage = lazy(() => import('../features/academics/pages/ParentChildrenPage.jsx'));
 
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
@@ -106,6 +115,9 @@ const router = createBrowserRouter([
               { path: 'users', element: <LazyPage Component={UsersListPage} /> },
               { path: 'users/new', element: <LazyPage Component={UserCreatePage} /> },
               { path: 'users/:id', element: <LazyPage Component={UserDetailPage} /> },
+              { path: 'academics', element: <LazyPage Component={AcademicsPage} /> },
+              { path: 'batches', element: <LazyPage Component={BatchesListPage} /> },
+              { path: 'batches/:id', element: <LazyPage Component={BatchDetailPage} /> },
               { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },
             ],
           },
@@ -117,7 +129,13 @@ const router = createBrowserRouter([
         children: [
           {
             element: <TeacherLayout />,
-            children: [{ index: true, element: <LazyPage Component={TeacherDashboardPage} /> }],
+            children: [
+              { index: true, element: <LazyPage Component={TeacherDashboardPage} /> },
+              { path: 'batches', element: <LazyPage Component={TeacherBatchesPage} /> },
+              { path: 'batches/:id', element: <LazyPage Component={TeacherBatchDetailPage} /> },
+              { path: 'students', element: <LazyPage Component={TeacherStudentsPage} /> },
+              { path: 'students/:id', element: <LazyPage Component={TeacherStudentDetailPage} /> },
+            ],
           },
         ],
       },
@@ -127,7 +145,10 @@ const router = createBrowserRouter([
         children: [
           {
             element: <StudentLayout />,
-            children: [{ index: true, element: <LazyPage Component={StudentDashboardPage} /> }],
+            children: [
+              { index: true, element: <LazyPage Component={StudentDashboardPage} /> },
+              { path: 'batch', element: <LazyPage Component={StudentBatchPage} /> },
+            ],
           },
         ],
       },
@@ -137,7 +158,10 @@ const router = createBrowserRouter([
         children: [
           {
             element: <ParentLayout />,
-            children: [{ index: true, element: <LazyPage Component={ParentDashboardPage} /> }],
+            children: [
+              { index: true, element: <LazyPage Component={ParentDashboardPage} /> },
+              { path: 'children', element: <LazyPage Component={ParentChildrenPage} /> },
+            ],
           },
         ],
       },

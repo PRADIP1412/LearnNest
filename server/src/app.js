@@ -11,6 +11,10 @@ import meRoutes from './modules/me/me.routes.js';
 import uploadsRoutes from './modules/uploads/uploads.routes.js';
 import usersRoutes from './modules/users/users.routes.js';
 import activityLogsRoutes from './modules/activityLogs/activityLogs.routes.js';
+import coursesRoutes from './modules/courses/courses.routes.js';
+import subjectsRoutes from './modules/subjects/subjects.routes.js';
+import batchesRoutes from './modules/batches/batches.routes.js';
+import enrollmentsRoutes from './modules/enrollments/enrollments.routes.js';
 
 export function createApp({
   clientUrl,
@@ -79,6 +83,10 @@ export function createApp({
   app.use('/api/v1/uploads', uploadsRoutes);
   app.use('/api/v1/users', usersRoutes);
   app.use('/api/v1/activity-logs', activityLogsRoutes);
+  app.use('/api/v1/courses', coursesRoutes);
+  app.use('/api/v1/subjects', subjectsRoutes);
+  app.use('/api/v1/batches', batchesRoutes);
+  app.use('/api/v1/enrollments', enrollmentsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

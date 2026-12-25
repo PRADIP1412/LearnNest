@@ -71,11 +71,11 @@ export default function UsersListPage() {
       key: 'name',
       label: 'User',
       render: (u) => (
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
           <Avatar name={u.name} src={u.avatar?.url} size="sm" />
-          <div className="min-w-0 text-left">
+          <div className="min-w-0 flex-1 text-left">
             <p className="font-semibold text-text truncate">{u.name}</p>
-            <p className="text-xs text-muted truncate">
+            <p className="text-xs text-muted break-words sm:truncate">
               @{u.username}
               {u.admissionNo && u.admissionNo.toLowerCase() !== u.username ? ` · ${u.admissionNo}` : ''}
             </p>

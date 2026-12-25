@@ -14,12 +14,12 @@ import { cn } from '../../lib/cn.js';
 
 function Brand({ roleLabel, compact = false }) {
   return (
-    <div className="flex items-center gap-2.5 min-w-0">
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-primary text-on-primary">
-        <BookOpen className="h-5 w-5" aria-hidden="true" />
+    <div className={cn('flex items-center min-w-0', compact ? 'gap-2' : 'gap-2.5')}>
+      <span className={cn('inline-flex shrink-0 items-center justify-center rounded-input bg-primary text-on-primary', compact ? 'h-8 w-8' : 'h-9 w-9')}>
+        <BookOpen className={compact ? 'h-4 w-4' : 'h-5 w-5'} aria-hidden="true" />
       </span>
       <div className="min-w-0 leading-tight">
-        <p className="font-heading text-base font-bold text-text truncate">
+        <p className={cn('font-heading font-bold text-text truncate', compact ? 'text-sm' : 'text-base')}>
           LearnNest
         </p>
         {!compact && <p className="text-xs text-muted truncate">{roleLabel}</p>}
@@ -121,8 +121,8 @@ export function RoleShell({ roleLabel, badgeVariant = 'primary', navItems = [] }
 
       {/* Main content area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur-xs md:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-border bg-surface/95 px-3 backdrop-blur-xs md:gap-3 md:px-6">
+          <div className="flex items-center gap-2 min-w-0 md:gap-3">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}

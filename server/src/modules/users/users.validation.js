@@ -52,11 +52,36 @@ const newParentSchema = z
     }
   });
 
+const availabilitySlotSchema = z
+  .object({
+    day: z.coerce.number().int().min(1).max(7),
+    startMin: z.coerce.number().int().min(0).max(1439),
+    endMin: z.coerce.number().int().min(1).max(1440),
+  })
+  .strict()
+  .refine((slot) => slot.endMin > slot.startMin, {
+    error: 'End time must be after start time',
+    path: ['endMin'],
+  });
+
 const teacherProfileInputSchema = z
   .object({
     qualification: z.string().trim().max(150).optional(),
     experience: z.string().trim().max(100).optional(),
     joinDate: dateStringSchema,
+    subjectIds: z.array(objectIdSchema).max(50).optional(),
+    availability: z.array(availabilitySlotSchema).max(50).optional(),
+  })
+  .strict();
+
+export const addRemarkSchema = z
+  .object({
+    text: z
+      .string({ error: 'Remark text is required' })
+      .trim()
+      .min(2, { error: 'Remark must be at least 2 characters' })
+      .max(1000, { error: 'Remark must be at most 1000 characters' }),
+    visibleToParent: z.boolean().default(false),
   })
   .strict();
 
@@ -85,6 +110,7 @@ export const listUsersQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   role: z.enum(USER_ROLES).optional(),
   status: z.enum(USER_STATUSES).optional(),
+  batchId: objectIdSchema.optional(),
   search: z.string().trim().max(100).optional(),
   sort: z.enum(['newest', 'oldest', 'name', 'username']).default('newest'),
 });

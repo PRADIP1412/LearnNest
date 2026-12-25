@@ -4,6 +4,7 @@ import {
   FileBarChart2,
   History,
   IndianRupee,
+  Layers,
   LayoutDashboard,
   Settings,
   UserCircle,
@@ -14,8 +15,9 @@ import { RoleShell } from './RoleShell.jsx';
 const ADMIN_NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/admin/users', label: 'Users', icon: Users },
+  { to: '/admin/academics', label: 'Academics', icon: BookOpen },
+  { to: '/admin/batches', label: 'Batches', icon: Layers },
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
-  { label: 'Academics', icon: BookOpen, disabled: true },
   { label: 'Timetable', icon: Calendar, disabled: true },
   { label: 'Fees', icon: IndianRupee, disabled: true },
   { label: 'Reports', icon: FileBarChart2, disabled: true },

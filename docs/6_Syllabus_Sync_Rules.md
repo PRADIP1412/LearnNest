@@ -1,87 +1,57 @@
-# LearnNest — Syllabus Sync & Forecast Rules (for Prompt 2.3)
+# LearnNest — Syllabus Sync & Forecast Rules (v2 — Prompt 2.3)
 
-> Design specification only. **Do not implement in Prompt 2.2** — built in Section 2, Prompt 2.3 alongside timetable, calendar, and lectures.
+> Updated with all Prompt 2.3 rules.
 
 ---
 
 ## 1. Single Source of Truth (Calculated, Never Stored Twice)
-- Topic coverage, unit progress, batch completion percentage, student missed topics, and schedule forecasts are **always calculated dynamically** from:
-  - `subjects.units` (including `topicId`, `estimatedClasses`, and `status: active | retired`)
-  - `lectures` (valid lectures with `status !== 'cancelled'` and logged topic coverage entries)
-  - `attendance` (confirmed student presence per lecture)
-  - `enrollments` (`from`, `to`, `batchId`, `subjectIds`)
-  - `batches.slots` (weekly timetable slots)
-  - `events` (holidays, exams, and institute events)
-  - Admin-recorded **previously covered topics** per `(batchId, subjectId)` (for topics taught before onboarding to LearnNest)
-- **Never** store derived `progressPercent`, `completedCount`, `missedTopicIds`, or `forecastDate` as duplicated fields on `batches`, `subjects`, or `users`.
+- Topic coverage, unit progress, batch completion percentage, and schedule forecasts are **always calculated dynamically** from:
+  - `subjects.units` (`topicId`, `estimatedClasses`, `status: active | retired`)
+  - `lectures` (valid lectures with `status !== 'cancelled'` and logged coverage)
+  - `batches.slots` (effective-dated weekly timetable slots with `validFrom` and `validTo`)
+  - `batches.previouslyCovered` (admin-recorded pre-LearnNest coverage per batch)
+  - `batches.subjectTargets` (per-subject target dates; falls back to `batch.endDate`, else `"No target"`)
+  - `events` (any event with `blocksClasses: true` — always `true` for holidays, optional for exams and events)
+- **Never** store derived `progressPercent`, `completedCount`, or `forecastDate` as duplicated fields on `batches`, `subjects`, or `users`.
+- *Deferred to Section 4:* Student missed-topic lists wait for attendance in Section 4.
 
 ---
 
-## 2. Topic Status Calculation Rule
-For a given `(batchId, subjectId, topicId)`:
-
-1. Consider all **valid** coverage sources for that batch and subject:
-   - Non-cancelled lectures (`status !== 'cancelled'`) that are **not in the future** (`date <= todayIST`, or `startAt <= nowUTC`) and explicitly logged `topicId` as `completed` or `partial`.
-   - Any admin-recorded **previously covered** entry for `(batchId, subjectId, topicId)`.
-2. Precedence:
-   - **`completed`** if **any** valid source marked the topic `completed`.
-   - Else **`partial`** if **any** valid source marked the topic `partial`.
-   - Else **`pending`**.
-3. **Recalculation on edit or cancel:**
-   - Editing a lecture's covered topics, changing a coverage status from `completed` → `partial` (or removing a topic), or changing a lecture's status to `cancelled` immediately changes the calculated topic status on the next read — no stale counters to drift.
-4. **Retired topics:**
-   - Topics retired in a later syllabus version (`status: 'retired'`) stay in history so past lectures remain accurate, but are excluded from active completion denominators unless explicitly viewed in history mode.
-   - If a retired topic is later reactivated, it keeps the exact same `_id` so all prior lecture coverage automatically reconnects.
+## 2. Effective-Dated Timetable & Lazy Idempotent Lectures
+- Every timetable slot on `batches.slots` has `{ _id, day (1-7), startMin, endMin, subjectId, validFrom, validTo }`.
+  - Requires an assigned teacher in `batch.teaching` and `endMin > startMin` on the same day.
+  - `validFrom` cannot be in the past (`>= todayIST`). Editing or removing a slot closes the old slot (`validTo`) and adds a new one; **past classes and already-started classes today never change**.
+- Lectures are generated **lazily and idempotently** (`{ slotId, date }` unique partial index) using a per-batch **`generatedThrough`** IST date so reads only generate missing days (never relying solely on a daily job, and never rescanning the full year).
+  - Never generates before `max(batch.startDate, slot.validFrom)` or after `min(batch.endDate, slot.validTo)`.
+- **Rescheduling** a slot lecture keeps the original row as `status: 'cancelled'` (`cancelReason: 'rescheduled'`) so it is never recreated, and creates a linked extra lecture (`isExtra: true`, `rescheduledFromId`).
 
 ---
 
-## 3. Future Lectures & Unmarked Past Lectures
-- **Future lectures cannot be marked:**
-  - Any attempt to log topic coverage (or mark completion) on a lecture whose IST date is after today (or `startAt > nowUTC`) is rejected by the server (`400 LECTURE_IN_FUTURE`).
-- **Unmarked past lectures:**
-  - Any non-cancelled past lecture (`date < todayIST`, or past its `endAt`) with **no** logged topic coverage is flagged dynamically as **`not logged`**.
-  - Surface a reminder badge/banner to the assigned teacher (or substitute) and admin so unlogged classes do not silently skew syllabus progress or forecasts.
+## 3. Coverage Logging & Topic Status Rule
+- Coverage can be logged **only after `lecture.startAt`** (`nowUTC >= startAt`), by the assigned/substitute teacher or admin, as **either**:
+  - `topics: [{ topicId, status: 'completed' | 'partial' }]`, **or**
+  - `noNewTopic: true` with `noNewTopicKind` (`revision | test | doubt | other`) and a note.
+- Coverage notes are **staff only** (admin & teacher — never returned to students or parents).
+- Logged lectures cannot be rescheduled. Cancelling or restoring a logged lecture is **admin only** with confirmation explaining the syllabus effect. Moving a lecture into the future cannot keep coverage.
+- Topic status precedence for `(batchId, subjectId, topicId)`:
+  1. **`completed`** if any valid non-cancelled logged lecture (or `previouslyCovered`) marked it `completed`.
+  2. Else **`partial`** if any valid source marked it `partial`.
+  3. Else **`pending`**.
+- Unmarked past non-cancelled lectures (`endAt < nowUTC`, `coverageLogged: false`) show **`not logged`** with a reminder. Teachers can report a past unlogged class as *"did not happen"*; admin confirms cancellation.
+- Editing or cancelling a lecture recalculates progress immediately on the next read.
+- Retired topics are excluded from active completion denominators (shown in history when covered) and reconnect automatically if reactivated with the same `_id`.
 
 ---
 
-## 4. Previously Covered Topics (Admin Backfill per Batch)
-- When a batch starts using LearnNest mid-session, an admin can record **previously covered topics** for `(batchId, subjectId)` — e.g. marking topics taught before LearnNest adoption as `completed` (with optional note / covered-before date).
-- These entries feed directly into the same topic-status precedence rule (§2) so progress and remaining-class forecasts start accurately from day one.
-- Entries are audited in `activityLogs` and never overwrite actual lecture logs.
+## 4. Blocking Calendar Events
+- `events.blocksClasses`: **always `true`** for `kind: 'holiday'`; **optional** (`false` by default) for `exam` and `event`.
+- Adding/updating a blocking event cancels matching **unlogged** lectures (`cancelledByEventId: event._id`), keeps **logged** lectures with a warning, and affects the forecast.
+- Deleting/shrinking a blocking event restores **only** lectures with `cancelledByEventId: event._id` (or reassigns to another overlapping blocking event), never manually cancelled or rescheduled lectures.
 
 ---
 
-## 5. Student Missed Topics Rule
-For a given `(studentId, subjectId)`:
-
-- A topic is considered **`missed`** if it was taught in the student's batch (via a valid, non-cancelled, logged lecture) while **either**:
-  1. The student was marked **`absent`** in confirmed attendance for that lecture, **OR**
-  2. The lecture occurred **before** the student joined that batch (`lecture.date < enrollment.from`, i.e., late admission / mid-term transfer),
-- **UNLESS** the student attended a valid lecture covering that same `topicId` elsewhere (for example, in a previous batch before transfer, an extra/remedial class, or a watched/completed catch-up session where defined by Section 4).
-- Previously covered topics recorded before `enrollment.from` are surfaced clearly as *pre-enrollment topics* so teachers know the student may need catch-up support.
-
----
-
-## 6. Syllabus Completion Forecast
-For a given `(batchId, subjectId)` against a target date (e.g. exam date or `batch.endDate`):
-
-1. **Remaining estimated classes (`R`):**
-   - For each **active** topic in `subjects.units`:
-     - If `completed` → `0` remaining classes.
-     - If `partial` → `max(1, topic.estimatedClasses - loggedPartialClasses)` (always **at least `1`** remaining class for a partial topic!).
-     - If `pending` → `topic.estimatedClasses` (default `1` if unset).
-   - `R = sum(remaining classes across active topics)`.
-2. **Available future teaching slots (`A`):**
-   - Walk calendar days from `tomorrowIST` (plus today's remaining unlogged scheduled slot if still upcoming) through `targetDate` (inclusive).
-   - Count weekly timetable slots in `batches.slots` matching `(dayOfWeek, subjectId)`.
-   - Subtract:
-     - **Holidays / blocking events** from `events` (`kind: 'holiday'` or exam days blocking regular classes) that apply to this batch (`batchIds` empty = all batches, or includes `batchId`).
-     - **Cancelled lectures** already scheduled for this `(batchId, subjectId)`.
-   - Add any **extra** scheduled (non-cancelled) lectures for this `(batchId, subjectId)`.
-3. **Output:**
-   - **Projected finish date:** the IST date of the `R`-th available teaching slot (or `null` if insufficient timetable slots exist).
-   - **Slack / deficit:** `A - R` classes.
-   - **Status indicator:**
-     - `on_track` if `A >= R` (projected finish `<= targetDate`)
-     - `at_risk` if `R > A` (projected finish `> targetDate`, showing how many extra classes are needed: `R - A`).
-     - `no_schedule` if weekly slots for `(batchId, subjectId)` are empty (`A = 0` and `R > 0`).
+## 5. Syllabus Completion Forecast
+- **Target date:** `batches.subjectTargets` entry for `subjectId` → fallback `batch.endDate` → else `"no target"`.
+- **Remaining classes (`R`):** sum over active topics: `completed → 0`, `partial → max(1, estimatedClasses - loggedPartialCount)`, `pending → estimatedClasses`.
+- **Available slots (`A`):** walk from `todayIST` (unstarted/unlogged/uncancelled slots only) through `targetDate`, deduplicating every `(slotId, date)` so a slot is counted **at most once** even if both blocking-event and cancelled. Only real extra classes (`isExtra: true`, unlogged, non-cancelled, `startAt > nowUTC`) add slots.
+- **Status (shown in words, not color only):** `Completed`, `No target`, `No schedule`, `On track`, or `At risk (need X extra classes)`.

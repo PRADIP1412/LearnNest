@@ -10,6 +10,8 @@ import {
   Table,
 } from '../../../components/ui/index.js';
 import { useBatchQuery } from '../api/useAcademics.js';
+import { TimetableListCompact } from '../../schedule/components/TimetableListCompact.jsx';
+import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
 
 export default function TeacherBatchDetailPage() {
   const { id } = useParams();
@@ -107,6 +109,13 @@ export default function TeacherBatchDetailPage() {
           <Table caption="Batch students" columns={columns} rows={students} rowKey={(s) => s.studentId} />
         )}
       </Card>
+
+      <TimetableListCompact slots={batch.slots || []} title="My Weekly Timetable (this batch)" />
+
+      <div className="space-y-3">
+        <h2 className="font-heading text-lg font-semibold text-text">Syllabus Progress &amp; Forecast</h2>
+        <BatchProgressPanel batchId={batch.id} isStaff />
+      </div>
     </div>
   );
 }

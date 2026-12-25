@@ -38,11 +38,17 @@ import {
   useMoveEnrollmentMutation,
   useUpdateBatchMutation,
 } from '../api/useAcademics.js';
+import { BatchTimetablePanel } from '../../schedule/components/BatchTimetablePanel.jsx';
+import { BatchLecturesPanel } from '../../schedule/components/BatchLecturesPanel.jsx';
+import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
 
 const DETAIL_TABS = [
-  { value: 'students', label: 'Enrolled Students' },
-  { value: 'teaching', label: 'Teaching Assignment' },
-  { value: 'history', label: 'Enrollment History' },
+  { value: 'students', label: 'Students' },
+  { value: 'teaching', label: 'Teaching' },
+  { value: 'timetable', label: 'Timetable' },
+  { value: 'lectures', label: 'Lectures' },
+  { value: 'progress', label: 'Progress & Forecast' },
+  { value: 'history', label: 'History' },
 ];
 
 export default function BatchDetailPage() {
@@ -522,6 +528,18 @@ export default function BatchDetailPage() {
                 </Button>
               </div>
             </div>
+          )}
+
+          {activeTab === 'timetable' && (
+            <BatchTimetablePanel batch={batch} onReload={() => batchQuery.refetch()} />
+          )}
+
+          {activeTab === 'lectures' && (
+            <BatchLecturesPanel batch={batch} />
+          )}
+
+          {activeTab === 'progress' && (
+            <BatchProgressPanel batchId={batch.id} batch={batch} isAdmin isStaff />
           )}
 
           {activeTab === 'history' &&

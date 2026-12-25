@@ -7,11 +7,12 @@ Read with the project rules, database design (v2.2), API list and final function
 | Section | Name | Feature IDs | Prompts | Status |
 |---|---|---|---|---|
 | 1 | Foundation, login and users | A1-A5, B1, B2, B5, C1, K6, K8, K9 | 1.1, 1.2, 1.3 | Done (1.1, 1.2, 1.3 done) |
-| 2 | Academics and teachers | B4, B6, C2-C4, D1-D4 | 2.1, 2.2, 2.3, 2.4 | In progress (2.1, 2.2 done; 2.3–2.4 not started) |
+| 2 | Academics and teachers | B4, B6, C2-C4, D1-D4 | 2.1, 2.2, 2.3, 2.4 | In progress (2.1, 2.2, 2.3 done; 2.4 not started) |
 
 ### Section 2 breakdown
 - **2.1** — Courses, subjects, batches, enrollments, teacher qualifications & remarks *(Done)*
 - **2.2** — Smart syllabus: PDF upload, Gemini extraction, review editor, compare/confirm, role-scoped syllabus view *(Done)*
+- **2.3** — Timetable, calendar, lectures, syllabus sync and forecast (rules in `docs/6_Syllabus_Sync_Rules.md`) *(Done)*
 - **2.3** — Timetable, calendar, lectures, syllabus sync and forecast (rules in `docs/6_Syllabus_Sync_Rules.md`) *(Not started)*
 - **2.4** — Teacher leave and substitutes *(Not started)*
 | 3 | Fees and payments | J1-J7 | 3.1, 3.2 | Not started |

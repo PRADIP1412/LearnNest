@@ -18,6 +18,10 @@ const dateStringSchema = z
   ])
   .optional();
 
+const requiredDateSchema = z.string().refine((val) => isValidDateString(val), {
+  error: 'Date must be a valid YYYY-MM-DD value',
+});
+
 const academicYearSchema = z
   .string({ error: 'Academic year is required' })
   .trim()
@@ -74,3 +78,65 @@ export const updateBatchSchema = z
     teaching: z.array(teachingEntrySchema).max(50).optional(),
   })
   .strict();
+
+const slotInputSchema = z
+  .object({
+    _id: objectIdSchema.optional(),
+    day: z.coerce.number().int().min(1).max(7),
+    startMin: z.coerce.number().int().min(0).max(1439),
+    endMin: z.coerce.number().int().min(1).max(1440),
+    subjectId: objectIdSchema,
+  })
+  .strict()
+  .refine((val) => val.endMin > val.startMin, {
+    error: 'Slot must end after it starts on the same day',
+    path: ['endMin'],
+  });
+
+export const saveBatchSlotsSchema = z
+  .object({
+    expectedRevision: z.coerce.number().int().min(0),
+    effectiveFrom: requiredDateSchema.optional(),
+    slots: z.array(slotInputSchema).max(100),
+  })
+  .strict();
+
+export const savePreviouslyCoveredSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            subjectId: objectIdSchema,
+            topicId: objectIdSchema,
+            coveredBefore: dateStringSchema,
+            note: z.string().trim().max(300).optional().default(''),
+          })
+          .strict()
+      )
+      .max(500),
+  })
+  .strict();
+
+export const saveSubjectTargetsSchema = z
+  .object({
+    targets: z
+      .array(
+        z
+          .object({
+            subjectId: objectIdSchema,
+            targetDate: z.union([
+              z.literal(''),
+              z.null(),
+              requiredDateSchema,
+            ]),
+          })
+          .strict()
+      )
+      .max(50),
+  })
+  .strict();
+
+export const batchProgressQuerySchema = z.object({
+  subjectId: objectIdSchema.optional(),
+});

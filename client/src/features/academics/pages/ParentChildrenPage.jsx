@@ -12,6 +12,11 @@ import {
 } from '../../../components/ui/index.js';
 import { useBatchesQuery, useBatchQuery } from '../api/useAcademics.js';
 import { useUserQuery } from '../../users/api/useUsers.js';
+import {
+  TimetableListCompact,
+  UpcomingEventsCompact,
+} from '../../schedule/components/TimetableListCompact.jsx';
+import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
 
 export default function ParentChildrenPage() {
   const batchesQuery = useBatchesQuery({ limit: 50 });
@@ -206,6 +211,16 @@ function ParentBatchCard({ batchSummary, onDiscover, onSelectChild, selectedChil
                 ))}
               </div>
             )}
+            {(detailQuery.data?.slots || []).length > 0 && (
+              <div className="pt-2">
+                <TimetableListCompact slots={detailQuery.data.slots} title="Weekly Timetable" />
+              </div>
+            )}
+            <div className="pt-2 space-y-2">
+              <p className="text-xs font-semibold uppercase text-muted">Syllabus Progress &amp; Forecast</p>
+              <BatchProgressPanel batchId={batchSummary.id} isStaff={false} />
+            </div>
+            <UpcomingEventsCompact />
           </>
         )}
       </div>

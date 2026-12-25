@@ -8,6 +8,19 @@ import { AppError } from '../../middlewares/errorHandler.js';
 import { buildPaginationMeta, parsePagination } from '../../utils/pagination.js';
 import { escapeRegex } from '../../utils/academics.js';
 import { recordActivity } from '../../services/activityLog.service.js';
+import { Lecture } from '../../models/Lecture.js';
+import {
+  addDaysIST,
+  getNow,
+  getTodayIST,
+  istMinutesToUTC,
+} from '../../utils/clock.js';
+import {
+  checkRecurringSlotsClashes,
+  checkSpecificLectureClashes,
+  ensureLecturesForBatch,
+} from '../../services/schedule.service.js';
+import { computeBatchProgress } from '../../services/progress.service.js';
 
 async function validateTeachingAssignments({ courseId, teaching = [], existingTeaching = [] }) {
   if (!teaching.length) return [];
@@ -136,7 +149,23 @@ function serializeBatchSummary(batch, { courseMap, subjectMap, teacherMap }) {
     startDate: batch.startDate || '',
     endDate: batch.endDate || '',
     status: batch.status,
+    revision: batch.revision ?? 0,
+    generatedThrough: batch.generatedThrough || null,
     teaching,
+    slots: (batch.slots || []).map((s) => ({
+      _id: String(s._id),
+      day: s.day,
+      startMin: s.startMin,
+      endMin: s.endMin,
+      subjectId: String(s.subjectId),
+      subjectName: subjectMap?.get(String(s.subjectId))?.name || '',
+      validFrom: s.validFrom,
+      validTo: s.validTo || null,
+    })),
+    subjectTargets: (batch.subjectTargets || []).map((st) => ({
+      subjectId: String(st.subjectId),
+      targetDate: st.targetDate,
+    })),
     createdAt: batch.createdAt,
     updatedAt: batch.updatedAt,
   };
@@ -324,6 +353,11 @@ export async function getBatchById({ batchId, user }) {
     // Students NEVER receive classmates list, classmates' private data, concession, or remarks.
     const subjectNameMap = new Map(courseSubjects.map((s) => [String(s._id), s.name]));
     const ownSubjectIds = (myEnrollment.subjectIds || []).map(String);
+    const allowedSet = ownSubjectIds.length ? new Set(ownSubjectIds) : null;
+    if (allowedSet) {
+      summary.slots = (summary.slots || []).filter((s) => allowedSet.has(s.subjectId));
+      summary.teaching = (summary.teaching || []).filter((t) => allowedSet.has(t.subjectId));
+    }
     summary.myEnrollment = {
       id: String(myEnrollment._id),
       academicYear: myEnrollment.academicYear,
@@ -368,6 +402,12 @@ export async function getBatchById({ batchId, user }) {
       };
     });
     summary.hasEnrollmentHistory = historyCount > 0 || enrollments.length > 0;
+    summary.previouslyCovered = (batch.previouslyCovered || []).map((pc) => ({
+      subjectId: String(pc.subjectId),
+      topicId: String(pc.topicId),
+      coveredBefore: pc.coveredBefore || '',
+      note: pc.note || '',
+    }));
     return summary;
   }
 
@@ -396,6 +436,12 @@ export async function getBatchById({ batchId, user }) {
         subjectIds: (e.subjectIds || []).map(String),
       };
     });
+    const teacherSubjectSet = new Set(
+      (batch.teaching || [])
+        .filter((t) => String(t.teacherId) === String(user._id))
+        .map((t) => String(t.subjectId))
+    );
+    summary.slots = (summary.slots || []).filter((s) => teacherSubjectSet.has(s.subjectId));
     return summary;
   }
 
@@ -426,6 +472,11 @@ export async function getBatchById({ batchId, user }) {
         subjectIds: (e.subjectIds || []).map(String),
       };
     });
+    if (!childEnrollments.some((e) => !e.subjectIds || e.subjectIds.length === 0)) {
+      const allowedSet = new Set(childEnrollments.flatMap((e) => (e.subjectIds || []).map(String)));
+      summary.slots = (summary.slots || []).filter((s) => allowedSet.has(s.subjectId));
+      summary.teaching = (summary.teaching || []).filter((t) => allowedSet.has(t.subjectId));
+    }
     return summary;
   }
 
@@ -595,6 +646,99 @@ export async function updateBatch({ actorId, batchId, data }) {
     });
   }
 
+  // Handle teacher reassignment & subject removal safely against future vs past lectures.
+  const now = getNow();
+  const todayIST = getTodayIST();
+  const yesterdayIST = addDaysIST(todayIST, -1);
+
+  if (data.teaching !== undefined && existing.status === 'active') {
+    const oldTeachingMap = new Map(
+      (existing.teaching || []).map((t) => [String(t.subjectId), String(t.teacherId)])
+    );
+    const newTeachingMap = new Map(
+      updates.teaching.map((t) => [String(t.subjectId), String(t.teacherId)])
+    );
+
+    const reassignedSubjects = [];
+    const removedSubjects = [];
+    for (const [sid, oldTid] of oldTeachingMap.entries()) {
+      const nextTid = newTeachingMap.get(sid);
+      if (!nextTid) {
+        removedSubjects.push(sid);
+      } else if (nextTid !== oldTid) {
+        reassignedSubjects.push({ subjectId: sid, oldTeacherId: oldTid, newTeacherId: nextTid });
+      }
+    }
+
+    if (reassignedSubjects.length > 0 || removedSubjects.length > 0) {
+      // Materialize all past lectures FIRST so past classes keep their original teacher & history!
+      await ensureLecturesForBatch(existing._id, todayIST);
+
+      // Clash-check newly assigned teachers on all future unlogged classes before mutating.
+      for (const item of reassignedSubjects) {
+        const futureClasses = await Lecture.find({
+          batchId: existing._id,
+          subjectId: item.subjectId,
+          status: 'scheduled',
+          coverageLogged: false,
+          startAt: { $gt: now },
+        })
+          .select('_id date startMin endMin slotId')
+          .lean();
+
+        for (const fc of futureClasses) {
+          await checkSpecificLectureClashes({
+            batchId: existing._id,
+            teacherId: item.newTeacherId,
+            date: fc.date,
+            startMin: fc.startMin,
+            endMin: fc.endMin,
+            excludeLectureId: fc._id,
+          });
+        }
+      }
+
+      // Close active slots for removed subjects & remove strictly future unlogged lectures.
+      if (removedSubjects.length > 0) {
+        const removedSet = new Set(removedSubjects);
+        const nextSlots = [];
+        for (const s of existing.slots || []) {
+          if (removedSet.has(String(s.subjectId)) && (!s.validTo || s.validTo >= todayIST)) {
+            if (s.validFrom <= yesterdayIST) {
+              nextSlots.push({ ...s, validTo: yesterdayIST });
+            }
+            // else created for today/future only -> drop cleanly
+          } else {
+            nextSlots.push(s);
+          }
+        }
+        updates.slots = nextSlots;
+
+        await Lecture.deleteMany({
+          batchId: existing._id,
+          subjectId: { $in: removedSubjects.map((id) => new mongoose.Types.ObjectId(id)) },
+          status: 'scheduled',
+          coverageLogged: false,
+          startAt: { $gt: now },
+        });
+      }
+
+      // Move strictly future unlogged lectures (startAt > nowUTC) to the new teacher.
+      for (const item of reassignedSubjects) {
+        await Lecture.updateMany(
+          {
+            batchId: existing._id,
+            subjectId: new mongoose.Types.ObjectId(item.subjectId),
+            status: 'scheduled',
+            coverageLogged: false,
+            startAt: { $gt: now },
+          },
+          { $set: { teacherId: new mongoose.Types.ObjectId(item.newTeacherId) } }
+        );
+      }
+    }
+  }
+
   if (Object.keys(updates).length > 0) {
     const updated = await Batch.findByIdAndUpdate(
       batchId,
@@ -645,4 +789,397 @@ export async function updateBatch({ actorId, batchId, data }) {
   }
 
   return getBatchById({ batchId, user: { role: 'admin', _id: actorId } });
+}
+
+/**
+ * Effective-dated timetable save:
+ * - effectiveFrom cannot be in the past (>= todayIST).
+ * - Materializes lectures up through todayIST first so past & already-started classes today keep the old timetable.
+ * - Closes changed/removed old slots (`validTo = effectiveFrom - 1 day`) and inserts new slots (`validFrom = effectiveFrom`).
+ * - Requires every slot to have an assigned teacher in batch.teaching.
+ * - Rejects overlapping slots inside the batch and for the teacher across ALL batches.
+ * - Returns non-blocking availability warnings.
+ * - Enforces optimistic concurrency via `expectedRevision` (409 REVISION_CONFLICT).
+ */
+export async function saveBatchSlots({ actorId, batchId, data }) {
+  const todayIST = getTodayIST();
+  const now = getNow();
+  const effectiveFrom = data.effectiveFrom || todayIST;
+
+  if (effectiveFrom < todayIST) {
+    throw new AppError('Timetable effective date cannot be in the past.', {
+      statusCode: 400,
+      code: 'PAST_EFFECTIVE_DATE',
+      fields: { effectiveFrom: `Must be on or after ${todayIST}` },
+    });
+  }
+
+  const batch = await Batch.findById(batchId).lean();
+  if (!batch) {
+    throw new AppError('Batch not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  if (batch.status !== 'active') {
+    throw new AppError('Cannot edit timetable of an archived batch.', {
+      statusCode: 400,
+      code: 'BATCH_ARCHIVED',
+    });
+  }
+  if ((batch.revision ?? 0) !== data.expectedRevision) {
+    throw new AppError(
+      'This batch timetable was updated by someone else. Reload and try again.',
+      { statusCode: 409, code: 'REVISION_CONFLICT' }
+    );
+  }
+
+  const teachingMap = new Map(
+    (batch.teaching || []).map((t) => [String(t.subjectId), t.teacherId])
+  );
+
+  // Verify every incoming slot has an assigned teacher AND active subject.
+  const incomingSubjectIds = [...new Set(data.slots.map((s) => String(s.subjectId)))];
+  if (incomingSubjectIds.length > 0) {
+    const subjects = await Subject.find({ _id: { $in: incomingSubjectIds } })
+      .select('_id name status courseId')
+      .lean();
+    const subjectMap = new Map(subjects.map((s) => [String(s._id), s]));
+
+    for (const s of data.slots) {
+      const subj = subjectMap.get(String(s.subjectId));
+      if (!subj) {
+        throw new AppError('Subject not found for slot.', {
+          statusCode: 400,
+          code: 'INVALID_SUBJECT',
+        });
+      }
+      if (subj.status !== 'active') {
+        throw new AppError(`Subject "${subj.name}" is archived and cannot be scheduled.`, {
+          statusCode: 400,
+          code: 'SUBJECT_ARCHIVED',
+        });
+      }
+      if (!teachingMap.has(String(s.subjectId))) {
+        throw new AppError(
+          `Assign a teacher to "${subj.name}" in this batch before adding a timetable slot.`,
+          { statusCode: 400, code: 'SUBJECT_NOT_ASSIGNED' }
+        );
+      }
+    }
+  }
+
+  // Materialize all lectures through `effectiveFrom - 1` (and today's already-started ones if effectiveFrom === today)
+  // BEFORE modifying slots so past & already-started classes never change!
+  await ensureLecturesForBatch(batch._id, todayIST);
+
+  const dayBeforeEffective = addDaysIST(effectiveFrom, -1);
+  const existingOpenSlots = (batch.slots || []).filter(
+    (s) => !s.validTo || s.validTo >= effectiveFrom
+  );
+  const existingClosedSlots = (batch.slots || []).filter(
+    (s) => s.validTo && s.validTo < effectiveFrom
+  );
+
+  const existingOpenById = new Map(existingOpenSlots.map((s) => [String(s._id), s]));
+  const keptUnchangedIds = new Set();
+  const nextOpenSlots = [];
+  const closedOldSlots = [];
+
+  for (const incoming of data.slots) {
+    const existing = incoming._id ? existingOpenById.get(String(incoming._id)) : null;
+    const isUnchanged =
+      existing &&
+      existing.day === incoming.day &&
+      existing.startMin === incoming.startMin &&
+      existing.endMin === incoming.endMin &&
+      String(existing.subjectId) === String(incoming.subjectId);
+
+    if (isUnchanged) {
+      keptUnchangedIds.add(String(existing._id));
+      nextOpenSlots.push(existing);
+    } else {
+      nextOpenSlots.push({
+        _id: new mongoose.Types.ObjectId(),
+        day: incoming.day,
+        startMin: incoming.startMin,
+        endMin: incoming.endMin,
+        subjectId: new mongoose.Types.ObjectId(incoming.subjectId),
+        validFrom: effectiveFrom,
+        validTo: null,
+      });
+    }
+  }
+
+  const closedSlotIdsForCleanup = [];
+  for (const oldSlot of existingOpenSlots) {
+    if (keptUnchangedIds.has(String(oldSlot._id))) continue;
+    closedSlotIdsForCleanup.push(oldSlot._id);
+    if (oldSlot.validFrom <= dayBeforeEffective) {
+      closedOldSlots.push({ ...oldSlot, validTo: dayBeforeEffective });
+    } else if (effectiveFrom === todayIST && istMinutesToUTC(todayIST, oldSlot.startMin) <= now) {
+      // Class already started today — keep old slot closed at todayIST so its record stays valid!
+      closedOldSlots.push({ ...oldSlot, validTo: todayIST });
+    }
+  }
+
+  const teacherIds = [...new Set([...teachingMap.values()].map(String))];
+  const teachers = teacherIds.length
+    ? await User.find({ _id: { $in: teacherIds } })
+        .select('_id name teacherProfile.availability')
+        .lean()
+    : [];
+  const teacherMap = new Map(teachers.map((t) => [String(t._id), t]));
+
+  const warnings = await checkRecurringSlotsClashes({
+    batch,
+    candidateSlots: nextOpenSlots,
+    teachingMap,
+    teacherMap,
+  });
+
+  const allNextSlots = [...existingClosedSlots, ...closedOldSlots, ...nextOpenSlots];
+
+  const updated = await Batch.findOneAndUpdate(
+    { _id: batch._id, revision: data.expectedRevision },
+    { $set: { slots: allNextSlots }, $inc: { revision: 1 } },
+    { returnDocument: 'after' }
+  ).lean();
+
+  if (!updated) {
+    throw new AppError(
+      'This batch timetable was updated by someone else. Reload and try again.',
+      { statusCode: 409, code: 'REVISION_CONFLICT' }
+    );
+  }
+
+  // Delete ONLY strictly future unlogged scheduled lectures tied to closed/replaced slots.
+  if (closedSlotIdsForCleanup.length > 0) {
+    await Lecture.deleteMany({
+      batchId: batch._id,
+      slotId: { $in: closedSlotIdsForCleanup },
+      status: 'scheduled',
+      coverageLogged: false,
+      date: { $gte: effectiveFrom },
+      startAt: { $gt: now },
+    });
+  }
+
+  await recordActivity({
+    actorId,
+    action: 'batch.timetable_update',
+    entity: 'batches',
+    entityId: batch._id,
+    after: {
+      effectiveFrom,
+      openSlotCount: nextOpenSlots.length,
+      closedCount: closedSlotIdsForCleanup.length,
+    },
+  });
+
+  const freshBatch = await getBatchById({ batchId: batch._id, user: { role: 'admin', _id: actorId } });
+  return { batch: freshBatch, warnings };
+}
+
+export async function getBatchProgress({ batchId, subjectId, user }) {
+  const batch = await Batch.findById(batchId).select('_id courseId teaching status').lean();
+  if (!batch) {
+    throw new AppError('Batch not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+
+  let allowedSubjectIds = null;
+  let isStaff = false;
+
+  if (user.role === 'admin') {
+    isStaff = true;
+  } else if (user.role === 'teacher') {
+    const own = (batch.teaching || [])
+      .filter((t) => String(t.teacherId) === String(user._id))
+      .map((t) => String(t.subjectId));
+    if (!own.length) {
+      throw new AppError('You do not have access to this batch.', {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+    allowedSubjectIds = new Set(own);
+    isStaff = true;
+  } else if (user.role === 'student') {
+    const enr = await Enrollment.findOne({
+      batchId: batch._id,
+      studentId: user._id,
+      status: 'active',
+    })
+      .select('subjectIds')
+      .lean();
+    if (!enr) {
+      throw new AppError('You are not enrolled in this batch.', {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+    if (enr.subjectIds?.length) {
+      allowedSubjectIds = new Set(enr.subjectIds.map(String));
+    }
+  } else if (user.role === 'parent') {
+    const children = await User.find({
+      role: 'student',
+      'studentProfile.parentIds': user._id,
+    })
+      .select('_id')
+      .lean();
+    if (!children.length) {
+      throw new AppError('You do not have access to this batch.', {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+    const enrs = await Enrollment.find({
+      batchId: batch._id,
+      studentId: { $in: children.map((c) => c._id) },
+      status: 'active',
+    })
+      .select('subjectIds')
+      .lean();
+    if (!enrs.length) {
+      throw new AppError('None of your linked children are enrolled in this batch.', {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+    if (enrs.some((e) => !e.subjectIds || e.subjectIds.length === 0)) {
+      allowedSubjectIds = null;
+    } else {
+      allowedSubjectIds = new Set(enrs.flatMap((e) => e.subjectIds.map(String)));
+    }
+  } else {
+    throw new AppError('Forbidden.', { statusCode: 403, code: 'FORBIDDEN' });
+  }
+
+  if (subjectId) {
+    if (allowedSubjectIds && !allowedSubjectIds.has(String(subjectId))) {
+      throw new AppError('You do not have access to this subject progress.', {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+    allowedSubjectIds = new Set([String(subjectId)]);
+  }
+
+  return computeBatchProgress({
+    batchId: batch._id,
+    allowedSubjectIds,
+    isStaff,
+  });
+}
+
+export async function saveBatchPreviouslyCovered({ actorId, batchId, items }) {
+  const batch = await Batch.findById(batchId).lean();
+  if (!batch) {
+    throw new AppError('Batch not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  if (batch.status !== 'active') {
+    throw new AppError('Cannot edit previously covered topics on an archived batch.', {
+      statusCode: 400,
+      code: 'BATCH_ARCHIVED',
+    });
+  }
+
+  const uniqueSubjectIds = [...new Set(items.map((i) => String(i.subjectId)))];
+  const subjects = uniqueSubjectIds.length
+    ? await Subject.find({ _id: { $in: uniqueSubjectIds } })
+        .select('_id courseId units')
+        .lean()
+    : [];
+  const topicSetBySubject = new Map();
+  for (const s of subjects) {
+    const tset = new Set();
+    for (const u of s.units || []) {
+      for (const t of u.topics || []) tset.add(String(t._id));
+    }
+    topicSetBySubject.set(String(s._id), tset);
+  }
+
+  const seen = new Set();
+  const normalized = [];
+  for (const item of items) {
+    const key = `${item.subjectId}:${item.topicId}`;
+    if (seen.has(key)) continue;
+    const validTopics = topicSetBySubject.get(String(item.subjectId));
+    if (!validTopics || !validTopics.has(String(item.topicId))) {
+      throw new AppError('One or more selected topics do not belong to their subject.', {
+        statusCode: 400,
+        code: 'INVALID_TOPIC_ID',
+      });
+    }
+    seen.add(key);
+    normalized.push({
+      subjectId: new mongoose.Types.ObjectId(item.subjectId),
+      topicId: new mongoose.Types.ObjectId(item.topicId),
+      coveredBefore: item.coveredBefore || '',
+      note: item.note || '',
+      recordedBy: actorId,
+      recordedAt: getNow(),
+    });
+  }
+
+  await Batch.updateOne(
+    { _id: batch._id },
+    { $set: { previouslyCovered: normalized } }
+  );
+
+  await recordActivity({
+    actorId,
+    action: 'batch.previously_covered_update',
+    entity: 'batches',
+    entityId: batch._id,
+    after: { count: normalized.length },
+  });
+
+  return getBatchById({ batchId: batch._id, user: { role: 'admin', _id: actorId } });
+}
+
+export async function saveBatchSubjectTargets({ actorId, batchId, targets }) {
+  const batch = await Batch.findById(batchId).lean();
+  if (!batch) {
+    throw new AppError('Batch not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  if (batch.status !== 'active') {
+    throw new AppError('Cannot update target dates on an archived batch.', {
+      statusCode: 400,
+      code: 'BATCH_ARCHIVED',
+    });
+  }
+
+  const assignedSet = new Set((batch.teaching || []).map((t) => String(t.subjectId)));
+  const cleaned = [];
+  const seen = new Set();
+  for (const t of targets) {
+    if (!t.targetDate) continue;
+    const sid = String(t.subjectId);
+    if (!assignedSet.has(sid)) {
+      throw new AppError('Target date can only be set for subjects assigned to this batch.', {
+        statusCode: 400,
+        code: 'SUBJECT_NOT_ASSIGNED',
+      });
+    }
+    if (seen.has(sid)) continue;
+    seen.add(sid);
+    cleaned.push({
+      subjectId: new mongoose.Types.ObjectId(sid),
+      targetDate: t.targetDate,
+    });
+  }
+
+  await Batch.updateOne(
+    { _id: batch._id },
+    { $set: { subjectTargets: cleaned } }
+  );
+
+  await recordActivity({
+    actorId,
+    action: 'batch.subject_targets_update',
+    entity: 'batches',
+    entityId: batch._id,
+    after: { count: cleaned.length },
+  });
+
+  return getBatchById({ batchId: batch._id, user: { role: 'admin', _id: actorId } });
 }

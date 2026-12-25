@@ -6,13 +6,21 @@ import { validate } from '../../middlewares/validate.js';
 import {
   createBatchController,
   getBatchByIdController,
+  getBatchProgressController,
   listBatchesController,
+  saveBatchPreviouslyCoveredController,
+  saveBatchSlotsController,
+  saveBatchSubjectTargetsController,
   updateBatchController,
 } from './batches.controller.js';
 import {
   batchIdParamsSchema,
+  batchProgressQuerySchema,
   createBatchSchema,
   listBatchesQuerySchema,
+  saveBatchSlotsSchema,
+  savePreviouslyCoveredSchema,
+  saveSubjectTargetsSchema,
   updateBatchSchema,
 } from './batches.validation.js';
 
@@ -33,6 +41,29 @@ router.patch(
   requireRole('admin'),
   validate({ params: batchIdParamsSchema, body: updateBatchSchema }),
   updateBatchController
+);
+router.put(
+  '/:id/slots',
+  requireRole('admin'),
+  validate({ params: batchIdParamsSchema, body: saveBatchSlotsSchema }),
+  saveBatchSlotsController
+);
+router.get(
+  '/:id/progress',
+  validate({ params: batchIdParamsSchema, query: batchProgressQuerySchema }),
+  getBatchProgressController
+);
+router.put(
+  '/:id/previously-covered',
+  requireRole('admin'),
+  validate({ params: batchIdParamsSchema, body: savePreviouslyCoveredSchema }),
+  saveBatchPreviouslyCoveredController
+);
+router.put(
+  '/:id/subject-targets',
+  requireRole('admin'),
+  validate({ params: batchIdParamsSchema, body: saveSubjectTargetsSchema }),
+  saveBatchSubjectTargetsController
 );
 
 export default router;

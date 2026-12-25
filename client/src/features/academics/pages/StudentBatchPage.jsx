@@ -9,6 +9,11 @@ import {
   Skeleton,
 } from '../../../components/ui/index.js';
 import { useBatchesQuery, useBatchQuery } from '../api/useAcademics.js';
+import {
+  TimetableListCompact,
+  UpcomingEventsCompact,
+} from '../../schedule/components/TimetableListCompact.jsx';
+import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
 
 export default function StudentBatchPage() {
   const batchesQuery = useBatchesQuery({ limit: 5 });
@@ -90,6 +95,13 @@ export default function StudentBatchPage() {
               </ul>
             )}
           </Card>
+
+          <TimetableListCompact slots={batch.slots || []} />
+          <UpcomingEventsCompact />
+          <div className="space-y-3">
+            <h2 className="font-heading text-lg font-semibold text-text">Syllabus Progress &amp; Forecast</h2>
+            <BatchProgressPanel batchId={batch.id} isStaff={false} />
+          </div>
         </div>
       )}
     </div>

@@ -13,8 +13,8 @@ import { RoleShell } from './RoleShell.jsx';
 const TEACHER_NAV = [
   { to: '/teacher', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/teacher/batches', label: 'My Batches', icon: BookOpen },
+  { to: '/teacher/classes', label: 'Classes', icon: Video },
   { to: '/teacher/students', label: 'Students', icon: Users },
-  { label: 'Classes', icon: Video, disabled: true },
   { label: 'Attendance', icon: CheckSquare, disabled: true },
   { label: 'Tests', icon: ClipboardList, disabled: true },
   { label: 'Doubts', icon: MessageSquare, disabled: true },

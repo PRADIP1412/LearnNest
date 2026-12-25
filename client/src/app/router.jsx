@@ -39,6 +39,9 @@ const StudentDashboardPage = lazy(() => import('../features/dashboards/StudentDa
 const StudentBatchPage = lazy(() => import('../features/academics/pages/StudentBatchPage.jsx'));
 const ParentDashboardPage = lazy(() => import('../features/dashboards/ParentDashboardPage.jsx'));
 const ParentChildrenPage = lazy(() => import('../features/academics/pages/ParentChildrenPage.jsx'));
+const CalendarPage = lazy(() => import('../features/schedule/pages/CalendarPage.jsx'));
+const TeacherClassesPage = lazy(() => import('../features/schedule/pages/TeacherClassesPage.jsx'));
+const QuickLogLecturePage = lazy(() => import('../features/schedule/pages/QuickLogLecturePage.jsx'));
 
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
@@ -110,6 +113,7 @@ const router = createBrowserRouter([
         element: <RoleAwareLayout />,
         children: [
           { path: '/syllabus/:id', element: <LazyPage Component={SyllabusViewPage} /> },
+          { path: '/teacher/lectures/:id/log', element: <LazyPage Component={QuickLogLecturePage} /> },
         ],
       },
       {
@@ -127,6 +131,7 @@ const router = createBrowserRouter([
               { path: 'subjects/:id/syllabus', element: <LazyPage Component={SubjectSyllabusPage} /> },
               { path: 'batches', element: <LazyPage Component={BatchesListPage} /> },
               { path: 'batches/:id', element: <LazyPage Component={BatchDetailPage} /> },
+              { path: 'calendar', element: <LazyPage Component={CalendarPage} /> },
               { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },
             ],
           },
@@ -142,6 +147,7 @@ const router = createBrowserRouter([
               { index: true, element: <LazyPage Component={TeacherDashboardPage} /> },
               { path: 'batches', element: <LazyPage Component={TeacherBatchesPage} /> },
               { path: 'batches/:id', element: <LazyPage Component={TeacherBatchDetailPage} /> },
+              { path: 'classes', element: <LazyPage Component={TeacherClassesPage} /> },
               { path: 'students', element: <LazyPage Component={TeacherStudentsPage} /> },
               { path: 'students/:id', element: <LazyPage Component={TeacherStudentDetailPage} /> },
             ],

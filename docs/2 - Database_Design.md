@@ -48,10 +48,12 @@ Subjects and structured smart syllabus. (features D1, I)
 - Indexes: courseId + name unique (case-insensitive collation en/strength 2)
 
 ### batches
-Batch, teachers and weekly timetable. (features C, D)
-- Fields: courseId*, name* (2-60 chars), academicYear*, capacity*, activeCount, startDate, endDate, status
+Batch, teachers, effective-dated timetable, backfill coverage and target dates. (features C, D)
+- Fields: courseId*, name* (2-60 chars), academicYear*, capacity*, activeCount, startDate, endDate, status, revision, generatedThrough (IST YYYY-MM-DD)
 - teaching: [{subjectId, teacherId}]
-- slots: [{_id, day 1-7, startMin, endMin, subjectId}]
+- slots: [{_id, day 1-7, startMin, endMin, subjectId, validFrom*, validTo}]
+- previouslyCovered: [{subjectId*, topicId*, coveredBefore, note, recordedBy, recordedAt}]
+- subjectTargets: [{subjectId*, targetDate}]
 - Indexes: courseId + name + academicYear unique (case-insensitive collation en/strength 2); teaching.teacherId
 
 ### enrollments
@@ -66,18 +68,20 @@ Leave requests. (features C3)
 
 ### events
 Academic calendar. (features D4)
-- Fields: title*, kind holiday|exam|event, fromDate*, toDate*, batchIds [] (empty means all), description
+- Fields: title*, kind holiday|exam|event, blocksClasses (always true for holiday, optional for exam/event), fromDate*, toDate*, batchIds [] (empty means all), description
 - Indexes: fromDate
 
 ## 3. Classes, Attendance and Study
 
 ### lectures
 Offline, live and recorded classes. (features C4, D, F)
-- Who and what: batchId*, subjectId*, topicId, teacherId*, substituteTeacherId, slotId, title, sharedBatchIds [] (recorded videos for more batches)
-- When: date*, startAt, endAt, status scheduled|live|completed|cancelled
+- Who and what: batchId*, subjectId*, teacherId*, substituteTeacherId, slotId, rescheduledFromId, title, isExtra, sharedBatchIds [] (recorded videos for more batches)
+- Coverage (replaces topicId): coverageLogged, topics [{topicId*, status completed|partial}], noNewTopic, noNewTopicKind revision|test|doubt|other, coverageNote (staff only), loggedBy, loggedAt
+- Cancellation: cancelledByEventId, cancelReason, cancelRequest {requestedBy, requestedAt, reason, status pending|approved|rejected, decidedBy, decidedAt}
+- When: date*, startMin, endMin, startAt*, endAt*, status scheduled|live|completed|cancelled
 - Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, youtubeId, recording file, durationSec
 - polls: [{_id, question, options [], isOpen, votes [{studentId, option}]}]
-- Indexes: slotId + date unique (when slotId exists); batchId + date; teacherId + date; substituteTeacherId + date
+- Indexes: slotId + date unique (when slotId exists); batchId + date; teacherId + date; substituteTeacherId + date; topics.topicId; cancelledByEventId (sparse)
 
 ### attendance
 One row per student per lecture. (features E)

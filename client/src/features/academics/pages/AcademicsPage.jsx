@@ -397,7 +397,7 @@ export default function AcademicsPage() {
             label="Course name"
             required
             placeholder="e.g. Class 11"
-            helperText="2–60 characters, must include at least one letter."
+            hint="2–60 characters, must include at least one letter."
             value={courseName}
             onChange={(e) => setCourseName(e.target.value)}
           />
@@ -447,7 +447,7 @@ export default function AcademicsPage() {
             label="Subject name"
             required
             placeholder="e.g. Physics"
-            helperText="2–60 characters. Manage units and topics from the Syllabus button."
+            hint="2–60 characters. Manage units and topics from the Syllabus button."
             value={subjectName}
             onChange={(e) => setSubjectName(e.target.value)}
           />

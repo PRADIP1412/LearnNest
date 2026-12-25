@@ -15,6 +15,25 @@ import coursesRoutes from './modules/courses/courses.routes.js';
 import subjectsRoutes from './modules/subjects/subjects.routes.js';
 import batchesRoutes from './modules/batches/batches.routes.js';
 import enrollmentsRoutes from './modules/enrollments/enrollments.routes.js';
+import eventsRoutes from './modules/events/events.routes.js';
+import lecturesRoutes from './modules/lectures/lectures.routes.js';
+import { Lecture } from './models/Lecture.js';
+import { Batch } from './models/Batch.js';
+import { registerSyllabusUsageChecker } from './services/syllabusUsage.service.js';
+
+registerSyllabusUsageChecker('lectures', async ({ topicId, session }) => {
+  if (!topicId) return false;
+  const q = Lecture.exists({ 'topics.topicId': topicId });
+  if (session) q.session(session);
+  return Boolean(await q);
+});
+
+registerSyllabusUsageChecker('batch_previously_covered', async ({ topicId, session }) => {
+  if (!topicId) return false;
+  const q = Batch.exists({ 'previouslyCovered.topicId': topicId });
+  if (session) q.session(session);
+  return Boolean(await q);
+});
 
 export function createApp({
   clientUrl,
@@ -87,6 +106,8 @@ export function createApp({
   app.use('/api/v1/subjects', subjectsRoutes);
   app.use('/api/v1/batches', batchesRoutes);
   app.use('/api/v1/enrollments', enrollmentsRoutes);
+  app.use('/api/v1/events', eventsRoutes);
+  app.use('/api/v1/lectures', lecturesRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

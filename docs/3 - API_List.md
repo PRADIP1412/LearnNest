@@ -50,19 +50,24 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | GET /subjects/:id/syllabus/compare | A | Diffs draft vs live (added/changed/removed, `inUse`, affected batches) | D1 |
 | POST /subjects/:id/syllabus/confirm | A | Atomic publish with `revision` check; rejects empty syllabus/unit; keeps/reactivates IDs; retires in-use, deletes unused; cleans old PDF after save | D1 |
 | DELETE /subjects/:id/syllabus/draft | A | Discards draft and cleans up orphaned draft PDF | D1 |
-| GET POST /batches, GET PATCH /batches/:id | A writes; T, S own | Teaching and slots; teacher or time clash | D2,D3 |
+| GET POST /batches, GET PATCH /batches/:id | A writes; T, S, P scoped | Teaching, capacity, lock rules | D2,D3 |
+| PUT /batches/:id/slots | A | Effective-dated slots (`validFrom >= today`), clash checks, availability warning, optimistic `revision` | D3 |
+| GET /batches/:id/progress | A, T, S, P (scoped to own subjects) | Dynamic progress & forecast (coverage notes staff only; missed topics deferred to Section 4) | D3 |
+| PUT /batches/:id/previously-covered, PUT /batches/:id/subject-targets | A | Backfill coverage & per-subject target dates | D3 |
 | GET /enrollments, POST /enrollments | A | Batch full; already active this year | D2 |
 | POST /enrollments/:id/move | A | Transfer or promote in one transaction | B4 |
 | POST /enrollments/:id/close | A | Withdraw with reason; cancels future invoices | B4 |
-| GET POST /events, PATCH DELETE /events/:id | A writes; All read | End date before start | D4 |
+| GET POST /events, PATCH DELETE /events/:id | A writes; All read | `blocksClasses` cancels/restores unlogged lectures & affects forecast | D4 |
 | GET POST /leaves, PATCH /leaves/:id | T applies; A decides | Overlapping leave; already decided | C3 |
 
 ## 5. Lectures and Attendance
 
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
-| GET POST /lectures | A, T write; S, P read | Today, upcoming, recordings; slot already created | D3,F2,F3 |
-| PATCH /lectures/:id | A, T | Cancel, substitute, YouTube link, recording | C4,D4,F5 |
+| GET POST /lectures, GET PATCH /lectures/:id | A writes; T, S, P read | Extra classes, reschedule (keeps original cancelled + creates linked extra), admin-only logged cancel/restore | D3,D4,F2,F3 |
+| PUT /lectures/:id/coverage | T (assigned/sub), A | After `startAt` only; `topics` or `noNewTopic` + note (notes staff only) | D3 |
+| POST /lectures/:id/report-cancelled | T (assigned/sub) | Reports past unlogged class did not happen | D3 |
+| POST /lectures/:id/confirm-cancel-request | A | Approves/rejects teacher cancellation report | D3 |
 | POST /lectures/:id/start, /end | T | Only the assigned or substitute teacher | F1 |
 | POST /lectures/:id/join | T, S | LiveKit token; batch members only; class not live | F1 |
 | PUT /lectures/:id/attendance | T, A | Whole list saved at once; 48-hour rule | E1,E4 |

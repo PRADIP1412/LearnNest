@@ -4,20 +4,27 @@ import { requirePasswordChanged } from '../../middlewares/requirePasswordChanged
 import { requireRole } from '../../middlewares/requireRole.js';
 import { validate } from '../../middlewares/validate.js';
 import {
+  applyBulkCoverController,
+  applyCoverActionController,
   confirmCancelRequestController,
   createExtraLectureController,
   getLectureByIdController,
+  getLectureStudentsController,
+  getNeedsCoverController,
   listLecturesController,
   logLectureCoverageController,
   reportLectureCancelledController,
   updateLectureController,
 } from './lectures.controller.js';
 import {
+  bulkCoverSchema,
   confirmCancelRequestSchema,
+  coverActionSchema,
   createExtraLectureSchema,
   lectureIdParamsSchema,
   listLecturesQuerySchema,
   logCoverageSchema,
+  needsCoverQuerySchema,
   reportCancelledSchema,
   updateLectureSchema,
 } from './lectures.validation.js';
@@ -27,6 +34,18 @@ const router = Router();
 router.use(auth, requirePasswordChanged);
 
 router.get('/', validate({ query: listLecturesQuerySchema }), listLecturesController);
+router.get(
+  '/needs-cover',
+  requireRole('admin'),
+  validate({ query: needsCoverQuerySchema }),
+  getNeedsCoverController
+);
+router.post(
+  '/cover/bulk',
+  requireRole('admin'),
+  validate({ body: bulkCoverSchema }),
+  applyBulkCoverController
+);
 router.post(
   '/',
   requireRole('admin'),
@@ -37,6 +56,18 @@ router.get(
   '/:id',
   validate({ params: lectureIdParamsSchema }),
   getLectureByIdController
+);
+router.get(
+  '/:id/students',
+  requireRole('admin', 'teacher'),
+  validate({ params: lectureIdParamsSchema }),
+  getLectureStudentsController
+);
+router.post(
+  '/:id/cover',
+  requireRole('admin'),
+  validate({ params: lectureIdParamsSchema, body: coverActionSchema }),
+  applyCoverActionController
 );
 router.patch(
   '/:id',

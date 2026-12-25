@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CalendarOff,
   CheckSquare,
   ClipboardList,
   LayoutDashboard,
@@ -14,6 +15,7 @@ const TEACHER_NAV = [
   { to: '/teacher', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/teacher/batches', label: 'My Batches', icon: BookOpen },
   { to: '/teacher/classes', label: 'Classes', icon: Video },
+  { to: '/teacher/leaves', label: 'Leaves', icon: CalendarOff },
   { to: '/teacher/students', label: 'Students', icon: Users },
   { label: 'Attendance', icon: CheckSquare, disabled: true },
   { label: 'Tests', icon: ClipboardList, disabled: true },

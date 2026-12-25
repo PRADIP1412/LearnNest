@@ -62,9 +62,9 @@ Student in a batch, with history. (features B3, B4, D2)
 - Indexes: studentId + academicYear unique where status is active; batchId + status
 
 ### teacherLeaves
-Leave requests. (features C3)
-- Fields: teacherId*, fromDate*, toDate*, reason*, status pending|approved|rejected|cancelled, decidedBy, decidedAt
-- Indexes: teacherId + fromDate; status
+Leave requests (full IST days, max 60 days). (features C3)
+- Fields: teacherId*, fromDate*, toDate*, reason* (admin & that teacher only), status pending|approved|rejected|cancelled, decidedBy, decidedAt
+- Indexes: teacherId + fromDate; status + fromDate + toDate
 
 ### events
 Academic calendar. (features D4)
@@ -77,7 +77,7 @@ Academic calendar. (features D4)
 Offline, live and recorded classes. (features C4, D, F)
 - Who and what: batchId*, subjectId*, teacherId*, substituteTeacherId, slotId, rescheduledFromId, title, isExtra, sharedBatchIds [] (recorded videos for more batches)
 - Coverage (replaces topicId): coverageLogged, topics [{topicId*, status completed|partial}], noNewTopic, noNewTopicKind revision|test|doubt|other, coverageNote (staff only), loggedBy, loggedAt
-- Cancellation: cancelledByEventId, cancelReason, cancelRequest {requestedBy, requestedAt, reason, status pending|approved|rejected, decidedBy, decidedAt}
+- Cancellation: cancelledByEventId, cancelledByLeaveId, coverVersion, cancelReason, cancelRequest {requestedBy, requestedAt, reason, status pending|approved|rejected, decidedBy, decidedAt}
 - When: date*, startMin, endMin, startAt*, endAt*, status scheduled|live|completed|cancelled
 - Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, youtubeId, recording file, durationSec
 - polls: [{_id, question, options [], isOpen, votes [{studentId, option}]}]

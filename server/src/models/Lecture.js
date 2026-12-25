@@ -66,6 +66,8 @@ const lectureSchema = new Schema(
 
     // Cancellation metadata
     cancelledByEventId: { type: Schema.Types.ObjectId, ref: 'Event', default: null },
+    cancelledByLeaveId: { type: Schema.Types.ObjectId, ref: 'TeacherLeave', default: null },
+    coverVersion: { type: Number, default: 0, min: 0 },
     cancelReason: { type: String, trim: true, default: '' },
     cancelRequest: { type: cancelRequestSchema, default: null },
 
@@ -102,6 +104,7 @@ lectureSchema.index({ teacherId: 1, date: 1 });
 lectureSchema.index({ substituteTeacherId: 1, date: 1 });
 lectureSchema.index({ 'topics.topicId': 1 });
 lectureSchema.index({ cancelledByEventId: 1 }, { sparse: true });
+lectureSchema.index({ cancelledByLeaveId: 1 }, { sparse: true });
 
 export const Lecture =
   mongoose.models.Lecture || mongoose.model('Lecture', lectureSchema);

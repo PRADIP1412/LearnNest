@@ -11,6 +11,7 @@ import {
   eventAppliesToBatch,
   findBlockingEventForDate,
 } from '../../services/schedule.service.js';
+import { notifyUserWithPrefs } from '../../services/notification.service.js';
 
 function serializeEvent(ev) {
   return {
@@ -39,10 +40,11 @@ async function applyBlockingEventToLectures(event) {
   }
 
   const lectures = await Lecture.find(filter)
-    .select('_id batchId subjectId date startMin endMin status coverageLogged cancelledByEventId')
+    .select('_id batchId subjectId substituteTeacherId coverVersion date startMin endMin status coverageLogged cancelledByEventId')
     .lean();
 
   const toCancelIds = [];
+  const subbedCancelled = [];
   for (const lec of lectures) {
     if (lec.status === 'cancelled') continue;
     if (lec.coverageLogged) {
@@ -55,6 +57,9 @@ async function applyBlockingEventToLectures(event) {
       continue;
     }
     toCancelIds.push(lec._id);
+    if (lec.substituteTeacherId) {
+      subbedCancelled.push(lec);
+    }
   }
 
   if (toCancelIds.length > 0) {
@@ -66,8 +71,21 @@ async function applyBlockingEventToLectures(event) {
           cancelledByEventId: event._id,
           cancelReason: event.title,
         },
+        $inc: { coverVersion: 1 },
       }
     );
+
+    // Addition #8: notify substitute when a holiday/blocking event cancels a substituted class.
+    for (const sc of subbedCancelled) {
+      await notifyUserWithPrefs({
+        userId: sc.substituteTeacherId,
+        type: 'class_cancelled',
+        title: `Cover class cancelled: ${event.title}`,
+        body: `Your cover class on ${sc.date} was cancelled due to "${event.title}".`,
+        link: '/teacher/classes',
+        dedupeKey: `ev_cancel:${event._id}:${sc._id}:v${(sc.coverVersion || 0) + 1}:sub:${sc.substituteTeacherId}`,
+      });
+    }
   }
 
   return { cancelledCount: toCancelIds.length, warnings };

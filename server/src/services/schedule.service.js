@@ -2,6 +2,9 @@ import mongoose from 'mongoose';
 import { Batch } from '../models/Batch.js';
 import { Event } from '../models/Event.js';
 import { Lecture } from '../models/Lecture.js';
+import { TeacherLeave } from '../models/TeacherLeave.js';
+import { Enrollment } from '../models/Enrollment.js';
+import { User } from '../models/User.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import {
   addDaysIST,
@@ -12,11 +15,92 @@ import {
   istMinutesToUTC,
   minutesOverlap,
 } from '../utils/clock.js';
+import { notifyUserWithPrefs } from './notification.service.js';
 
 const DAY_NAMES = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function getDayLabel(day) {
   return DAY_NAMES[day] || `Day ${day}`;
+}
+
+/**
+ * Serialized write lock across ALL teacher-time-booking transactions
+ * (substitute, extra class, reschedule, timetable save, teacher reassign, restore, leave approve).
+ * Sorted ID order prevents deadlocks. Never touches `tokenVersion`.
+ */
+export async function lockTeachersForSchedule(teacherIds = [], session) {
+  const uniqueSorted = [...new Set(teacherIds.filter(Boolean).map(String))].sort();
+  for (const tid of uniqueSorted) {
+    await User.findOneAndUpdate(
+      { _id: tid },
+      { $inc: { scheduleLockSeq: 1 } },
+      { returnDocument: 'after', session }
+    ).select('_id');
+  }
+}
+
+export async function findApprovedLeaveForTeacherOnDate(teacherId, date, { session } = {}) {
+  const q = TeacherLeave.findOne({
+    teacherId,
+    status: 'approved',
+    fromDate: { $lte: date },
+    toDate: { $gte: date },
+  }).lean();
+  if (session) q.session(session);
+  return q;
+}
+
+export async function notifyStudentsAndParentsForLecture({
+  lecture,
+  type,
+  title,
+  body,
+  dedupePrefix,
+}) {
+  // Never include leave reason in messages to students or parents!
+  const enrollments = await Enrollment.find({
+    batchId: lecture.batchId,
+    status: 'active',
+    $or: [{ subjectIds: { $size: 0 } }, { subjectIds: lecture.subjectId }],
+  })
+    .select('studentId')
+    .lean();
+  if (!enrollments.length) return;
+
+  const studentIds = enrollments.map((e) => e.studentId);
+  const students = await User.find({ _id: { $in: studentIds }, status: 'active' })
+    .select('_id email name notificationPrefs studentProfile.parentIds')
+    .lean();
+
+  const parentIds = [
+    ...new Set(students.flatMap((s) => (s.studentProfile?.parentIds || []).map(String))),
+  ];
+  const parents = parentIds.length
+    ? await User.find({ _id: { $in: parentIds }, status: 'active' })
+        .select('_id email name notificationPrefs')
+        .lean()
+    : [];
+
+  for (const s of students) {
+    await notifyUserWithPrefs({
+      user: s,
+      type,
+      title,
+      body,
+      link: '/student/batch',
+      dedupeKey: `${dedupePrefix}:u:${s._id}`,
+    });
+  }
+  for (const p of parents) {
+    await notifyUserWithPrefs({
+      user: p,
+      type,
+      title,
+      body,
+      link: '/parent/children',
+      dedupeKey: `${dedupePrefix}:u:${p._id}`,
+    });
+  }
 }
 
 export function eventAppliesToBatch(event, batchId) {
@@ -269,40 +353,48 @@ export async function checkRecurringSlotsClashes({
     }
   }
 
-  // 3. Clash against existing future non-cancelled extra/rescheduled lectures.
-  const openExtraLectures = await Lecture.find({
+  // 3. Clash against existing future non-cancelled extra/rescheduled lectures AND substitute duties.
+  const openExtraOrSubLectures = await Lecture.find({
     status: { $ne: 'cancelled' },
-    isExtra: true,
     date: { $gte: getTodayIST() },
     $or: [
-      { batchId: batch._id },
+      { isExtra: true, batchId: batch._id },
       ...(teacherIds.length
-        ? [{ teacherId: { $in: teacherIds.map((id) => new mongoose.Types.ObjectId(id)) } }]
+        ? [
+            {
+              isExtra: true,
+              teacherId: { $in: teacherIds.map((id) => new mongoose.Types.ObjectId(id)) },
+            },
+            {
+              substituteTeacherId: { $in: teacherIds.map((id) => new mongoose.Types.ObjectId(id)) },
+            },
+          ]
         : []),
     ],
   })
-    .select('batchId teacherId date startMin endMin title')
+    .select('batchId teacherId substituteTeacherId isExtra date startMin endMin title')
     .lean();
 
   for (const candidate of candidateSlots) {
     const candTeacherStr = String(teachingMap.get(String(candidate.subjectId)) || '');
-    for (const lec of openExtraLectures) {
+    for (const lec of openExtraOrSubLectures) {
       if (lec.date < candidate.validFrom) continue;
       if (candidate.validTo && lec.date > candidate.validTo) continue;
       if (getISTDayOfWeek(lec.date) !== candidate.day) continue;
       if (!minutesOverlap(candidate.startMin, candidate.endMin, lec.startMin, lec.endMin)) {
         continue;
       }
-      if (String(lec.batchId) === String(batch._id)) {
+      if (lec.isExtra && String(lec.batchId) === String(batch._id)) {
         throw new AppError(
           `Timetable clash with an extra class on ${lec.date} (${formatMinutes12h(lec.startMin)}–${formatMinutes12h(lec.endMin)}).`,
           { statusCode: 409, code: 'BATCH_SLOT_CLASH' }
         );
       }
-      if (candTeacherStr && String(lec.teacherId) === candTeacherStr) {
+      const actualTeacherStr = String(lec.substituteTeacherId || lec.teacherId);
+      if (candTeacherStr && actualTeacherStr === candTeacherStr) {
         const teacherName = teacherMap.get(candTeacherStr)?.name || 'Teacher';
         throw new AppError(
-          `Teacher clash: ${teacherName} has an extra class on ${lec.date} (${formatMinutes12h(lec.startMin)}–${formatMinutes12h(lec.endMin)}).`,
+          `Teacher clash: ${teacherName} has a class or substitute duty on ${lec.date} (${formatMinutes12h(lec.startMin)}–${formatMinutes12h(lec.endMin)}).`,
           { statusCode: 409, code: 'TEACHER_SLOT_CLASH' }
         );
       }
@@ -337,11 +429,14 @@ export async function checkSpecificLectureClashes({
   endMin,
   excludeLectureId = null,
   excludeSlotId = null,
+  session = null,
 }) {
   const dow = getISTDayOfWeek(date);
   const bObj = new mongoose.Types.ObjectId(batchId);
   const tObj = new mongoose.Types.ObjectId(teacherId);
 
+  // Check ALL non-cancelled lectures on that date for this batch or where this teacher
+  // is ACTUALLY teaching (substituteTeacherId if set, else teacherId).
   const lecFilter = {
     date,
     status: { $ne: 'cancelled' },
@@ -351,9 +446,11 @@ export async function checkSpecificLectureClashes({
     lecFilter._id = { $ne: new mongoose.Types.ObjectId(excludeLectureId) };
   }
 
-  const sameDayLectures = await Lecture.find(lecFilter)
+  const lecQuery = Lecture.find(lecFilter)
     .select('batchId teacherId substituteTeacherId slotId startMin endMin')
     .lean();
+  if (session) lecQuery.session(session);
+  const sameDayLectures = await lecQuery;
 
   for (const lec of sameDayLectures) {
     if (!minutesOverlap(startMin, endMin, lec.startMin, lec.endMin)) continue;
@@ -363,38 +460,53 @@ export async function checkSpecificLectureClashes({
         { statusCode: 409, code: 'BATCH_CLASH' }
       );
     }
-    throw new AppError(
-      `Teacher already has a class on ${date} overlapping ${formatMinutes12h(lec.startMin)}–${formatMinutes12h(lec.endMin)}.`,
-      { statusCode: 409, code: 'TEACHER_CLASH' }
-    );
+    const actualTeacherId = String(lec.substituteTeacherId || lec.teacherId);
+    if (actualTeacherId === String(teacherId)) {
+      throw new AppError(
+        `Teacher already has a class on ${date} overlapping ${formatMinutes12h(lec.startMin)}–${formatMinutes12h(lec.endMin)}.`,
+        { statusCode: 409, code: 'TEACHER_CLASH' }
+      );
+    }
   }
 
   // Also check un-materialized recurring slots covering `date` across ALL active batches.
-  const activeBatches = await Batch.find({
+  const batchQ = Batch.find({
     status: 'active',
     $or: [{ _id: bObj }, { 'teaching.teacherId': tObj }],
   })
-    .select('_id name teaching slots')
+    .select('_id name startDate endDate teaching slots')
     .lean();
+  if (session) batchQ.session(session);
+  const activeBatches = await batchQ;
 
   const existingSlotIdsOnDate = new Set(
     sameDayLectures.filter((l) => l.slotId).map((l) => String(l.slotId))
   );
   if (excludeSlotId) existingSlotIdsOnDate.add(String(excludeSlotId));
 
-  // If a slot was already cancelled on `date` (e.g. rescheduled or holiday), it must NOT block!
-  const cancelledSlotDocs = await Lecture.find({
+  // If a slot already has ANY lecture doc on `date` that is cancelled OR handed to a substitute,
+  // do NOT treat the original teacher's slot as still occupying their time.
+  const overrideQ = Lecture.find({
     date,
-    status: 'cancelled',
     slotId: { $type: 'objectId' },
+    $or: [{ status: 'cancelled' }, { substituteTeacherId: { $ne: null } }],
   })
-    .select('slotId')
+    .select('slotId status substituteTeacherId')
     .lean();
-  for (const c of cancelledSlotDocs) {
-    existingSlotIdsOnDate.add(String(c.slotId));
+  if (session) overrideQ.session(session);
+  const overrideSlotDocs = await overrideQ;
+  const subbedSlotIds = new Set();
+  for (const c of overrideSlotDocs) {
+    if (c.status === 'cancelled') {
+      existingSlotIdsOnDate.add(String(c.slotId));
+    } else if (c.substituteTeacherId) {
+      subbedSlotIds.add(String(c.slotId));
+    }
   }
 
   for (const b of activeBatches) {
+    if (b.startDate && date < b.startDate) continue;
+    if (b.endDate && date > b.endDate) continue;
     const teachingMap = new Map(
       (b.teaching || []).map((t) => [String(t.subjectId), String(t.teacherId)])
     );
@@ -412,7 +524,7 @@ export async function checkSpecificLectureClashes({
           { statusCode: 409, code: 'BATCH_CLASH' }
         );
       }
-      if (slotTeacherId === String(teacherId)) {
+      if (slotTeacherId === String(teacherId) && !subbedSlotIds.has(String(slot._id))) {
         throw new AppError(
           `Teacher has a scheduled slot in batch "${b.name}" on ${date} (${formatMinutes12h(slot.startMin)}–${formatMinutes12h(slot.endMin)}).`,
           { statusCode: 409, code: 'TEACHER_CLASH' }

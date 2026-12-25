@@ -132,6 +132,12 @@ const userSchema = new Schema(
       default: 0,
       min: 0,
     },
+    // Serialized write target inside transactions booking teacher time (never logs user out).
+    scheduleLockSeq: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
     resetTokenHash: {
       type: String,
       select: false,

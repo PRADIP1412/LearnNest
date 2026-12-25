@@ -2,6 +2,7 @@ import { Batch } from '../models/Batch.js';
 import { Event } from '../models/Event.js';
 import { Lecture } from '../models/Lecture.js';
 import { Subject } from '../models/Subject.js';
+import { TeacherLeave } from '../models/TeacherLeave.js';
 import {
   addDaysIST,
   getISTDayOfWeek,
@@ -69,7 +70,14 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
     }
   }
 
-  const [subjects, allLectures, blockingEvents] = await Promise.all([
+  const teacherIdsForBatch = [
+    ...new Set((batch.teaching || []).map((t) => String(t.teacherId))),
+  ];
+  const teachingTeacherMap = new Map(
+    (batch.teaching || []).map((t) => [String(t.subjectId), String(t.teacherId)])
+  );
+
+  const [subjects, allLectures, blockingEvents, approvedLeaves] = await Promise.all([
     Subject.find({ _id: { $in: targetSubjectIds } })
       .select('_id name status units syllabus.version')
       .lean(),
@@ -78,7 +86,7 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
       subjectId: { $in: targetSubjectIds },
     })
       .select(
-        '_id subjectId slotId isExtra date startMin endMin startAt endAt status coverageLogged topics noNewTopic noNewTopicKind coverageNote cancelRequest'
+        '_id subjectId teacherId substituteTeacherId slotId isExtra date startMin endMin startAt endAt status coverageLogged topics noNewTopic noNewTopicKind coverageNote cancelRequest'
       )
       .sort({ date: -1, startMin: -1 })
       .lean(),
@@ -92,7 +100,27 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
           .select('_id title blocksClasses fromDate toDate batchIds')
           .lean()
       : [],
+    maxTargetDate && teacherIdsForBatch.length
+      ? TeacherLeave.find({
+          status: 'approved',
+          fromDate: { $lte: maxTargetDate },
+          toDate: { $gte: todayIST },
+        })
+          .select('teacherId fromDate toDate')
+          .lean()
+      : [],
   ]);
+
+  const isOnApprovedLeave = (tid, date) =>
+    Boolean(
+      tid &&
+        approvedLeaves.some(
+          (lv) =>
+            String(lv.teacherId) === String(tid) &&
+            lv.fromDate <= date &&
+            date <= lv.toDate
+        )
+    );
 
   const subjectReports = subjects.map((subject) => {
     const sid = String(subject._id);
@@ -256,11 +284,13 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
 
     const cancelledSlotKeys = new Set();
     const loggedSlotKeys = new Set();
+    const subTeacherBySlotKey = new Map();
     for (const lec of subjectLectures) {
       if (lec.slotId) {
         const key = `${String(lec.slotId)}:${lec.date}`;
         if (lec.status === 'cancelled') cancelledSlotKeys.add(key);
         if (lec.coverageLogged) loggedSlotKeys.add(key);
+        if (lec.substituteTeacherId) subTeacherBySlotKey.set(key, String(lec.substituteTeacherId));
       }
     }
 
@@ -273,6 +303,7 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
         targetSource,
         remainingClasses: 0,
         availableSlots: 0,
+        needsCoverCount: 0,
         extraClassesNeeded: 0,
         projectedFinishDate: todayIST,
       };
@@ -284,6 +315,7 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
         targetSource: 'none',
         remainingClasses,
         availableSlots: 0,
+        needsCoverCount: 0,
         extraClassesNeeded: 0,
         projectedFinishDate: null,
       };
@@ -295,17 +327,24 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
         targetSource,
         remainingClasses,
         availableSlots: 0,
+        needsCoverCount: 0,
         extraClassesNeeded: remainingClasses,
         projectedFinishDate: null,
       };
     } else {
       // Collect real extra scheduled future/unlogged lectures within [todayIST, targetDate].
       const extraByDate = new Map();
+      let needsCoverCount = 0;
       for (const lec of subjectLectures) {
         if (!lec.isExtra) continue;
         if (lec.status === 'cancelled' || lec.coverageLogged) continue;
         if (lec.date < todayIST || lec.date > targetDate) continue;
         if (new Date(lec.startAt) <= now) continue;
+        const actualTeacher = lec.substituteTeacherId || lec.teacherId;
+        if (isOnApprovedLeave(actualTeacher, lec.date)) {
+          needsCoverCount += 1;
+          continue;
+        }
         extraByDate.set(lec.date, (extraByDate.get(lec.date) || 0) + 1);
       }
 
@@ -336,6 +375,15 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
           // If blocked by event OR manually cancelled (or BOTH), skip exactly ONCE.
           if (blockingEv || cancelledSlotKeys.has(instanceKey)) continue;
 
+          // Addition #6: classes needing cover (actual teacher on approved leave, including ungenerated slots!)
+          // do NOT count as available slots!
+          const actualTeacher =
+            subTeacherBySlotKey.get(instanceKey) || teachingTeacherMap.get(sid);
+          if (isOnApprovedLeave(actualTeacher, cursor)) {
+            needsCoverCount += 1;
+            continue;
+          }
+
           dayCount += 1;
         }
 
@@ -360,6 +408,7 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
           targetSource,
           remainingClasses,
           availableSlots: 0,
+          needsCoverCount,
           extraClassesNeeded: remainingClasses,
           projectedFinishDate: null,
         };
@@ -371,6 +420,7 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
           targetSource,
           remainingClasses,
           availableSlots,
+          needsCoverCount,
           extraClassesNeeded: 0,
           projectedFinishDate,
         };
@@ -383,6 +433,7 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
           targetSource,
           remainingClasses,
           availableSlots,
+          needsCoverCount,
           extraClassesNeeded: needed,
           projectedFinishDate: null,
         };

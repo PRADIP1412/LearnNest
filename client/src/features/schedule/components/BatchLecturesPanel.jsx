@@ -197,7 +197,7 @@ export function BatchLecturesPanel({ batch }) {
                     {lec.subjectName} — {lec.date} · {formatMinutes12h(lec.startMin)}–{formatMinutes12h(lec.endMin)}
                   </p>
                   <p className="text-xs text-muted">
-                    Teacher: {lec.substituteTeacherName || lec.teacherName}
+                    Teacher: {lec.substituteTeacherName ? `Substitute: ${lec.substituteTeacherName}` : lec.teacherName}
                     {lec.isExtra && ' · Extra class'}
                     {lec.rescheduledFromId && ' · Rescheduled'}
                   </p>

@@ -17,6 +17,8 @@ import batchesRoutes from './modules/batches/batches.routes.js';
 import enrollmentsRoutes from './modules/enrollments/enrollments.routes.js';
 import eventsRoutes from './modules/events/events.routes.js';
 import lecturesRoutes from './modules/lectures/lectures.routes.js';
+import leavesRoutes from './modules/leaves/leaves.routes.js';
+import teachersRoutes from './modules/teachers/teachers.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
 import { registerSyllabusUsageChecker } from './services/syllabusUsage.service.js';
@@ -108,6 +110,8 @@ export function createApp({
   app.use('/api/v1/enrollments', enrollmentsRoutes);
   app.use('/api/v1/events', eventsRoutes);
   app.use('/api/v1/lectures', lecturesRoutes);
+  app.use('/api/v1/leaves', leavesRoutes);
+  app.use('/api/v1/teachers', teachersRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

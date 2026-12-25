@@ -19,6 +19,7 @@ import {
   Textarea,
   useToast,
 } from '../../../components/ui/index.js';
+import { useAuth } from '../../auth/api/AuthContext.jsx';
 import {
   useLecturesQuery,
   useReportCancelledMutation,
@@ -26,6 +27,7 @@ import {
 import { formatMinutes12h, getTodayISTClient } from '../utils/time.js';
 
 export default function TeacherClassesPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const todayIST = getTodayISTClient();
 
@@ -128,7 +130,10 @@ export default function TeacherClassesPage() {
           />
         ) : (
           <ul className="space-y-3">
-            {todayLectures.map((lec) => (
+            {todayLectures.map((lec) => {
+              const isSubCover = Boolean(lec.substituteTeacherId && lec.substituteTeacherId === user?.id);
+              const coveredByOther = Boolean(lec.substituteTeacherId && lec.substituteTeacherId !== user?.id);
+              return (
               <li key={lec.id} className="rounded-card border border-border bg-bg/50 p-4 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -138,26 +143,31 @@ export default function TeacherClassesPage() {
                     <p className="text-sm text-muted">
                       {formatMinutes12h(lec.startMin)}–{formatMinutes12h(lec.endMin)}
                       {lec.isExtra && ' · Extra class'}
+                      {coveredByOther && ` · Covered by ${lec.substituteTeacherName}`}
                     </p>
                   </div>
-                  {lec.status === 'cancelled' ? (
-                    <Badge variant="danger" icon={XCircle}>Cancelled</Badge>
-                  ) : lec.coverageLogged ? (
-                    <Badge variant="success" icon={CheckCircle2}>
-                      {lec.noNewTopic ? `Logged (${lec.noNewTopicKind})` : 'Logged'}
-                    </Badge>
-                  ) : lec.isNotLogged ? (
-                    <Badge variant="accent" icon={AlertTriangle}>Not logged</Badge>
-                  ) : (
-                    <Badge variant="neutral">Scheduled</Badge>
-                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {isSubCover && <Badge variant="primary">Cover Duty</Badge>}
+                    {coveredByOther && <Badge variant="neutral">Substitute assigned</Badge>}
+                    {lec.status === 'cancelled' ? (
+                      <Badge variant="danger" icon={XCircle}>Cancelled</Badge>
+                    ) : lec.coverageLogged ? (
+                      <Badge variant="success" icon={CheckCircle2}>
+                        {lec.noNewTopic ? `Logged (${lec.noNewTopicKind})` : 'Logged'}
+                      </Badge>
+                    ) : lec.isNotLogged ? (
+                      <Badge variant="accent" icon={AlertTriangle}>Not logged</Badge>
+                    ) : (
+                      <Badge variant="neutral">Scheduled</Badge>
+                    )}
+                  </div>
                 </div>
 
                 {lec.status === 'cancelled' && lec.cancelReason && (
                   <p className="text-xs text-muted">Reason: {lec.cancelReason}</p>
                 )}
 
-                {lec.status !== 'cancelled' && (
+                {lec.status !== 'cancelled' && !coveredByOther && (
                   <div className="flex flex-wrap gap-2">
                     {lec.canLogCoverage ? (
                       <Link
@@ -187,7 +197,8 @@ export default function TeacherClassesPage() {
                   </div>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </Card>

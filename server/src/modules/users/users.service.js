@@ -5,6 +5,9 @@ import { User } from '../../models/User.js';
 import { Batch } from '../../models/Batch.js';
 import { Enrollment } from '../../models/Enrollment.js';
 import { Subject } from '../../models/Subject.js';
+import { Lecture } from '../../models/Lecture.js';
+import { TeacherLeave } from '../../models/TeacherLeave.js';
+import { getNow, getTodayIST } from '../../utils/clock.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import {
   buildPaginationMeta,
@@ -930,6 +933,30 @@ export async function updateUser({ actorId, userId, data }) {
             { statusCode: 409, code: 'TEACHER_ASSIGNED' }
           );
         }
+        // Addition #10: block deactivating a teacher with future substitute duties.
+        const futureSubs = await Lecture.countDocuments({
+          substituteTeacherId: existing._id,
+          status: { $ne: 'cancelled' },
+          startAt: { $gt: getNow() },
+        });
+        if (futureSubs > 0) {
+          throw new AppError(
+            'Cannot deactivate a teacher with future substitute duties. Reassign or remove those duties first.',
+            { statusCode: 409, code: 'TEACHER_HAS_SUBSTITUTE_DUTIES' }
+          );
+        }
+        // Cancel their pending leaves and future approved leaves.
+        const todayIST = getTodayIST();
+        await TeacherLeave.updateMany(
+          {
+            teacherId: existing._id,
+            $or: [
+              { status: 'pending' },
+              { status: 'approved', fromDate: { $gt: todayIST } },
+            ],
+          },
+          { $set: { status: 'cancelled', decidedBy: actorId, decidedAt: getNow() } }
+        );
       }
 
       updates.status = 'inactive';
@@ -1069,6 +1096,19 @@ export async function updateUser({ actorId, userId, data }) {
           throw new AppError(
             'Cannot remove a subject that this teacher is currently assigned to teach in an active batch.',
             { statusCode: 409, code: 'TEACHER_SUBJECT_IN_USE' }
+          );
+        }
+        // Addition #10: block removing subject qualification with future substitute duties in it.
+        const usedInSub = await Lecture.countDocuments({
+          substituteTeacherId: existing._id,
+          subjectId: { $in: removedIds.map((id) => new mongoose.Types.ObjectId(id)) },
+          status: { $ne: 'cancelled' },
+          startAt: { $gt: getNow() },
+        });
+        if (usedInSub > 0) {
+          throw new AppError(
+            'Cannot remove a subject qualification while this teacher has future substitute duties for it.',
+            { statusCode: 409, code: 'SUBJECT_IN_SUBSTITUTE_DUTIES' }
           );
         }
       }

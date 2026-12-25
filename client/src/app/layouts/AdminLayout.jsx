@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Calendar,
+  CalendarOff,
   FileBarChart2,
   History,
   IndianRupee,
@@ -18,6 +19,7 @@ const ADMIN_NAV = [
   { to: '/admin/academics', label: 'Academics', icon: BookOpen },
   { to: '/admin/batches', label: 'Batches', icon: Layers },
   { to: '/admin/calendar', label: 'Calendar', icon: Calendar },
+  { to: '/admin/leaves', label: 'Leaves & Cover', icon: CalendarOff },
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
   { label: 'Fees', icon: IndianRupee, disabled: true },
   { label: 'Reports', icon: FileBarChart2, disabled: true },

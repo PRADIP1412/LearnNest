@@ -36,7 +36,7 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | POST /users/:id/reset-password | A | Temporary password | A2 |
 | POST /users/:id/remarks | T, A | Teacher of that student only | B6,K3 |
 | GET /users/:id/history | A, T, S, P | Own or child only | B3 |
-| GET /teachers/:id/workload | A, T | Teacher sees own | C2 |
+| GET /teachers/:id/workload | A, T | Weekly classes, substitute duties, leave days & pending requests (teacher sees own) | C2 |
 | POST /users/import | A | CSV; returns row-wise errors | K5 |
 
 ## 4. Academics
@@ -58,7 +58,10 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | POST /enrollments/:id/move | A | Transfer or promote in one transaction | B4 |
 | POST /enrollments/:id/close | A | Withdraw with reason; cancels future invoices | B4 |
 | GET POST /events, PATCH DELETE /events/:id | A writes; All read | `blocksClasses` cancels/restores unlogged lectures & affects forecast | D4 |
-| GET POST /leaves, PATCH /leaves/:id | T applies; A decides | Overlapping leave; already decided | C3 |
+| GET POST /leaves, GET PATCH /leaves/:id | T applies (today+); A records past & decides | Max 60d, no overlap, conditional status transition, affected-classes preview; reason admin/self only | C3 |
+| GET /lectures/needs-cover | A | Dynamic future needs-cover + separate started unlogged leave list | C4 |
+| POST /lectures/:id/cover, POST /lectures/cover/bulk | A | Assign/replace/remove substitute or cancel (`cancelledByLeaveId`); serialized via `scheduleLockSeq`; idempotent notices | C4 |
+| GET /lectures/:id/students | A, assigned/sub T | Taking students only; substitute sees until logged or 48h after end | C4 |
 
 ## 5. Lectures and Attendance
 

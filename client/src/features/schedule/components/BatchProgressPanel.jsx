@@ -153,7 +153,14 @@ export function BatchProgressPanel({ batchId, batch = null, isAdmin = false, isS
                     {fc.projectedFinishDate && fc.status === 'on_track' && ` · Projected finish: ${fc.projectedFinishDate}`}
                   </span>
                   {fc.targetDate && (
-                    <span>{fc.availableSlots} scheduled slots left before target</span>
+                    <span>
+                      {fc.availableSlots} scheduled slots left before target
+                      {fc.needsCoverCount > 0 && (
+                        <strong className="ml-1.5 text-accent">
+                          · {fc.needsCoverCount} need{fc.needsCoverCount === 1 ? 's' : ''} cover
+                        </strong>
+                      )}
+                    </span>
                   )}
                 </div>
               </div>

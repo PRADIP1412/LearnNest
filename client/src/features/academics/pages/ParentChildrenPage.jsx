@@ -16,6 +16,7 @@ import {
   TimetableListCompact,
   UpcomingEventsCompact,
 } from '../../schedule/components/TimetableListCompact.jsx';
+import { UpcomingClassesCompact } from '../../schedule/components/UpcomingClassesCompact.jsx';
 import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
 
 export default function ParentChildrenPage() {
@@ -216,6 +217,9 @@ function ParentBatchCard({ batchSummary, onDiscover, onSelectChild, selectedChil
                 <TimetableListCompact slots={detailQuery.data.slots} title="Weekly Timetable" />
               </div>
             )}
+            <div className="pt-2">
+              <UpcomingClassesCompact batchId={batchSummary.id} />
+            </div>
             <div className="pt-2 space-y-2">
               <p className="text-xs font-semibold uppercase text-muted">Syllabus Progress &amp; Forecast</p>
               <BatchProgressPanel batchId={batchSummary.id} isStaff={false} />

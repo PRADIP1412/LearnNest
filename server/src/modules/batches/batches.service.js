@@ -19,7 +19,9 @@ import {
   checkRecurringSlotsClashes,
   checkSpecificLectureClashes,
   ensureLecturesForBatch,
+  lockTeachersForSchedule,
 } from '../../services/schedule.service.js';
+import { notifyUserWithPrefs } from '../../services/notification.service.js';
 import { computeBatchProgress } from '../../services/progress.service.js';
 
 async function validateTeachingAssignments({ courseId, teaching = [], existingTeaching = [] }) {
@@ -623,8 +625,51 @@ export async function updateBatch({ actorId, batchId, data }) {
     });
   }
 
+  // Addition #1 + Step 0: handle batch startDate/endDate changes safely!
+  const startMovedEarlier =
+    data.startDate && existing.startDate && data.startDate < existing.startDate;
+  const startMovedLater =
+    data.startDate && (!existing.startDate || data.startDate > existing.startDate);
+  const endMovedEarlier =
+    data.endDate && (!existing.endDate || data.endDate < existing.endDate);
+
+  if (startMovedLater || endMovedEarlier) {
+    const outOr = [];
+    if (startMovedLater) outOr.push({ date: { $lt: data.startDate } });
+    if (endMovedEarlier) outOr.push({ date: { $gt: data.endDate } });
+
+    const loggedOutside = await Lecture.countDocuments({
+      batchId: existing._id,
+      status: { $ne: 'cancelled' },
+      coverageLogged: true,
+      $or: outOr,
+    });
+    if (loggedOutside > 0) {
+      throw new AppError(
+        `Cannot shrink batch date range: ${loggedOutside} logged class(es) fall outside ${nextStart || 'start'} to ${nextEnd || 'end'}.`,
+        { statusCode: 409, code: 'LOGGED_LECTURES_OUTSIDE_RANGE' }
+      );
+    }
+
+    await Lecture.deleteMany({
+      batchId: existing._id,
+      coverageLogged: false,
+      status: { $ne: 'cancelled' },
+      $or: outOr,
+    });
+  }
+
   const nextCourseId = data.courseId || existing.courseId;
   const updates = {};
+
+  if (startMovedEarlier) {
+    // Step 0: rewind watermark so earlier days are generated on next read / immediately below.
+    updates.generatedThrough =
+      existing.generatedThrough && existing.generatedThrough < data.startDate
+        ? existing.generatedThrough
+        : addDaysIST(data.startDate, -1);
+  }
+
   if (data.courseId !== undefined) updates.courseId = new mongoose.Types.ObjectId(data.courseId);
   if (data.name !== undefined) updates.name = data.name;
   if (data.academicYear !== undefined) updates.academicYear = data.academicYear;
@@ -674,27 +719,41 @@ export async function updateBatch({ actorId, batchId, data }) {
       // Materialize all past lectures FIRST so past classes keep their original teacher & history!
       await ensureLecturesForBatch(existing._id, todayIST);
 
-      // Clash-check newly assigned teachers on all future unlogged classes before mutating.
-      for (const item of reassignedSubjects) {
-        const futureClasses = await Lecture.find({
-          batchId: existing._id,
-          subjectId: item.subjectId,
-          status: 'scheduled',
-          coverageLogged: false,
-          startAt: { $gt: now },
-        })
-          .select('_id date startMin endMin slotId')
-          .lean();
+      // Addition #7: serialize on scheduleLockSeq across ALL old/new teachers inside a transaction!
+      const lockIds = reassignedSubjects.flatMap((i) => [i.oldTeacherId, i.newTeacherId]);
+      if (lockIds.length > 0) {
+        const txSession = await mongoose.startSession();
+        try {
+          await txSession.withTransaction(async () => {
+            await lockTeachersForSchedule(lockIds, txSession);
+            for (const item of reassignedSubjects) {
+              const futureClasses = await Lecture.find({
+                batchId: existing._id,
+                subjectId: item.subjectId,
+                status: 'scheduled',
+                coverageLogged: false,
+                startAt: { $gt: now },
+              })
+                .select('_id date startMin endMin slotId')
+                .session(txSession)
+                .lean();
 
-        for (const fc of futureClasses) {
-          await checkSpecificLectureClashes({
-            batchId: existing._id,
-            teacherId: item.newTeacherId,
-            date: fc.date,
-            startMin: fc.startMin,
-            endMin: fc.endMin,
-            excludeLectureId: fc._id,
+              for (const fc of futureClasses) {
+                await checkSpecificLectureClashes({
+                  batchId: existing._id,
+                  teacherId: item.newTeacherId,
+                  date: fc.date,
+                  startMin: fc.startMin,
+                  endMin: fc.endMin,
+                  excludeLectureId: fc._id,
+                  excludeSlotId: fc.slotId || null,
+                  session: txSession,
+                });
+              }
+            }
           });
+        } finally {
+          await txSession.endSession();
         }
       }
 
@@ -724,7 +783,19 @@ export async function updateBatch({ actorId, batchId, data }) {
       }
 
       // Move strictly future unlogged lectures (startAt > nowUTC) to the new teacher.
+      // Addition #9: clear substitutes on moved classes & notify cleared substitutes!
       for (const item of reassignedSubjects) {
+        const subbedToClear = await Lecture.find({
+          batchId: existing._id,
+          subjectId: new mongoose.Types.ObjectId(item.subjectId),
+          status: 'scheduled',
+          coverageLogged: false,
+          startAt: { $gt: now },
+          substituteTeacherId: { $ne: null },
+        })
+          .select('_id date substituteTeacherId coverVersion')
+          .lean();
+
         await Lecture.updateMany(
           {
             batchId: existing._id,
@@ -733,8 +804,25 @@ export async function updateBatch({ actorId, batchId, data }) {
             coverageLogged: false,
             startAt: { $gt: now },
           },
-          { $set: { teacherId: new mongoose.Types.ObjectId(item.newTeacherId) } }
+          {
+            $set: {
+              teacherId: new mongoose.Types.ObjectId(item.newTeacherId),
+              substituteTeacherId: null,
+            },
+            $inc: { coverVersion: 1 },
+          }
         );
+
+        for (const sl of subbedToClear) {
+          await notifyUserWithPrefs({
+            userId: sl.substituteTeacherId,
+            type: 'cover_removed',
+            title: 'Cover duty cleared (teacher reassigned)',
+            body: `Your cover duty on ${sl.date} was cleared because the subject was reassigned.`,
+            link: '/teacher/classes',
+            dedupeKey: `reassign_clear:${sl._id}:v${(sl.coverVersion || 0) + 1}:sub:${sl.substituteTeacherId}`,
+          });
+        }
       }
     }
   }
@@ -937,29 +1025,89 @@ export async function saveBatchSlots({ actorId, batchId, data }) {
 
   const allNextSlots = [...existingClosedSlots, ...closedOldSlots, ...nextOpenSlots];
 
-  const updated = await Batch.findOneAndUpdate(
-    { _id: batch._id, revision: data.expectedRevision },
-    { $set: { slots: allNextSlots }, $inc: { revision: 1 } },
-    { returnDocument: 'after' }
-  ).lean();
-
-  if (!updated) {
-    throw new AppError(
-      'This batch timetable was updated by someone else. Reload and try again.',
-      { statusCode: 409, code: 'REVISION_CONFLICT' }
-    );
+  // Step 0: If new slots are added effective <= generatedThrough (e.g. effective today after today
+  // was already generated), rewind watermark to dayBefore(effectiveFrom) and regenerate!
+  const hasNewSlots = nextOpenSlots.some(
+    (ns) => !keptUnchangedIds.has(String(ns._id))
+  );
+  let nextGeneratedThrough = batch.generatedThrough || null;
+  if (hasNewSlots && batch.generatedThrough && effectiveFrom <= batch.generatedThrough) {
+    nextGeneratedThrough = dayBeforeEffective;
   }
 
-  // Delete ONLY strictly future unlogged scheduled lectures tied to closed/replaced slots.
+  // Delete check: capture substituted future classes before removing them so we notify substitutes (Addition #8)!
+  let deletedSubbedLectures = [];
   if (closedSlotIdsForCleanup.length > 0) {
-    await Lecture.deleteMany({
+    deletedSubbedLectures = await Lecture.find({
       batchId: batch._id,
       slotId: { $in: closedSlotIdsForCleanup },
       status: 'scheduled',
       coverageLogged: false,
       date: { $gte: effectiveFrom },
       startAt: { $gt: now },
+      substituteTeacherId: { $ne: null },
+    })
+      .select('_id date substituteTeacherId coverVersion')
+      .lean();
+  }
+
+  const txSession = await mongoose.startSession();
+  let updated;
+  try {
+    await txSession.withTransaction(async () => {
+      await lockTeachersForSchedule(teacherIds, txSession);
+
+      updated = await Batch.findOneAndUpdate(
+        { _id: batch._id, revision: data.expectedRevision },
+        {
+          $set: {
+            slots: allNextSlots,
+            generatedThrough: nextGeneratedThrough,
+          },
+          $inc: { revision: 1 },
+        },
+        { returnDocument: 'after', session: txSession }
+      ).lean();
+
+      if (!updated) {
+        throw new AppError(
+          'This batch timetable was updated by someone else. Reload and try again.',
+          { statusCode: 409, code: 'REVISION_CONFLICT' }
+        );
+      }
+
+      if (closedSlotIdsForCleanup.length > 0) {
+        await Lecture.deleteMany(
+          {
+            batchId: batch._id,
+            slotId: { $in: closedSlotIdsForCleanup },
+            status: 'scheduled',
+            coverageLogged: false,
+            date: { $gte: effectiveFrom },
+            startAt: { $gt: now },
+          },
+          { session: txSession }
+        );
+      }
     });
+  } finally {
+    await txSession.endSession();
+  }
+
+  for (const sl of deletedSubbedLectures) {
+    await notifyUserWithPrefs({
+      userId: sl.substituteTeacherId,
+      type: 'cover_removed',
+      title: 'Cover class removed by timetable change',
+      body: `A cover class on ${sl.date} was removed due to a timetable update.`,
+      link: '/teacher/classes',
+      dedupeKey: `tt_rm:${sl._id}:v${(sl.coverVersion || 0) + 1}:sub:${sl.substituteTeacherId}`,
+    });
+  }
+
+  // Immediately generate today's newly added slot(s) if effectiveFrom <= todayIST!
+  if (hasNewSlots && effectiveFrom <= todayIST) {
+    await ensureLecturesForBatch(batch._id, todayIST);
   }
 
   await recordActivity({
@@ -993,13 +1141,23 @@ export async function getBatchProgress({ batchId, subjectId, user }) {
     const own = (batch.teaching || [])
       .filter((t) => String(t.teacherId) === String(user._id))
       .map((t) => String(t.subjectId));
-    if (!own.length) {
+    // Also allow substitute teachers strictly for subject(s) where they have an active substitute lecture!
+    const subLectures = await Lecture.find({
+      batchId: batch._id,
+      substituteTeacherId: user._id,
+      status: { $ne: 'cancelled' },
+    })
+      .select('subjectId')
+      .lean();
+    const subSubjects = subLectures.map((l) => String(l.subjectId));
+    const combined = [...new Set([...own, ...subSubjects])];
+    if (!combined.length) {
       throw new AppError('You do not have access to this batch.', {
         statusCode: 403,
         code: 'FORBIDDEN',
       });
     }
-    allowedSubjectIds = new Set(own);
+    allowedSubjectIds = new Set(combined);
     isStaff = true;
   } else if (user.role === 'student') {
     const enr = await Enrollment.findOne({

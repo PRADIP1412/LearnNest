@@ -41,6 +41,8 @@ const ParentDashboardPage = lazy(() => import('../features/dashboards/ParentDash
 const ParentChildrenPage = lazy(() => import('../features/academics/pages/ParentChildrenPage.jsx'));
 const CalendarPage = lazy(() => import('../features/schedule/pages/CalendarPage.jsx'));
 const TeacherClassesPage = lazy(() => import('../features/schedule/pages/TeacherClassesPage.jsx'));
+const TeacherLeavesPage = lazy(() => import('../features/schedule/pages/TeacherLeavesPage.jsx'));
+const AdminLeavesPage = lazy(() => import('../features/schedule/pages/AdminLeavesPage.jsx'));
 const QuickLogLecturePage = lazy(() => import('../features/schedule/pages/QuickLogLecturePage.jsx'));
 
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
@@ -132,6 +134,7 @@ const router = createBrowserRouter([
               { path: 'batches', element: <LazyPage Component={BatchesListPage} /> },
               { path: 'batches/:id', element: <LazyPage Component={BatchDetailPage} /> },
               { path: 'calendar', element: <LazyPage Component={CalendarPage} /> },
+              { path: 'leaves', element: <LazyPage Component={AdminLeavesPage} /> },
               { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },
             ],
           },
@@ -148,6 +151,7 @@ const router = createBrowserRouter([
               { path: 'batches', element: <LazyPage Component={TeacherBatchesPage} /> },
               { path: 'batches/:id', element: <LazyPage Component={TeacherBatchDetailPage} /> },
               { path: 'classes', element: <LazyPage Component={TeacherClassesPage} /> },
+              { path: 'leaves', element: <LazyPage Component={TeacherLeavesPage} /> },
               { path: 'students', element: <LazyPage Component={TeacherStudentsPage} /> },
               { path: 'students/:id', element: <LazyPage Component={TeacherStudentDetailPage} /> },
             ],

@@ -13,6 +13,7 @@ import {
   TimetableListCompact,
   UpcomingEventsCompact,
 } from '../../schedule/components/TimetableListCompact.jsx';
+import { UpcomingClassesCompact } from '../../schedule/components/UpcomingClassesCompact.jsx';
 import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
 
 export default function StudentBatchPage() {
@@ -97,6 +98,7 @@ export default function StudentBatchPage() {
           </Card>
 
           <TimetableListCompact slots={batch.slots || []} />
+          <UpcomingClassesCompact batchId={batch.id} />
           <UpcomingEventsCompact />
           <div className="space-y-3">
             <h2 className="font-heading text-lg font-semibold text-text">Syllabus Progress &amp; Forecast</h2>

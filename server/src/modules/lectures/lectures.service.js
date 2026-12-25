@@ -18,7 +18,11 @@ import {
   checkSpecificLectureClashes,
   checkTeacherAvailabilityWarning,
   ensureLecturesForBatches,
+  findApprovedLeaveForTeacherOnDate,
+  lockTeachersForSchedule,
+  notifyStudentsAndParentsForLecture,
 } from '../../services/schedule.service.js';
+import { notifyUserWithPrefs } from '../../services/notification.service.js';
 
 function isStaffRole(role) {
   return role === 'admin' || role === 'teacher';
@@ -354,55 +358,75 @@ export async function createExtraLecture({ actorId, data }) {
     });
   }
 
-  await checkSpecificLectureClashes({
-    batchId: batch._id,
-    teacherId: teachingEntry.teacherId,
-    date: data.date,
-    startMin: data.startMin,
-    endMin: data.endMin,
-  });
+  let created;
+  let availWarning = null;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await lockTeachersForSchedule([teachingEntry.teacherId], session);
 
-  const teacher = await User.findById(teachingEntry.teacherId)
-    .select('_id name teacherProfile.availability')
-    .lean();
-  const availWarning = checkTeacherAvailabilityWarning({
-    teacher,
-    day: getISTDayOfWeek(data.date),
-    startMin: data.startMin,
-    endMin: data.endMin,
-  });
+      await checkSpecificLectureClashes({
+        batchId: batch._id,
+        teacherId: teachingEntry.teacherId,
+        date: data.date,
+        startMin: data.startMin,
+        endMin: data.endMin,
+        session,
+      });
 
-  const created = await Lecture.create({
-    batchId: batch._id,
-    subjectId: subject._id,
-    teacherId: teachingEntry.teacherId,
-    isExtra: true,
-    title: data.title || 'Extra Class',
-    date: data.date,
-    startMin: data.startMin,
-    endMin: data.endMin,
-    startAt: istMinutesToUTC(data.date, data.startMin),
-    endAt: istMinutesToUTC(data.date, data.endMin),
-    status: 'scheduled',
-  });
+      const teacher = await User.findById(teachingEntry.teacherId)
+        .select('_id name teacherProfile.availability')
+        .session(session)
+        .lean();
+      availWarning = checkTeacherAvailabilityWarning({
+        teacher,
+        day: getISTDayOfWeek(data.date),
+        startMin: data.startMin,
+        endMin: data.endMin,
+      });
 
-  await recordActivity({
-    actorId,
-    action: 'lecture.create_extra',
-    entity: 'lectures',
-    entityId: created._id,
-    after: {
-      batchId: String(batch._id),
-      subjectId: String(subject._id),
-      date: data.date,
-      startMin: data.startMin,
-      endMin: data.endMin,
-    },
-  });
+      const [doc] = await Lecture.create(
+        [
+          {
+            batchId: batch._id,
+            subjectId: subject._id,
+            teacherId: teachingEntry.teacherId,
+            isExtra: true,
+            title: data.title || 'Extra Class',
+            date: data.date,
+            startMin: data.startMin,
+            endMin: data.endMin,
+            startAt: istMinutesToUTC(data.date, data.startMin),
+            endAt: istMinutesToUTC(data.date, data.endMin),
+            status: 'scheduled',
+          },
+        ],
+        { session }
+      );
+      created = doc.toObject();
 
-  const maps = await hydrateLecturesMeta([created.toObject()]);
+      await recordActivity({
+        actorId,
+        action: 'lecture.create_extra',
+        entity: 'lectures',
+        entityId: created._id,
+        after: {
+          batchId: String(batch._id),
+          subjectId: String(subject._id),
+          date: data.date,
+          startMin: data.startMin,
+          endMin: data.endMin,
+        },
+        session,
+      });
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  const maps = await hydrateLecturesMeta([created]);
   return {
-    lecture: serializeLecture(created.toObject(), { ...maps, isStaff: true, now: getNow() }),
+    lecture: serializeLecture(created, { ...maps, isStaff: true, now: getNow() }),
     warnings: availWarning ? [availWarning] : [],
   };
 }
@@ -447,41 +471,83 @@ export async function updateLecture({ actorId, lectureId, data }) {
       });
     }
 
-    await checkSpecificLectureClashes({
-      batchId: existing.batchId,
-      teacherId: existing.substituteTeacherId || existing.teacherId,
-      date: data.date,
-      startMin: data.startMin,
-      endMin: data.endMin,
-      excludeLectureId: existing._id,
-      excludeSlotId: existing.date === data.date ? existing.slotId : null,
-    });
+    // Recheck substitute eligibility at the new time/date; clear if unavailable/on leave/clashing!
+    let nextSubstituteId = existing.substituteTeacherId || null;
+    const warnings = [];
+    const clearedSubstituteId = nextSubstituteId ? String(nextSubstituteId) : null;
+    let substituteWasCleared = false;
 
-    const teacher = await User.findById(existing.substituteTeacherId || existing.teacherId)
-      .select('_id name teacherProfile.availability')
-      .lean();
-    const availWarning = checkTeacherAvailabilityWarning({
-      teacher,
-      day: getISTDayOfWeek(data.date),
-      startMin: data.startMin,
-      endMin: data.endMin,
-    });
+    const session = await mongoose.startSession();
+    let resultDoc;
+    try {
+      await session.withTransaction(async () => {
+        await lockTeachersForSchedule(
+          [existing.teacherId, existing.substituteTeacherId],
+          session
+        );
 
-    // If this is a slot-based lecture, keep the ORIGINAL document cancelled ("rescheduled")
-    // so ensureLecturesForBatch NEVER recreates it, and create a linked extra lecture!
-    if (existing.slotId) {
-      const session = await mongoose.startSession();
-      let rescheduledDoc;
-      try {
-        await session.withTransaction(async () => {
+        if (nextSubstituteId) {
+          const subLeave = await findApprovedLeaveForTeacherOnDate(nextSubstituteId, data.date, { session });
+          if (subLeave) {
+            nextSubstituteId = null;
+            substituteWasCleared = true;
+            warnings.push({ code: 'SUBSTITUTE_CLEARED', message: 'Assigned substitute is on leave on the new date and was cleared.' });
+          } else {
+            try {
+              await checkSpecificLectureClashes({
+                batchId: existing.batchId,
+                teacherId: nextSubstituteId,
+                date: data.date,
+                startMin: data.startMin,
+                endMin: data.endMin,
+                excludeLectureId: existing._id,
+                excludeSlotId: existing.date === data.date ? existing.slotId : null,
+                session,
+              });
+            } catch {
+              nextSubstituteId = null;
+              substituteWasCleared = true;
+              warnings.push({ code: 'SUBSTITUTE_CLEARED', message: 'Assigned substitute has a clash on the new slot and was cleared.' });
+            }
+          }
+        }
+
+        // Check actual teacher (remaining substitute or primary teacher) for clashes.
+        await checkSpecificLectureClashes({
+          batchId: existing.batchId,
+          teacherId: nextSubstituteId || existing.teacherId,
+          date: data.date,
+          startMin: data.startMin,
+          endMin: data.endMin,
+          excludeLectureId: existing._id,
+          excludeSlotId: existing.date === data.date ? existing.slotId : null,
+          session,
+        });
+
+        const teacher = await User.findById(nextSubstituteId || existing.teacherId)
+          .select('_id name teacherProfile.availability')
+          .session(session)
+          .lean();
+        const availWarning = checkTeacherAvailabilityWarning({
+          teacher,
+          day: getISTDayOfWeek(data.date),
+          startMin: data.startMin,
+          endMin: data.endMin,
+        });
+        if (availWarning) warnings.push(availWarning);
+
+        if (existing.slotId) {
           const cancelled = await Lecture.findOneAndUpdate(
             { _id: existing._id, status: { $ne: 'cancelled' }, coverageLogged: false },
             {
               $set: {
                 status: 'cancelled',
+                substituteTeacherId: null,
                 cancelReason: data.reason ? `rescheduled: ${data.reason}` : 'rescheduled',
-                cancelledByEventId: null, // manual reschedule — never restored by holiday delete
+                cancelledByEventId: null,
+                cancelledByLeaveId: null,
               },
+              $inc: { coverVersion: 1 },
             },
             { returnDocument: 'after', session }
           ).lean();
@@ -498,7 +564,7 @@ export async function updateLecture({ actorId, lectureId, data }) {
                 batchId: existing.batchId,
                 subjectId: existing.subjectId,
                 teacherId: existing.teacherId,
-                substituteTeacherId: existing.substituteTeacherId || null,
+                substituteTeacherId: nextSubstituteId,
                 rescheduledFromId: existing._id,
                 isExtra: true,
                 title: existing.title || 'Rescheduled Class',
@@ -508,58 +574,66 @@ export async function updateLecture({ actorId, lectureId, data }) {
                 startAt: newStartAt,
                 endAt: newEndAt,
                 status: 'scheduled',
+                coverVersion: nextSubstituteId ? 1 : 0,
               },
             ],
             { session }
           );
-          rescheduledDoc = createdExtra.toObject();
-
-          await recordActivity({
-            actorId,
-            action: 'lecture.reschedule',
-            entity: 'lectures',
-            entityId: existing._id,
-            before: { date: existing.date, startMin: existing.startMin, endMin: existing.endMin },
-            after: {
-              newLectureId: String(createdExtra._id),
-              date: data.date,
-              startMin: data.startMin,
-              endMin: data.endMin,
+          resultDoc = createdExtra.toObject();
+        } else {
+          resultDoc = await Lecture.findByIdAndUpdate(
+            existing._id,
+            {
+              $set: {
+                date: data.date,
+                startMin: data.startMin,
+                endMin: data.endMin,
+                startAt: newStartAt,
+                endAt: newEndAt,
+                substituteTeacherId: nextSubstituteId,
+              },
+              $inc: { coverVersion: 1 },
             },
-            session,
-          });
-        });
-      } finally {
-        await session.endSession();
-      }
+            { returnDocument: 'after', session }
+          ).lean();
+        }
 
-      const maps = await hydrateLecturesMeta([rescheduledDoc]);
-      return {
-        lecture: serializeLecture(rescheduledDoc, { ...maps, isStaff: true, now }),
-        originalCancelledId: String(existing._id),
-        warnings: availWarning ? [availWarning] : [],
-      };
+        await recordActivity({
+          actorId,
+          action: 'lecture.reschedule',
+          entity: 'lectures',
+          entityId: existing._id,
+          before: { date: existing.date, startMin: existing.startMin, endMin: existing.endMin, substituteTeacherId: clearedSubstituteId },
+          after: {
+            newLectureId: String(resultDoc._id),
+            date: data.date,
+            startMin: data.startMin,
+            endMin: data.endMin,
+            substituteCleared: substituteWasCleared,
+          },
+          session,
+        });
+      });
+    } finally {
+      await session.endSession();
     }
 
-    // Already an extra lecture (no slotId) — safe to update in place.
-    const updated = await Lecture.findByIdAndUpdate(
-      existing._id,
-      {
-        $set: {
-          date: data.date,
-          startMin: data.startMin,
-          endMin: data.endMin,
-          startAt: newStartAt,
-          endAt: newEndAt,
-        },
-      },
-      { returnDocument: 'after' }
-    ).lean();
+    if (substituteWasCleared && clearedSubstituteId) {
+      await notifyUserWithPrefs({
+        userId: clearedSubstituteId,
+        type: 'cover_removed',
+        title: 'Cover class rescheduled',
+        body: `A substituted class on ${existing.date} was rescheduled and you were removed due to leave/clash.`,
+        link: '/teacher/classes',
+        dedupeKey: `resched_clear:${existing._id}:v${resultDoc.coverVersion || 1}:sub:${clearedSubstituteId}`,
+      });
+    }
 
-    const maps = await hydrateLecturesMeta([updated]);
+    const maps = await hydrateLecturesMeta([resultDoc]);
     return {
-      lecture: serializeLecture(updated, { ...maps, isStaff: true, now }),
-      warnings: availWarning ? [availWarning] : [],
+      lecture: serializeLecture(resultDoc, { ...maps, isStaff: true, now }),
+      ...(existing.slotId ? { originalCancelledId: String(existing._id) } : {}),
+      warnings,
     };
   }
 
@@ -571,6 +645,7 @@ export async function updateLecture({ actorId, lectureId, data }) {
       );
     }
 
+    const prevSubId = existing.substituteTeacherId ? String(existing.substituteTeacherId) : null;
     const updated = await Lecture.findByIdAndUpdate(
       existing._id,
       {
@@ -578,7 +653,9 @@ export async function updateLecture({ actorId, lectureId, data }) {
           status: 'cancelled',
           cancelReason: data.reason || 'Cancelled by admin',
           cancelledByEventId: null, // manual cancel — never auto-restored by holiday delete
+          cancelledByLeaveId: null,
         },
+        $inc: { coverVersion: 1 },
       },
       { returnDocument: 'after' }
     ).lean();
@@ -590,6 +667,24 @@ export async function updateLecture({ actorId, lectureId, data }) {
       entityId: existing._id,
       before: { status: existing.status, coverageLogged: Boolean(existing.coverageLogged) },
       after: { status: 'cancelled', reason: updated.cancelReason },
+    });
+
+    if (prevSubId) {
+      await notifyUserWithPrefs({
+        userId: prevSubId,
+        type: 'class_cancelled',
+        title: 'Cover class cancelled',
+        body: `Your cover class on ${existing.date} has been cancelled.`,
+        link: '/teacher/classes',
+        dedupeKey: `lec_cancel:${existing._id}:v${updated.coverVersion}:sub:${prevSubId}`,
+      });
+    }
+    await notifyStudentsAndParentsForLecture({
+      lecture: updated,
+      type: 'class_cancelled',
+      title: 'Class cancelled',
+      body: `The class on ${existing.date} has been cancelled.`,
+      dedupePrefix: `lec_cancel:${existing._id}:v${updated.coverVersion}:sp`,
     });
 
     const maps = await hydrateLecturesMeta([updated]);
@@ -607,41 +702,84 @@ export async function updateLecture({ actorId, lectureId, data }) {
       );
     }
 
-    await checkSpecificLectureClashes({
-      batchId: existing.batchId,
-      teacherId: existing.substituteTeacherId || existing.teacherId,
-      date: existing.date,
-      startMin: existing.startMin,
-      endMin: existing.endMin,
-      excludeLectureId: existing._id,
-      excludeSlotId: existing.slotId || null,
-    });
+    const warnings = [];
+    let nextSubId = existing.substituteTeacherId || null;
+    const session = await mongoose.startSession();
+    let updated;
+    try {
+      await session.withTransaction(async () => {
+        await lockTeachersForSchedule([existing.teacherId, nextSubId], session);
 
-    const updated = await Lecture.findByIdAndUpdate(
-      existing._id,
-      {
-        $set: {
-          status: existing.coverageLogged ? 'completed' : 'scheduled',
-          cancelReason: '',
-          cancelledByEventId: null,
-        },
-      },
-      { returnDocument: 'after' }
-    ).lean();
+        if (nextSubId) {
+          const subLeave = await findApprovedLeaveForTeacherOnDate(nextSubId, existing.date, { session });
+          const subUser = await User.findById(nextSubId).select('status teacherProfile.subjectIds').session(session).lean();
+          const subQualified = subUser && subUser.status === 'active' && (subUser.teacherProfile?.subjectIds || []).map(String).includes(String(existing.subjectId));
+          if (!subQualified || subLeave) {
+            nextSubId = null;
+            warnings.push({ code: 'SUBSTITUTE_CLEARED', message: 'Previous substitute is no longer eligible and was cleared on restore.' });
+          } else {
+            try {
+              await checkSpecificLectureClashes({
+                batchId: existing.batchId,
+                teacherId: nextSubId,
+                date: existing.date,
+                startMin: existing.startMin,
+                endMin: existing.endMin,
+                excludeLectureId: existing._id,
+                excludeSlotId: existing.slotId || null,
+                session,
+              });
+            } catch {
+              nextSubId = null;
+              warnings.push({ code: 'SUBSTITUTE_CLEARED', message: 'Previous substitute now has a clash and was cleared on restore.' });
+            }
+          }
+        }
 
-    await recordActivity({
-      actorId,
-      action: 'lecture.restore',
-      entity: 'lectures',
-      entityId: existing._id,
-      before: { status: existing.status },
-      after: { status: updated.status },
-    });
+        await checkSpecificLectureClashes({
+          batchId: existing.batchId,
+          teacherId: nextSubId || existing.teacherId,
+          date: existing.date,
+          startMin: existing.startMin,
+          endMin: existing.endMin,
+          excludeLectureId: existing._id,
+          excludeSlotId: existing.slotId || null,
+          session,
+        });
+
+        updated = await Lecture.findByIdAndUpdate(
+          existing._id,
+          {
+            $set: {
+              status: existing.coverageLogged ? 'completed' : 'scheduled',
+              substituteTeacherId: nextSubId,
+              cancelReason: '',
+              cancelledByEventId: null,
+              cancelledByLeaveId: null,
+            },
+            $inc: { coverVersion: 1 },
+          },
+          { returnDocument: 'after', session }
+        ).lean();
+
+        await recordActivity({
+          actorId,
+          action: 'lecture.restore',
+          entity: 'lectures',
+          entityId: existing._id,
+          before: { status: existing.status },
+          after: { status: updated.status, substituteCleared: Boolean(existing.substituteTeacherId && !nextSubId) },
+          session,
+        });
+      });
+    } finally {
+      await session.endSession();
+    }
 
     const maps = await hydrateLecturesMeta([updated]);
     return {
       lecture: serializeLecture(updated, { ...maps, isStaff: true, now }),
-      warnings: [],
+      warnings,
     };
   }
 
@@ -655,14 +793,15 @@ export async function logLectureCoverage({ actor, lectureId, data }) {
   }
 
   if (actor.role === 'teacher') {
-    const isAssigned =
-      String(lecture.teacherId) === String(actor._id) ||
-      (lecture.substituteTeacherId && String(lecture.substituteTeacherId) === String(actor._id));
-    if (!isAssigned) {
-      throw new AppError('Only the assigned teacher or an admin can log coverage for this class.', {
-        statusCode: 403,
-        code: 'FORBIDDEN',
-      });
+    // With a substitute assigned, ONLY the substitute or admin may log coverage!
+    const effectiveTeacherId = lecture.substituteTeacherId || lecture.teacherId;
+    if (String(effectiveTeacherId) !== String(actor._id)) {
+      throw new AppError(
+        lecture.substituteTeacherId
+          ? 'Only the assigned substitute teacher or an admin can log coverage for this class.'
+          : 'Only the assigned teacher or an admin can log coverage for this class.',
+        { statusCode: 403, code: 'FORBIDDEN' }
+      );
     }
   } else if (actor.role !== 'admin') {
     throw new AppError('Forbidden.', { statusCode: 403, code: 'FORBIDDEN' });
@@ -797,14 +936,14 @@ export async function reportLectureCancelled({ actor, lectureId, reason }) {
   if (!lecture) {
     throw new AppError('Lecture not found.', { statusCode: 404, code: 'NOT_FOUND' });
   }
-  const isAssigned =
-    String(lecture.teacherId) === String(actor._id) ||
-    (lecture.substituteTeacherId && String(lecture.substituteTeacherId) === String(actor._id));
-  if (!isAssigned) {
-    throw new AppError('Only the assigned teacher can report this class.', {
-      statusCode: 403,
-      code: 'FORBIDDEN',
-    });
+  const effectiveTeacherId = lecture.substituteTeacherId || lecture.teacherId;
+  if (String(effectiveTeacherId) !== String(actor._id)) {
+    throw new AppError(
+      lecture.substituteTeacherId
+        ? 'Only the assigned substitute teacher can report this class.'
+        : 'Only the assigned teacher can report this class.',
+      { statusCode: 403, code: 'FORBIDDEN' }
+    );
   }
   if (lecture.status === 'cancelled') {
     throw new AppError('This lecture is already cancelled.', {
@@ -899,4 +1038,64 @@ export async function confirmCancelRequest({ actorId, lectureId, decision }) {
 
   const maps = await hydrateLecturesMeta([updated]);
   return serializeLecture(updated, { ...maps, isStaff: true, now });
+}
+
+/**
+ * Returns students taking THIS lecture's subject only (empty subjectIds means all).
+ * Substitute teacher access expires once logged OR 48 hours after class ends (whichever is later).
+ */
+export async function getLectureStudents({ lectureId, user }) {
+  const lecture = await Lecture.findById(lectureId).lean();
+  if (!lecture) {
+    throw new AppError('Lecture not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+
+  if (user.role === 'teacher') {
+    const isPrimary = String(lecture.teacherId) === String(user._id);
+    const isSub =
+      lecture.substituteTeacherId &&
+      String(lecture.substituteTeacherId) === String(user._id);
+    if (!isPrimary && !isSub) {
+      throw new AppError('You do not have access to this class roster.', {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+    if (isSub && !isPrimary) {
+      const graceEnd = new Date(new Date(lecture.endAt).getTime() + 48 * 60 * 60 * 1000);
+      if (lecture.coverageLogged && getNow() > graceEnd) {
+        throw new AppError('Substitute roster access has expired.', {
+          statusCode: 403,
+          code: 'SUBSTITUTE_ACCESS_EXPIRED',
+        });
+      }
+    }
+  } else if (user.role !== 'admin') {
+    throw new AppError('Forbidden.', { statusCode: 403, code: 'FORBIDDEN' });
+  }
+
+  const enrollments = await Enrollment.find({
+    batchId: lecture.batchId,
+    status: 'active',
+    $or: [{ subjectIds: { $size: 0 } }, { subjectIds: lecture.subjectId }],
+  })
+    .select('studentId')
+    .lean();
+  const sIds = enrollments.map((e) => e.studentId);
+  const students = sIds.length
+    ? await User.find({ _id: { $in: sIds }, status: 'active' })
+        .select('name username studentProfile.admissionNo')
+        .sort({ name: 1 })
+        .lean()
+    : [];
+
+  return {
+    lectureId: String(lecture._id),
+    students: students.map((s) => ({
+      studentId: String(s._id),
+      name: s.name,
+      username: s.username,
+      admissionNo: s.studentProfile?.admissionNo || '',
+    })),
+  };
 }

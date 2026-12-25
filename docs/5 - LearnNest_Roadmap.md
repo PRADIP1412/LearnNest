@@ -7,20 +7,19 @@ Read with the project rules, database design (v2.2), API list and final function
 | Section | Name | Feature IDs | Prompts | Status |
 |---|---|---|---|---|
 | 1 | Foundation, login and users | A1-A5, B1, B2, B5, C1, K6, K8, K9 | 1.1, 1.2, 1.3 | Done (1.1, 1.2, 1.3 done) |
-| 2 | Academics and teachers | B4, B6, C2-C4, D1-D4 | 2.1, 2.2, 2.3, 2.4 | In progress (2.1, 2.2, 2.3 done; 2.4 not started) |
-
-### Section 2 breakdown
-- **2.1** — Courses, subjects, batches, enrollments, teacher qualifications & remarks *(Done)*
-- **2.2** — Smart syllabus: PDF upload, Gemini extraction, review editor, compare/confirm, role-scoped syllabus view *(Done)*
-- **2.3** — Timetable, calendar, lectures, syllabus sync and forecast (rules in `docs/6_Syllabus_Sync_Rules.md`) *(Done)*
-- **2.3** — Timetable, calendar, lectures, syllabus sync and forecast (rules in `docs/6_Syllabus_Sync_Rules.md`) *(Not started)*
-- **2.4** — Teacher leave and substitutes *(Not started)*
+| 2 | Academics and teachers | B4, B6, C2-C4, D1-D4 | 2.1, 2.2, 2.3, 2.4 | Done (2.1, 2.2, 2.3, 2.4 done) |
 | 3 | Fees and payments | J1-J7 | 3.1, 3.2 | Not started |
 | 4 | Classes and attendance (live, recording) | E1-E4, F1-F7 | 4.1, 4.2, 4.3 | Not started |
 | 5 | Study and tests | G1-G9 | 5.1, 5.2, 5.3 | Not started |
 | 6 | Doubts, communication and AI | A6, H1-H7, I1-I4 | 6.1, 6.2, 6.3 | Not started |
 | 7 | Dashboards, reports and website | B3, K1-K5, K7 | 7.1, 7.2 | Not started |
 | 8 | Final testing and deployment | All | 8.1, 8.2 | Not started |
+
+### Section 2 breakdown
+- **2.1** — Courses, subjects, batches, enrollments, teacher qualifications & remarks *(Done)*
+- **2.2** — Smart syllabus: PDF upload, Gemini extraction, review editor, compare/confirm, role-scoped syllabus view *(Done)*
+- **2.3** — Timetable, calendar, lectures, syllabus sync and forecast (rules in `docs/6_Syllabus_Sync_Rules.md`) *(Done)*
+- **2.4** — Teacher leave, substitutes, dynamic needs-cover, workload & notifications *(Done)*
 
 ## Where the PW-style features are
 - Live classes, screen share, class chat, raise hand, YouTube backup: section 4

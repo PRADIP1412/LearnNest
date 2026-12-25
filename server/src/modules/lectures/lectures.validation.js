@@ -111,3 +111,38 @@ export const confirmCancelRequestSchema = z
     decision: z.enum(['approve', 'reject']),
   })
   .strict();
+
+export const needsCoverQuerySchema = z.object({
+  fromDate: dateSchema.optional(),
+  toDate: dateSchema.optional(),
+});
+
+export const coverActionSchema = z
+  .object({
+    action: z.enum(['assign_substitute', 'remove_substitute', 'cancel']),
+    substituteTeacherId: objectIdSchema.optional(),
+    reason: z.string().trim().max(240).optional().default(''),
+  })
+  .strict();
+
+export const bulkCoverSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            lectureId: objectIdSchema.optional(),
+            batchId: objectIdSchema.optional(),
+            slotId: objectIdSchema.optional(),
+            date: dateSchema.optional(),
+            action: z.enum(['assign_substitute', 'remove_substitute', 'cancel']),
+            substituteTeacherId: objectIdSchema.optional(),
+            reason: z.string().trim().max(240).optional().default(''),
+          })
+          .strict()
+      )
+      .min(1)
+      .max(50),
+  })
+  .strict();
+

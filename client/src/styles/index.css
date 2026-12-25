@@ -86,12 +86,6 @@
   button, a, input, select, textarea {
     font: inherit;
   }
-
-  select {
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    appearance: none;
-  }
 }
 
 .ln-no-scrollbar {

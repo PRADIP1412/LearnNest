@@ -1,5 +1,4 @@
 import { useId } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
 
 export function Select({
@@ -36,37 +35,30 @@ export function Select({
           )}
         </label>
       )}
-      <div className="relative">
-        <select
-          id={selectId}
-          required={required}
-          aria-invalid={error ? 'true' : undefined}
-          aria-describedby={describedBy}
-          style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none' }}
-          className={cn(
-            'h-10 w-full appearance-none rounded-input border bg-surface py-0 pl-3 pr-9 text-sm leading-normal text-text transition-colors disabled:opacity-60 disabled:cursor-not-allowed',
-            error ? 'border-danger' : 'border-border hover:border-muted/60',
-            selectClassName
-          )}
-          {...props}
-        >
-          {placeholder && (
-            <option value="" disabled={required}>
-              {placeholder}
-            </option>
-          )}
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-              {opt.label}
-            </option>
-          ))}
-          {children}
-        </select>
-        <ChevronDown
-          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-          aria-hidden="true"
-        />
-      </div>
+      <select
+        id={selectId}
+        required={required}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={describedBy}
+        className={cn(
+          'h-10 w-full rounded-input border bg-surface px-3 text-sm text-text transition-colors disabled:opacity-60 disabled:cursor-not-allowed',
+          error ? 'border-danger' : 'border-border hover:border-muted/60',
+          selectClassName
+        )}
+        {...props}
+      >
+        {placeholder && (
+          <option value="" disabled={required}>
+            {placeholder}
+          </option>
+        )}
+        {options.map((opt) => (
+          <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+            {opt.label}
+          </option>
+        ))}
+        {children}
+      </select>
       {error && (
         <p id={errorId} role="alert" className="text-xs font-medium text-danger">
           {error}

@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { parseMongoTarget } from './testDb.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,14 +14,34 @@ const optionalString = z
   .optional()
   .transform((val) => (val === '' ? undefined : val));
 
+function hasMongoDbName(uri) {
+  try {
+    return Boolean(parseMongoTarget(uri).dbName);
+  } catch {
+    return false;
+  }
+}
+
+const mongoUriWithDbSchema = (name) =>
+  z
+    .string({ error: `${name} is required` })
+    .min(1, { error: `${name} is required` })
+    .refine(hasMongoDbName, {
+      error: `${name} must include a database name (for example /learnnest or /learnnest_test)`,
+    });
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CLIENT_URL: z.url({ error: 'CLIENT_URL must be a valid URL' }),
-  MONGODB_URI: z.string({ error: 'MONGODB_URI is required' }).min(1, {
-    error: 'MONGODB_URI is required',
-  }),
-  MONGODB_URI_TEST: optionalString,
+  MONGODB_URI: mongoUriWithDbSchema('MONGODB_URI'),
+  MONGODB_URI_TEST: optionalString.refine(
+    (val) => !val || hasMongoDbName(val),
+    {
+      error:
+        'MONGODB_URI_TEST must include a database name (for example /learnnest_test)',
+    }
+  ),
   JWT_SECRET: z.string({ error: 'JWT_SECRET is required' }).min(16, {
     error: 'JWT_SECRET must be at least 16 characters',
   }),

@@ -12,7 +12,7 @@ import { ThemeSwitch } from '../ThemeSwitch.jsx';
 import { useAuth } from '../../features/auth/api/AuthContext.jsx';
 import { cn } from '../../lib/cn.js';
 
-function Brand({ roleLabel }) {
+function Brand({ roleLabel, compact = false }) {
   return (
     <div className="flex items-center gap-2.5 min-w-0">
       <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-primary text-on-primary">
@@ -22,7 +22,7 @@ function Brand({ roleLabel }) {
         <p className="font-heading text-base font-bold text-text truncate">
           LearnNest
         </p>
-        <p className="text-xs text-muted truncate">{roleLabel}</p>
+        {!compact && <p className="text-xs text-muted truncate">{roleLabel}</p>}
       </div>
     </div>
   );
@@ -131,8 +131,8 @@ export function RoleShell({ roleLabel, badgeVariant = 'primary', navItems = [] }
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <div className="md:hidden">
-              <Brand roleLabel={roleLabel} />
+            <div className="md:hidden min-w-0">
+              <Brand roleLabel={roleLabel} compact />
             </div>
             <div className="hidden md:flex items-center gap-2">
               <Badge variant={badgeVariant}>{roleLabel}</Badge>

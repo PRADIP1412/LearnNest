@@ -23,4 +23,20 @@ describe('env config loader', () => {
     expect(() => parseEnv({ ...baseValidEnv, CLIENT_URL: 'not-a-url' })).toThrow(/CLIENT_URL/);
     expect(() => parseEnv({ ...baseValidEnv, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
   });
+
+  it('throws with a clear message when MONGODB_URI or MONGODB_URI_TEST omits a database name', () => {
+    expect(() =>
+      parseEnv({
+        ...baseValidEnv,
+        MONGODB_URI: 'mongodb+srv://user:pass@cluster0.example.mongodb.net/',
+      })
+    ).toThrow(/MONGODB_URI must include a database name/);
+
+    expect(() =>
+      parseEnv({
+        ...baseValidEnv,
+        MONGODB_URI_TEST: 'mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true',
+      })
+    ).toThrow(/MONGODB_URI_TEST must include a database name/);
+  });
 });

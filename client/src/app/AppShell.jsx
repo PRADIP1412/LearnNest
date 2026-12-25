@@ -17,9 +17,9 @@ const NAV_ITEMS = [
   { to: '/ui-preview', label: 'UI Preview', icon: Palette },
 ];
 
-function Brand() {
+function Brand({ compact = false }) {
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-2.5 min-w-0">
       <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-primary text-on-primary">
         <BookOpen className="h-5 w-5" aria-hidden="true" />
       </span>
@@ -27,7 +27,7 @@ function Brand() {
         <p className="font-heading text-base font-bold text-text truncate">
           LearnNest
         </p>
-        <p className="text-xs text-muted truncate">Foundation v1.0</p>
+        {!compact && <p className="text-xs text-muted truncate">Foundation v1.0</p>}
       </div>
     </div>
   );
@@ -91,8 +91,8 @@ export function AppShell() {
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <div className="md:hidden">
-              <Brand />
+            <div className="md:hidden min-w-0">
+              <Brand compact />
             </div>
             <div className="hidden md:flex items-center gap-2 text-sm text-muted">
               <Server className="h-4 w-4 text-primary" aria-hidden="true" />

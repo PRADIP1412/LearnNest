@@ -111,11 +111,35 @@ async function checkCloudinary() {
   }
 
   cloudinary.config({ cloud_name, api_key, api_secret, secure: true });
-  const res = await cloudinary.api.ping();
-  if (res?.status !== 'ok') {
-    throw new Error(`Unexpected ping status: ${res?.status}`);
+  const ping = await cloudinary.api.ping();
+  if (ping?.status !== 'ok') {
+    throw new Error(`Unexpected ping status: ${ping?.status}`);
   }
-  return 'Ping succeeded';
+
+  const tinyPng =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const publicId = `learnnest/checks/chk_${Date.now()}`;
+  const uploaded = await cloudinary.uploader.upload(tinyPng, {
+    public_id: publicId,
+    resource_type: 'image',
+    type: 'upload',
+  });
+
+  try {
+    if (!uploaded?.public_id) {
+      throw new Error('Upload succeeded without public_id');
+    }
+  } finally {
+    const destroyed = await cloudinary.uploader.destroy(uploaded.public_id, {
+      resource_type: 'image',
+      type: 'upload',
+    });
+    if (destroyed?.result !== 'ok') {
+      throw new Error(`Cleanup delete failed (${destroyed?.result || 'unknown'})`);
+    }
+  }
+
+  return 'Ping, upload, and delete succeeded';
 }
 
 async function checkRazorpay() {
@@ -201,7 +225,7 @@ async function main() {
 
   const results = [
     await runCheck('MongoDB (connect + transaction)', checkMongo),
-    await runCheck('Cloudinary (ping)', checkCloudinary),
+    await runCheck('Cloudinary (ping + upload + delete)', checkCloudinary),
     await runCheck('Razorpay (test order)', checkRazorpay),
     await runCheck('Brevo (account check)', checkBrevo),
     await runCheck('Gemini (tiny request)', checkGemini),

@@ -28,6 +28,7 @@ const envSchema = z.object({
   // Seed / initial admin (used in later sections)
   ADMIN_USERNAME: optionalString,
   ADMIN_PASSWORD: optionalString,
+  ADMIN_EMAIL: optionalString,
 
   // External services (optional at startup until used)
   CLOUDINARY_CLOUD_NAME: optionalString,

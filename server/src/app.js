@@ -6,11 +6,21 @@ import { createApiRateLimiter } from './middlewares/rateLimiter.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import { sendSuccess } from './utils/response.js';
 import { getISTToday, nowUTC } from './utils/date.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
+import meRoutes from './modules/me/me.routes.js';
+import uploadsRoutes from './modules/uploads/uploads.routes.js';
 
-export function createApp({ clientUrl, enableRateLimit = true } = {}) {
+export function createApp({
+  clientUrl,
+  enableRateLimit = true,
+  enableAuthRateLimit = true,
+  loginRateLimitOptions,
+  forgotPasswordRateLimitOptions,
+} = {}) {
   const app = express();
 
   app.disable('x-powered-by');
+  // Render sits behind a single reverse proxy hop; trust 1 proxy so req.ip is the real client IP.
   app.set('trust proxy', 1);
 
   app.use(helmet());
@@ -54,6 +64,17 @@ export function createApp({ clientUrl, enableRateLimit = true } = {}) {
       database: db.state,
     });
   });
+
+  app.use(
+    '/api/v1/auth',
+    createAuthRouter({
+      enableAuthRateLimit,
+      loginRateLimitOptions,
+      forgotPasswordRateLimitOptions,
+    })
+  );
+  app.use('/api/v1/me', meRoutes);
+  app.use('/api/v1/uploads', uploadsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

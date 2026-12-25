@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { applyTheme, getSavedTheme, saveTheme } from '../lib/theme.js';
 import { ToastProvider } from '../components/ui/Toast.jsx';
+import { AuthProvider } from '../features/auth/api/AuthContext.jsx';
 
 const ThemeContext = createContext(null);
 
@@ -52,7 +53,9 @@ export function AppProviders({ children }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </ToastProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

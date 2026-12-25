@@ -1,15 +1,36 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
-import { AppShell } from './AppShell.jsx';
 import { Skeleton } from '../components/ui/Skeleton.jsx';
+import { AppShell } from './AppShell.jsx';
+import AdminLayout from './layouts/AdminLayout.jsx';
+import TeacherLayout from './layouts/TeacherLayout.jsx';
+import StudentLayout from './layouts/StudentLayout.jsx';
+import ParentLayout from './layouts/ParentLayout.jsx';
+import {
+  GuestOnly,
+  RequireAuth,
+  RequireRole,
+  RoleAwareLayout,
+  RoleHomeRedirect,
+} from './layouts/RouteGuards.jsx';
 
-const HomePage = lazy(() => import('./HomePage.jsx'));
+const LoginPage = lazy(() => import('../features/auth/pages/LoginPage.jsx'));
+const ForgotPasswordPage = lazy(() => import('../features/auth/pages/ForgotPasswordPage.jsx'));
+const ResetPasswordPage = lazy(() => import('../features/auth/pages/ResetPasswordPage.jsx'));
+const ChangePasswordPage = lazy(() => import('../features/auth/pages/ChangePasswordPage.jsx'));
+const ProfilePage = lazy(() => import('../features/auth/pages/ProfilePage.jsx'));
+
+const AdminDashboardPage = lazy(() => import('../features/dashboards/AdminDashboardPage.jsx'));
+const TeacherDashboardPage = lazy(() => import('../features/dashboards/TeacherDashboardPage.jsx'));
+const StudentDashboardPage = lazy(() => import('../features/dashboards/StudentDashboardPage.jsx'));
+const ParentDashboardPage = lazy(() => import('../features/dashboards/ParentDashboardPage.jsx'));
+
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
 
 function RouteLoader() {
   return (
-    <div className="space-y-4 py-4">
+    <div className="mx-auto max-w-4xl space-y-4 p-6">
       <Skeleton className="h-9 w-56" />
       <Skeleton className="h-4 w-full max-w-lg" />
       <div className="grid gap-4 pt-2 sm:grid-cols-3">
@@ -30,14 +51,93 @@ function LazyPage({ Component }) {
 }
 
 const router = createBrowserRouter([
+  // Home redirects based on session & role
+  { path: '/', element: <RoleHomeRedirect /> },
+
+  // Guest-only auth routes
   {
-    path: '/',
-    element: <AppShell />,
+    element: <GuestOnly />,
     children: [
-      { index: true, element: <LazyPage Component={HomePage} /> },
-      { path: 'ui-preview', element: <LazyPage Component={UiPreviewPage} /> },
-      { path: '*', element: <LazyPage Component={NotFoundPage} /> },
+      { path: '/login', element: <LazyPage Component={LoginPage} /> },
+      { path: '/forgot-password', element: <LazyPage Component={ForgotPasswordPage} /> },
     ],
+  },
+
+  // Public reset link route (works regardless of session)
+  { path: '/reset-password', element: <LazyPage Component={ResetPasswordPage} /> },
+
+  // Temporary UI preview route
+  {
+    path: '/ui-preview',
+    element: <AppShell />,
+    children: [{ index: true, element: <LazyPage Component={UiPreviewPage} /> }],
+  },
+
+  // Allowed even while mustChangePassword is true
+  {
+    element: <RequireAuth allowMustChangePassword />,
+    children: [
+      { path: '/change-password', element: <LazyPage Component={ChangePasswordPage} /> },
+      {
+        element: <RoleAwareLayout />,
+        children: [
+          { path: '/profile', element: <LazyPage Component={ProfilePage} /> },
+        ],
+      },
+    ],
+  },
+
+  // Role-protected portals (blocked while mustChangePassword is true)
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        path: '/admin',
+        element: <RequireRole role="admin" />,
+        children: [
+          {
+            element: <AdminLayout />,
+            children: [{ index: true, element: <LazyPage Component={AdminDashboardPage} /> }],
+          },
+        ],
+      },
+      {
+        path: '/teacher',
+        element: <RequireRole role="teacher" />,
+        children: [
+          {
+            element: <TeacherLayout />,
+            children: [{ index: true, element: <LazyPage Component={TeacherDashboardPage} /> }],
+          },
+        ],
+      },
+      {
+        path: '/student',
+        element: <RequireRole role="student" />,
+        children: [
+          {
+            element: <StudentLayout />,
+            children: [{ index: true, element: <LazyPage Component={StudentDashboardPage} /> }],
+          },
+        ],
+      },
+      {
+        path: '/parent',
+        element: <RequireRole role="parent" />,
+        children: [
+          {
+            element: <ParentLayout />,
+            children: [{ index: true, element: <LazyPage Component={ParentDashboardPage} /> }],
+          },
+        ],
+      },
+    ],
+  },
+
+  // Catch-all 404
+  {
+    path: '*',
+    element: <LazyPage Component={NotFoundPage} />,
   },
 ]);
 

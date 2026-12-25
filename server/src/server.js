@@ -1,0 +1,55 @@
+import http from 'node:http';
+import { loadEnvOrExit } from './config/env.js';
+import { connectDB, disconnectDB } from './config/db.js';
+import { createApp } from './app.js';
+import { initSocket } from './sockets/index.js';
+
+async function bootstrap() {
+  const env = loadEnvOrExit();
+
+  try {
+    await connectDB(env.MONGODB_URI);
+    console.log('[db] Connected to MongoDB');
+  } catch (err) {
+    console.error('[db] Failed to connect to MongoDB:', err.message);
+    process.exit(1);
+  }
+
+  const app = createApp({ clientUrl: env.CLIENT_URL });
+  const server = http.createServer(app);
+  initSocket(server, { clientUrl: env.CLIENT_URL });
+
+  server.listen(env.PORT, () => {
+    console.log(
+      `[server] LearnNest API running on http://localhost:${env.PORT} (${env.NODE_ENV})`
+    );
+  });
+
+  let shuttingDown = false;
+  const shutdown = async (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[server] Received ${signal}. Shutting down gracefully...`);
+
+    server.close(async () => {
+      try {
+        await disconnectDB();
+        console.log('[db] Disconnected');
+        process.exit(0);
+      } catch (err) {
+        console.error('[server] Error during shutdown:', err.message);
+        process.exit(1);
+      }
+    });
+
+    setTimeout(() => {
+      console.error('[server] Forced shutdown after timeout');
+      process.exit(1);
+    }, 10000).unref();
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+bootstrap();

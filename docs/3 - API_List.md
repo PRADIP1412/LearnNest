@@ -1,0 +1,145 @@
+LearnNest
+
+API List and Role Permissions – Version 1.0
+
+Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
+
+## 1. Common Rules
+
+- Success: {success, data, meta}. Failure: {success: false, error: {code, message, fields}}.
+
+- Status codes: 400 invalid input, 401 not logged in, 403 not allowed, 404 not found, 409 conflict or duplicate, 429 too many requests, 500 server error.
+
+- Every private route checks login, role and ownership, and validates input.
+
+- Lists accept page, limit, search, sort and filters.
+
+- The same resource is used by all roles; the server filters the data.
+
+## 2. Auth and Profile
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| POST /auth/login | Public | Wrong password, inactive account, too many tries | A1,A2 |
+| POST /auth/forgot-password | Public | Same reply whether the user exists or not | A3 |
+| POST /auth/reset-password | Public | Expired or used token | A3 |
+| POST /auth/change-password | All | Required on first login; wrong old password | A3 |
+| POST /auth/logout-all | All | Makes every old token invalid | A4 |
+| GET PATCH /me | All | Profile, photo, preferences; role cannot be changed | A5,H6 |
+
+## 3. Users
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| GET POST /users | A; T reads own students | Filter by role, batch, search; duplicate username | A2,B1,C1,K4 |
+| GET PATCH /users/:id | A; T, P limited | Fields filtered by role; documents, consent, status | B2,B5,C2 |
+| POST /users/:id/reset-password | A | Temporary password | A2 |
+| POST /users/:id/remarks | T, A | Teacher of that student only | B6,K3 |
+| GET /users/:id/history | A, T, S, P | Own or child only | B3 |
+| GET /teachers/:id/workload | A, T | Teacher sees own | C2 |
+| POST /users/import | A | CSV; returns row-wise errors | K5 |
+
+## 4. Academics
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| GET POST /courses, PATCH /courses/:id | A writes; All read | Archive blocked while batches are active | D1 |
+| GET POST /subjects, PATCH /subjects/:id | A writes; All read | Topics edited here; used topic cannot be removed | D1 |
+| GET POST /batches, GET PATCH /batches/:id | A writes; T, S own | Teaching and slots; teacher or time clash | D2,D3 |
+| GET /enrollments, POST /enrollments | A | Batch full; already active this year | D2 |
+| POST /enrollments/:id/move | A | Transfer or promote in one transaction | B4 |
+| POST /enrollments/:id/close | A | Withdraw with reason; cancels future invoices | B4 |
+| GET POST /events, PATCH DELETE /events/:id | A writes; All read | End date before start | D4 |
+| GET POST /leaves, PATCH /leaves/:id | T applies; A decides | Overlapping leave; already decided | C3 |
+
+## 5. Lectures and Attendance
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| GET POST /lectures | A, T write; S, P read | Today, upcoming, recordings; slot already created | D3,F2,F3 |
+| PATCH /lectures/:id | A, T | Cancel, substitute, YouTube link, recording | C4,D4,F5 |
+| POST /lectures/:id/start, /end | T | Only the assigned or substitute teacher | F1 |
+| POST /lectures/:id/join | T, S | LiveKit token; batch members only; class not live | F1 |
+| PUT /lectures/:id/attendance | T, A | Whole list saved at once; 48-hour rule | E1,E4 |
+| GET /attendance | A, T, S, P | Percentage by subject; own or child only | E2 |
+| PUT /lectures/:id/progress | S | Resume position | F4 |
+| POST /lectures/:id/polls, PATCH /polls/:pollId | T | Open or close | F6 |
+| POST /lectures/:id/polls/:pollId/vote | S | One vote; poll closed | F6 |
+| GET POST /bookmarks, DELETE /bookmarks/:id | S | Duplicate; answers hidden until attempted | F7,G7 |
+
+## 6. Study and Tests
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| GET POST /materials, PATCH DELETE /materials/:id | T, A write; S read | Own batches only | G1,G6 |
+| GET POST /assignments, PATCH DELETE /assignments/:id | T write; S, P read | Delete blocked after submissions | G2 |
+| PUT /assignments/:id/submission | S | Late flag; locked after grading | G2 |
+| GET /assignments/:id/submissions | T | Own batch only | G2 |
+| PATCH /submissions/:id | T | Marks above maximum refused | G2 |
+| GET POST /questions, PATCH /questions/:id | T, A | Used question is retired and copied; AI drafts approved here | G3,G4,I4 |
+| POST /questions/import | T, A | CSV; row-wise errors | G3 |
+| GET POST /tests, GET PATCH /tests/:id | T writes; S, P read | Locked after first attempt; students never get answers | G5,G6 |
+| POST /tests/:id/attempts | S | Not open, closed, already attempted | G5 |
+| PATCH /attempts/:id | S | Auto-save; refused after deadline | G5 |
+| POST /attempts/:id/submit | S | Server grades; repeat submit is safe | G5 |
+| GET /attempts/:id | S, P, T | Answer review after submit or close | G5,G8 |
+| GET /tests/:id/results | T, A; S own rank | Rank and analysis | G8,G9 |
+| PUT /tests/:id/results | T | Offline marks and absentees | G9 |
+| POST /tests/:id/regrade | T | After an answer key correction | G5 |
+| GET /performance | S, P, T, A | Streak, subject analysis, report card, leaderboard | G6,G8,G9 |
+
+## 7. Doubts, Smart Features and Communication
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| GET POST /doubts, GET PATCH /doubts/:id | S creates; T, A manage | Assign and status changes | H1,H2 |
+| POST /doubts/:id/replies, PATCH .../:replyId | S, T | Members only; mark helpful | H1,H2 |
+| GET /revision | S own; T batch view | Weak topics and due revision | I1,I2 |
+| POST /revision/quiz | S | Too few questions; one open quiz at a time | I1 |
+| POST /ai/chat | S | Daily limit; AI service unavailable | I3 |
+| POST /ai/questions | T | Saved as unapproved drafts | I4 |
+| GET POST /conversations | S, T, P | Only allowed pairs and batches | H3,H5 |
+| GET POST /conversations/:id/messages | Members | Paginated; marks as read | H3,F1 |
+| GET POST /announcements, DELETE /announcements/:id | A, T write; All read | Teacher limited to own batches | H4 |
+| GET /notifications, POST /notifications/read | All | Own only | H4,E3 |
+| POST /tickets | Public, All | Inquiry, admission, complaint; rate limited | A6,H7 |
+| GET /tickets, PATCH /tickets/:id | A; users see own | Reply, resolve, approve admission | A6,H7 |
+
+## 8. Fees
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| GET POST /fee-plans, PATCH /fee-plans/:id | A | Instalments must add up to total | J1 |
+| POST /invoices/generate | A | Safe to run twice; no duplicates | J1 |
+| GET /invoices, PATCH /invoices/:id | A; S, P read own | Concession; late fine shown; defaulter filter | J1,J4,J5 |
+| POST /payments/order | S, P | Server sets amount; already paid | J2 |
+| POST /payments/verify | S, P | Signature mismatch; repeat call is safe | J2 |
+| POST /payments/webhook | Razorpay | Signature checked; no login | J2 |
+| POST /payments/offline | A | Amount above balance refused | J2 |
+| POST /payments/:id/reverse | A | Cannot reverse twice | J3 |
+| GET /payments, GET /payments/:id/receipt | A; S, P own | History and PDF receipt | J3,J6 |
+| POST /fees/reminders | A | Skips already reminded | J6 |
+| GET /reports/:type | A, T limited | Fees, attendance, performance; CSV option | J7,K5 |
+
+## 9. General
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| GET /dashboard | All | One call, content by role | K1,K2,K3,J5 |
+| GET /search | A, T | Results limited by role | K4 |
+| GET /public | Public | Landing page content | K7 |
+| GET PATCH /settings | A | Institute settings | K7 |
+| POST /uploads/sign | All logged in | File type and size limits | B2,G1 |
+| GET /activity-logs | A | Read only | K9 |
+
+## 10. Real-Time Events (Socket.IO)
+
+| Event | Use |
+|---|---|
+| chat:message | New message in a joined conversation |
+| class:status | Class started or ended |
+| class:hand | Raise or lower hand |
+| poll:update | Poll opened, closed or new count |
+| notification:new | New notification for a user |
+
+The socket checks the login token and allows joining only rooms the user belongs to.

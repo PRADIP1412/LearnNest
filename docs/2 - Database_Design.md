@@ -1,0 +1,244 @@
+LearnNest
+
+Database Design – Version 2.2
+
+Based on Final Functionality List v1.0 · MongoDB with Mongoose · 30 collections
+
+## 1. Common Rules
+
+- Every document has _id, createdAt and updatedAt. Fields ending in Id are references.
+
+- One fact is stored once. Small data read with its parent is embedded; fast-growing lists are separate.
+
+- Money is a whole number in paise. Times are stored in UTC and shown in IST. A date field is an IST day, YYYY-MM-DD.
+
+- file means {url, publicId, type, name, size}; the file itself is stored in Cloudinary.
+
+- * marks a required field. | separates allowed values. [ ] means a list.
+
+- Records with history change status and are not deleted.
+
+## 2. People and Academic Setup
+
+### users
+All four roles. (features A, B, C)
+- Identity: role* admin|teacher|student|parent, username*, name*, email, phone, avatar file, status active|inactive
+- Security: passwordHash*, mustChangePassword, tokenVersion, resetTokenHash, resetExpiry
+- notificationPrefs: {email, inApp}
+- studentProfile: admissionNo, dob, gender, address, parentIds [users], documents [{label, file}], guardianConsent {byId, at}, remarks [{teacherId, text, visibleToParent, at}], leftOn, leftReason
+- teacherProfile: qualification, experience, joinDate, subjectIds [], availability [{day, startMin, endMin}]
+- Indexes: username unique; studentProfile.admissionNo unique (sparse); role + status; studentProfile.parentIds; name
+
+### settings
+One document for the institute. (features K)
+- Fields: instituteName*, logo file, address, contact, academicYear*, lowAttendancePercent, aiDailyLimit, landingContent
+- Indexes: single document
+
+### courses
+Standard with stream. (features D1)
+- Fields: name* (Class 11), stream (Science), status active|archived
+- Indexes: name + stream unique
+
+### subjects
+Subjects and their topics. (features D1, I)
+- Fields: courseId*, name*, topics [{_id, name, order}], status
+- Indexes: courseId + name unique
+
+### batches
+Batch, teachers and weekly timetable. (features C, D)
+- Fields: courseId*, name*, academicYear*, capacity*, activeCount, startDate, endDate, status
+- teaching: [{subjectId, teacherId}]
+- slots: [{_id, day 1-7, startMin, endMin, subjectId}]
+- Indexes: courseId + name + academicYear unique; teaching.teacherId
+
+### enrollments
+Student in a batch, with history. (features B3, B4, D2)
+- Fields: studentId*, batchId*, academicYear* (copied from batch), status active|transferred|promoted|left, from*, to, reason, concessionPercent, subjectIds [] (empty means all), feePlanId
+- Indexes: studentId + academicYear unique where status is active; batchId + status
+
+### teacherLeaves
+Leave requests. (features C3)
+- Fields: teacherId*, fromDate*, toDate*, reason*, status pending|approved|rejected|cancelled, decidedBy, decidedAt
+- Indexes: teacherId + fromDate; status
+
+### events
+Academic calendar. (features D4)
+- Fields: title*, kind holiday|exam|event, fromDate*, toDate*, batchIds [] (empty means all), description
+- Indexes: fromDate
+
+## 3. Classes, Attendance and Study
+
+### lectures
+Offline, live and recorded classes. (features C4, D, F)
+- Who and what: batchId*, subjectId*, topicId, teacherId*, substituteTeacherId, slotId, title, sharedBatchIds [] (recorded videos for more batches)
+- When: date*, startAt, endAt, status scheduled|live|completed|cancelled
+- Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, youtubeId, recording file, durationSec
+- polls: [{_id, question, options [], isOpen, votes [{studentId, option}]}]
+- Indexes: slotId + date unique (when slotId exists); batchId + date; teacherId + date; substituteTeacherId + date
+
+### attendance
+One row per student per lecture. (features E)
+- Fields: lectureId*, studentId*, batchId*, subjectId*, date*, status present|absent, source manual|live, confirmed, joinedSec, markedBy, editedBy, editedAt
+- Indexes: lectureId + studentId unique; studentId + date; batchId + date
+
+### watchProgress
+Resume position. (features F4, K1)
+- Fields: studentId*, lectureId*, positionSec, completed
+- Indexes: studentId + lectureId unique
+
+### bookmarks
+Saved questions and video moments. (features F7, G7)
+- Fields: userId*, kind question|video, refId*, positionSec, note
+- Indexes: userId + kind + refId + positionSec unique
+
+### materials
+Notes, formula sheets, past papers. (features G1, G6)
+- Fields: batchIds* [], subjectId*, topicId, kind note|formula|pyq, title*, files [file], uploadedBy*
+- Indexes: batchIds + subjectId + kind
+
+### assignments
+Work set by a teacher. (features G2)
+- Fields: batchId*, subjectId*, topicId, teacherId*, title*, instructions, files [], dueAt*, maxMarks*
+- Indexes: batchId + dueAt
+
+### submissions
+Student work and marks. (features G2)
+- Fields: assignmentId*, studentId*, files [], submittedAt*, isLate, marks, feedback, gradedBy, gradedAt
+- Indexes: assignmentId + studentId unique; studentId
+
+## 4. Tests, Doubts and Revision
+
+### questions
+Question bank. (features G3, G4, I4)
+- Fields: subjectId*, topicId*, type single|multiple|truefalse, text*, image file, options* [{_id, text}], correct* [option ids], status active|retired, explanation, difficulty easy|medium|hard, source manual|csv|ai, approved, createdBy
+- Indexes: subjectId + topicId + approved
+
+### tests
+Test, daily quiz, DPP, revision, offline exam. (features G5-G9, I1)
+- Fields: kind test|daily|dpp|revision|offline, title*, batchIds* [], subjectId, date, studentId (revision only)
+- Questions: items [{questionId, marks}], maxMarks*
+- Rules: opensAt, closesAt, durationMin, negativeMarks, shuffle, published, createdBy
+- Indexes: batchIds + kind + opensAt; batchIds + date unique for daily; studentId + kind
+
+### attempts
+One attempt or offline result. (features G5, G8, G9)
+- Fields: testId*, studentId*, batchId*, status in_progress|submitted|auto_submitted|absent, startedAt, deadlineAt, submittedAt, score
+- answers: [{questionId, selected [], isCorrect, marks}]
+- Indexes: testId + studentId unique; studentId + submittedAt; testId + batchId + score
+
+### revisionItems
+Weak topics of each student. (features I1, I2)
+- Fields: studentId*, batchId*, subjectId*, topicId*, wrongCount, doubtCount, level, lastResult, nextRevisionAt
+- Indexes: studentId + topicId unique; nextRevisionAt; batchId + topicId
+
+### doubts
+Doubt and its replies. (features H1, H2)
+- Fields: studentId*, batchId*, subjectId*, topicId, title*, text, image file, assignedTo, status pending|assigned|answered|resolved
+- replies: [{_id, userId, text, file, helpful, at}]
+- Indexes: batchId + status; assignedTo + status; studentId
+
+## 5. Communication
+
+### conversations
+Batch, direct and live class chats. (features F1, H3, H5)
+- Fields: kind batch|direct|lecture, batchId, lectureId, memberIds [] (direct), studentId (parent chat), directKey, lastMessageAt, reads [{userId, at}]
+- Indexes: directKey unique (sparse); batchId unique for batch; lectureId unique for lecture; memberIds
+
+### messages
+Chat messages. (features H3, H5)
+- Fields: conversationId*, senderId*, text, file, deleted
+- Indexes: conversationId + createdAt
+
+### announcements
+Notices. (features H4)
+- Fields: authorId*, title*, body*, batchIds [] (empty means all), roles []
+- Indexes: createdAt; batchIds
+
+### notifications
+In-app alerts. (features E3, H4, H6)
+- Fields: userId*, type*, title*, body, link, readAt, emailedAt, dedupeKey
+- Indexes: userId + createdAt; dedupeKey unique (sparse); auto-delete after 90 days
+
+### tickets
+Inquiry, admission, complaint, feedback. (features A6, H7)
+- Fields: kind*, userId, name, email, phone, message*, admissionData, createdUserId, status open|in_progress|resolved|rejected, replies [{userId, text, at}]
+- Indexes: kind + status + createdAt
+
+## 6. Fees and System
+
+### feePlans
+Fee plan of a batch. (features J1, J4)
+- Fields: batchId*, name*, total*, instalments [{no, label, amount, dueDate}], lateFinePerDay, maxFine, status
+- Indexes: batchId + name unique
+
+### invoices
+One instalment of one student. (features J1, J4, J5)
+- Fields: studentId*, enrollmentId*, planId*, instalmentNo*, amount*, discount, fine, paidAmount, dueDate*, status pending|partial|paid|cancelled
+- Indexes: enrollmentId + planId + instalmentNo unique; studentId; status + dueDate
+
+### payments
+Payments and reversals. (features J2, J3, J6, J7)
+- Fields: studentId*, allocations* [{invoiceId, amount, fine}], kind payment|reversal, reversesPaymentId, amount*, method cash|upi|bank|razorpay, status created|success|failed, orderId, paymentId, receiptNo, paidAt, recordedBy, note
+- Indexes: orderId, paymentId and receiptNo unique (sparse); reversesPaymentId unique (sparse); allocations.invoiceId; status + paidAt
+
+### activityLogs
+Who changed what. (features K9)
+- Fields: actorId*, action*, entity*, entityId*, before, after
+- Indexes: entity + entityId; createdAt
+
+### counters
+Running numbers and daily limits. (features B1, I3, J6)
+- Fields: key*, value*, expiresAt
+- Indexes: key unique; auto-delete at expiresAt
+
+## 7. Calculated, Not Stored
+
+| Information | Worked out from |
+|---|---|
+| Academic history | enrollments, attendance, attempts |
+| Teacher workload | batches.teaching, batches.slots, lectures |
+| Attendance percentage and alerts | attendance |
+| Rank, leaderboard, subject-wise analysis, streaks | attempts and tests |
+| Course completion and progress | lectures, watchProgress, submissions, attempts |
+| Fee defaulters and collection reports | invoices and payments |
+| Dashboards, search and CSV export | existing collections |
+
+## 8. Integrity Rules for the Code
+
+- A student has one active batch in an academic year. A teacher can teach many batches across courses, and sees only those students.
+
+- Use a transaction for payments, reversals, batch transfer and promotion. invoices.paidAmount = successful payments minus reversals.
+
+- The server decides the payment amount and verifies the Razorpay signature. A repeated callback cannot pay twice.
+
+- Refuse a timetable or substitute entry that clashes for a teacher or batch, or a substitute who is on leave.
+
+- Refuse enrolment beyond batch capacity. A transfer closes the old enrollment and opens a new one.
+
+- Never send correct answers before submission. The server checks the test deadline.
+
+- Never return passwordHash, reset token or private remarks to the wrong role.
+
+- Each role sees only its own data: a student their batch, a parent their children, a teacher their batches.
+
+- Courses, subjects and batches in use are archived, not deleted.
+
+## 9. Scenarios Checked
+
+| Situation | How it is handled |
+|---|---|
+| A batch offers two fee plans | Enrollment stores the chosen feePlanId |
+| Student joins only some subjects | enrollments.subjectIds limits classes, material and tests |
+| Parent pays several instalments at once | One payment with allocations |
+| Same video, notes or test for many batches | Shared by a list of batches, no copies |
+| Question edited after a test | Old question is retired and a copy is made; used tests are locked |
+| Options are shuffled | Answers point to option ids, not positions |
+| Two admissions take the last seat | batches.activeCount is updated with a capacity condition |
+| Parent reads teacher feedback | Only remarks marked visibleToParent |
+| Batch transfer with unpaid fees | Unpaid old invoices are cancelled; money already paid stays on record and admin adjusts the concession |
+| Student leaves the institute | Enrollment closes, future invoices are cancelled, past dues stay |
+| Browser closes during Razorpay payment | Razorpay webhook confirms it |
+| Student has no email and forgets password | Admin resets it |
+| Teacher leaves or is deactivated | Admin reassigns teaching and future lectures first; history stays |
+| Wrong answer key | Teacher corrects it and attempts are graded again |
+| Live join creates attendance | Counts only after the teacher confirms |

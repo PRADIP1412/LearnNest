@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Calm Study Desk tokens (Light default, Dark override) */
+:root {
+  --bg: #F7F6F2;
+  --surface: #FFFEFB;
+  --text: #1F2A30;
+  --muted: #5B6770;
+  --border: #E3E0D8;
+  --primary: #0F766E;
+  --on-primary: #FFFFFF;
+  --accent: #A34F0A;
+  --success: #1E7A46;
+  --danger: #B3261E;
+
+  --shadow-card: 0 1px 2px rgba(31, 42, 48, 0.05), 0 6px 20px rgba(31, 42, 48, 0.04);
+  --shadow-pop: 0 12px 32px rgba(31, 42, 48, 0.14);
+}
+
+.dark {
+  --bg: #12181C;
+  --surface: #1A2227;
+  --text: #E6E3DC;
+  --muted: #9AA6AD;
+  --border: #2C373E;
+  --primary: #2DD4BF;
+  --on-primary: #06201D;
+  --accent: #F5B454;
+  --success: #5FD08F;
+  --danger: #FF8A80;
+
+  --shadow-card: none;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+
+  --font-heading: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+
+  --radius-card: 12px;
+  --radius-input: 8px;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    line-height: 1.5;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.015em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  button, a, input, select, textarea {
+    font: inherit;
+  }
+}
+
+.ln-card-shadow {
+  box-shadow: var(--shadow-card);
+}
+
+.ln-pop-shadow {
+  box-shadow: var(--shadow-pop);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

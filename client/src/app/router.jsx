@@ -55,6 +55,9 @@ const ParentAttendancePage = lazy(() => import('../features/attendance/pages/Par
 const LiveClassPage = lazy(() => import('../features/live/pages/LiveClassPage.jsx'));
 const RecordedLecturesPage = lazy(() => import('../features/live/pages/RecordedLecturesPage.jsx'));
 const WatchRecordingPage = lazy(() => import('../features/live/pages/WatchRecordingPage.jsx'));
+const MaterialsPage = lazy(() => import('../features/study/pages/MaterialsPage.jsx'));
+const AssignmentsPage = lazy(() => import('../features/study/pages/AssignmentsPage.jsx'));
+const AssignmentDetailPage = lazy(() => import('../features/study/pages/AssignmentDetailPage.jsx'));
 
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
@@ -129,6 +132,7 @@ const router = createBrowserRouter([
           { path: '/teacher/lectures/:id/log', element: <LazyPage Component={QuickLogLecturePage} /> },
           { path: '/live/:id', element: <LazyPage Component={LiveClassPage} /> },
           { path: '/recordings/:id', element: <LazyPage Component={WatchRecordingPage} /> },
+          { path: '/assignments/:id', element: <LazyPage Component={AssignmentDetailPage} /> },
         ],
       },
       {
@@ -150,6 +154,8 @@ const router = createBrowserRouter([
               { path: 'leaves', element: <LazyPage Component={AdminLeavesPage} /> },
               { path: 'attendance', element: <LazyPage Component={AdminAttendancePage} /> },
               { path: 'recordings', element: <LazyPage Component={RecordedLecturesPage} /> },
+              { path: 'materials', element: <LazyPage Component={MaterialsPage} /> },
+              { path: 'assignments', element: <LazyPage Component={AssignmentsPage} /> },
               { path: 'fees', element: <LazyPage Component={AdminFeesPage} /> },
               { path: 'fees/students/:id', element: <LazyPage Component={AdminStudentLedgerPage} /> },
               { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },
@@ -171,6 +177,8 @@ const router = createBrowserRouter([
               { path: 'leaves', element: <LazyPage Component={TeacherLeavesPage} /> },
               { path: 'attendance', element: <LazyPage Component={TeacherAttendancePage} /> },
               { path: 'recordings', element: <LazyPage Component={RecordedLecturesPage} /> },
+              { path: 'materials', element: <LazyPage Component={MaterialsPage} /> },
+              { path: 'assignments', element: <LazyPage Component={AssignmentsPage} /> },
               { path: 'students', element: <LazyPage Component={TeacherStudentsPage} /> },
               { path: 'students/:id', element: <LazyPage Component={TeacherStudentDetailPage} /> },
             ],
@@ -188,6 +196,8 @@ const router = createBrowserRouter([
               { path: 'batch', element: <LazyPage Component={StudentBatchPage} /> },
               { path: 'attendance', element: <LazyPage Component={StudentAttendancePage} /> },
               { path: 'recordings', element: <LazyPage Component={RecordedLecturesPage} /> },
+              { path: 'materials', element: <LazyPage Component={MaterialsPage} /> },
+              { path: 'assignments', element: <LazyPage Component={AssignmentsPage} /> },
               { path: 'fees', element: <LazyPage Component={StudentFeesPage} /> },
             ],
           },
@@ -203,6 +213,7 @@ const router = createBrowserRouter([
               { index: true, element: <LazyPage Component={ParentDashboardPage} /> },
               { path: 'children', element: <LazyPage Component={ParentChildrenPage} /> },
               { path: 'attendance', element: <LazyPage Component={ParentAttendancePage} /> },
+              { path: 'assignments', element: <LazyPage Component={AssignmentsPage} /> },
               { path: 'fees', element: <LazyPage Component={ParentFeesPage} /> },
             ],
           },

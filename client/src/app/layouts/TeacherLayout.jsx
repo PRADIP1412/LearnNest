@@ -19,7 +19,8 @@ const TEACHER_NAV = [
   { to: '/teacher/leaves', label: 'Leaves', icon: CalendarOff },
   { to: '/teacher/students', label: 'Students', icon: Users },
   { to: '/teacher/attendance', label: 'Attendance', icon: CheckSquare },
-  { label: 'Tests', icon: ClipboardList, disabled: true },
+  { to: '/teacher/materials', label: 'Materials', icon: BookOpen },
+  { to: '/teacher/assignments', label: 'Assignments', icon: ClipboardList },
   { label: 'Doubts', icon: MessageSquare, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];

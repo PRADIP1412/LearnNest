@@ -98,11 +98,11 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
-| GET POST /materials, PATCH DELETE /materials/:id | T, A write; S read | Own batches only | G1,G6 |
-| GET POST /assignments, PATCH DELETE /assignments/:id | T write; S, P read | Delete blocked after submissions | G2 |
-| PUT /assignments/:id/submission | S | Late flag; locked after grading | G2 |
-| GET /assignments/:id/submissions | T | Own batch only | G2 |
-| PATCH /submissions/:id | T | Marks above maximum refused | G2 |
+| GET POST /materials, PATCH DELETE /materials/:id, GET /materials/:id/files/:index | T, A write; S read (P: 403) | Same access rules as recordings; uploader/admin edit/hide; short-lived links; magic-byte verified | G1,G6 |
+| GET POST /assignments, GET PATCH DELETE /assignments/:id, GET /assignments/:id/files/:index | T (current subject teacher), A write; S, P read | Multi-batch all-or-nothing; archive if submissions exist; extend recalculates `isLate`; substitutes `403` | G2 |
+| PUT /assignments/:id/submission | S (active enrollment) | One replaceable until graded; server `isLate`; bumps `revision`; left batch `403` | G2 |
+| GET /assignments/:id/submissions | T (current subject teacher), A | Filter by `submitted|late|missing|graded|optional|returned` | G2 |
+| PATCH /submissions/:id, POST /submissions/:id/return, GET /submissions/:id/files/:index | T (current subject teacher), A; S/P download own | `expectedRevision` `409`; marks `0..maxMarks` max 2 decimals; notifies student & parent | G2 |
 | GET POST /questions, PATCH /questions/:id | T, A | Used question is retired and copied; AI drafts approved here | G3,G4,I4 |
 | POST /questions/import | T, A | CSV; row-wise errors | G3 |
 | GET POST /tests, GET PATCH /tests/:id | T writes; S, P read | Locked after first attempt; students never get answers | G5,G6 |

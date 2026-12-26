@@ -10,7 +10,7 @@ Read with the project rules, database design (v2.2), API list and final function
 | 2 | Academics and teachers | B4, B6, C2-C4, D1-D4 | 2.1, 2.2, 2.3, 2.4 | Done (2.1, 2.2, 2.3, 2.4 done) |
 | 3 | Fees and payments | J1-J7 | 3.1, 3.2 | Done (3.1, 3.2 done) |
 | 4 | Classes and attendance (live, recording) | E1-E4, F1-F7 | 4.1, 4.2, 4.3 | Done (4.1, 4.2, 4.3 done) |
-| 5 | Study and tests | G1-G9 | 5.1, 5.2, 5.3 | Not started |
+| 5 | Study and tests | G1-G9 | 5.1, 5.2, 5.3 | In progress (5.1 done; 5.2, 5.3 not started) |
 | 6 | Doubts, communication and AI | A6, H1-H7, I1-I4 | 6.1, 6.2, 6.3 | Not started |
 | 7 | Dashboards, reports and website | B3, K1-K5, K7 | 7.1, 7.2 | Not started |
 | 8 | Final testing and deployment | All | 8.1, 8.2 | Not started |

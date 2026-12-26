@@ -101,17 +101,17 @@ Saved questions and private video moments. (features F7, G7)
 
 ### materials
 Notes, formula sheets, past papers. (features G1, G6)
-- Fields: batchIds* [], subjectId*, topicId, kind note|formula|pyq, title*, files [file], uploadedBy*
-- Indexes: batchIds + subjectId + kind
+- Fields: batchIds* [], subjectId*, unitId, topicId, kind note|formula|pyq, title*, files [file], uploadedBy*, createdDate*, hidden, hiddenAt, hiddenBy
+- Indexes: batchIds + subjectId + kind; hidden + createdAt
 
 ### assignments
 Work set by a teacher. (features G2)
-- Fields: batchId*, subjectId*, topicId, teacherId*, title*, instructions, files [], dueAt*, maxMarks*
-- Indexes: batchId + dueAt
+- Fields: batchId*, subjectId*, topicId, teacherId*, title*, instructions, files [], dueAt*, maxMarks* (>0, <=2 dec), status active|archived, createdDate*, reminderSentAt
+- Indexes: batchId + dueAt; status + dueAt
 
 ### submissions
 Student work and marks. (features G2)
-- Fields: assignmentId*, studentId*, files [], submittedAt*, isLate, marks, feedback, gradedBy, gradedAt
+- Fields: assignmentId*, studentId*, files [], submittedAt*, isLate, marks (0..maxMarks, <=2 dec), feedback, gradedBy, gradedAt, returnedAt, returnedNote, revision (optimistic 409)
 - Indexes: assignmentId + studentId unique; studentId
 
 ## 4. Tests, Doubts and Revision

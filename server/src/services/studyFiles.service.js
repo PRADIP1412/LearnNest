@@ -7,9 +7,13 @@ import {
 } from '../utils/zipCheck.js';
 
 export const STUDY_FILE_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+export const QUESTION_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 export const STUDY_FILES_MAX_COUNT = 5;
 export const STUDY_LINK_TTL_SEC = 10 * 60; // 10 minutes
+export const QUESTION_IMAGE_LINK_TTL_SEC = 15 * 60; // 15 minutes (refreshed automatically on long tests)
 export const ORPHAN_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+export const QUESTION_IMAGE_ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png'];
 
 export const STUDY_ALLOWED_MIME_TYPES = [
   'application/pdf',
@@ -50,9 +54,9 @@ function ensureConfigured() {
 }
 
 export function getStudyFolder(ownerId, scope = 'study') {
-  return scope === 'submission'
-    ? `learnnest/submissions/${String(ownerId)}`
-    : `learnnest/study/${String(ownerId)}`;
+  if (scope === 'submission') return `learnnest/submissions/${String(ownerId)}`;
+  if (scope === 'question') return `learnnest/questions/${String(ownerId)}`;
+  return `learnnest/study/${String(ownerId)}`;
 }
 
 export function isStudyFileOwnedByUser(publicId, userId, scope = 'study') {
@@ -72,6 +76,13 @@ export function signStudyFileUpload({ userId, mimeType, scope = 'study' }) {
     });
   }
 
+  const isQuestionImage = scope === 'question';
+  if (isQuestionImage && !QUESTION_IMAGE_ALLOWED_MIME_TYPES.includes(mimeType)) {
+    throw new AppError('Question images must be JPG or PNG.', {
+      statusCode: 400,
+      code: 'INVALID_FILE_TYPE',
+    });
+  }
   const timestamp = Math.floor(Date.now() / 1000);
   const rand = Math.random().toString(36).slice(2, 8);
   const folder = getStudyFolder(userId, scope);
@@ -96,7 +107,7 @@ export function signStudyFileUpload({ userId, mimeType, scope = 'study' }) {
     fullPublicId: `${folder}/${publicId}`,
     resourceType,
     type,
-    maxFileSize: STUDY_FILE_MAX_BYTES,
+    maxFileSize: isQuestionImage ? QUESTION_IMAGE_MAX_BYTES : STUDY_FILE_MAX_BYTES,
     uploadUrl: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
   };
 }
@@ -214,9 +225,10 @@ export async function verifyUploadedStudyFile({
   }
 
   const bytes = Number(asset?.bytes || 0);
-  if (!Number.isFinite(bytes) || bytes <= 0 || bytes > STUDY_FILE_MAX_BYTES) {
+  const maxBytes = scope === 'question' ? QUESTION_IMAGE_MAX_BYTES : STUDY_FILE_MAX_BYTES;
+  if (!Number.isFinite(bytes) || bytes <= 0 || bytes > maxBytes) {
     await deleteStudyFile({ publicId: asset.public_id, url: `authenticated://${resourceType}/${asset.public_id}` });
-    throw new AppError('File must be 10 MB or smaller.', {
+    throw new AppError(scope === 'question' ? 'Question image must be 5 MB or smaller.' : 'File must be 10 MB or smaller.', {
       statusCode: 400,
       code: 'FILE_TOO_LARGE',
     });
@@ -242,6 +254,13 @@ export async function verifyUploadedStudyFile({
   if (!detected.ok) {
     await deleteStudyFile({ publicId: asset.public_id, url: `authenticated://${resourceType}/${asset.public_id}` });
     throw new AppError(detected.reason || 'Invalid file type.', {
+      statusCode: 400,
+      code: 'INVALID_FILE_TYPE',
+    });
+  }
+  if (scope === 'question' && !QUESTION_IMAGE_ALLOWED_MIME_TYPES.includes(detected.mimeType)) {
+    await deleteStudyFile({ publicId: asset.public_id, url: `authenticated://${resourceType}/${asset.public_id}` });
+    throw new AppError('Question images must be JPG or PNG.', {
       statusCode: 400,
       code: 'INVALID_FILE_TYPE',
     });
@@ -331,7 +350,7 @@ export async function cleanupOrphanedStudyUploads({
     return res?.resources || [];
   };
 
-  for (const prefix of ['learnnest/study/', 'learnnest/submissions/']) {
+  for (const prefix of ['learnnest/study/', 'learnnest/submissions/', 'learnnest/questions/']) {
     for (const resourceType of ['raw', 'image']) {
       let resources = [];
       try {

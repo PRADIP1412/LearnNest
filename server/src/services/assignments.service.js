@@ -3,6 +3,7 @@ import { Assignment } from '../models/Assignment.js';
 import { Batch } from '../models/Batch.js';
 import { Enrollment } from '../models/Enrollment.js';
 import { Material } from '../models/Material.js';
+import { Question } from '../models/Question.js';
 import { Subject } from '../models/Subject.js';
 import { Submission } from '../models/Submission.js';
 import { User } from '../models/User.js';
@@ -1022,16 +1023,20 @@ export async function runAssignmentReminderSweep(now = getNow()) {
  * Cleans up orphaned private study/submission uploads older than 24 hours.
  */
 export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
-  const [mats, asgns, subs] = await Promise.all([
+  const [mats, asgns, subs, questions] = await Promise.all([
     Material.find({}).select('files.publicId').lean(),
     Assignment.find({}).select('files.publicId').lean(),
     Submission.find({}).select('files.publicId').lean(),
+    Question.find({ 'image.publicId': { $exists: true } }).select('image.publicId').lean(),
   ]);
   const referenced = new Set();
   for (const doc of [...mats, ...asgns, ...subs]) {
     for (const f of doc.files || []) {
       if (f?.publicId) referenced.add(f.publicId);
     }
+  }
+  for (const q of questions) {
+    if (q?.image?.publicId) referenced.add(q.image.publicId);
   }
   return cleanupOrphanedStudyUploads({ referencedPublicIds: referenced, nowMs });
 }

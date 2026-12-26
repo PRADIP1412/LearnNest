@@ -1,7 +1,9 @@
 import {
+  Bookmark,
   BookOpen,
   CheckSquare,
   ClipboardList,
+  FileText,
   IndianRupee,
   Layers,
   LayoutDashboard,
@@ -20,6 +22,8 @@ const STUDENT_NAV = [
   { to: '/student/recordings', label: 'Recordings', icon: Video },
   { to: '/student/materials', label: 'Materials', icon: BookOpen },
   { to: '/student/assignments', label: 'Assignments', icon: ClipboardList },
+  { to: '/student/tests', label: 'Tests', icon: FileText },
+  { to: '/student/saved-questions', label: 'Saved Questions', icon: Bookmark },
   { label: 'Revision Loop', icon: RefreshCw, disabled: true },
   { label: 'Doubts', icon: MessageSquare, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },

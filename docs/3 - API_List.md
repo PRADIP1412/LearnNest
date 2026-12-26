@@ -103,16 +103,15 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | PUT /assignments/:id/submission | S (active enrollment) | One replaceable until graded; server `isLate`; bumps `revision`; left batch `403` | G2 |
 | GET /assignments/:id/submissions | T (current subject teacher), A | Filter by `submitted|late|missing|graded|optional|returned` | G2 |
 | PATCH /submissions/:id, POST /submissions/:id/return, GET /submissions/:id/files/:index | T (current subject teacher), A; S/P download own | `expectedRevision` `409`; marks `0..maxMarks` max 2 decimals; notifies student & parent | G2 |
-| GET POST /questions, PATCH /questions/:id | T, A | Used question is retired and copied; AI drafts approved here | G3,G4,I4 |
-| POST /questions/import | T, A | CSV; row-wise errors | G3 |
-| GET POST /tests, GET PATCH /tests/:id | T writes; S, P read | Locked after first attempt; students never get answers | G5,G6 |
-| POST /tests/:id/attempts | S | Not open, closed, already attempted | G5 |
-| PATCH /attempts/:id | S | Auto-save; refused after deadline | G5 |
-| POST /attempts/:id/submit | S | Server grades; repeat submit is safe | G5 |
-| GET /attempts/:id | S, P, T | Answer review after submit or close | G5,G8 |
-| GET /tests/:id/results | T, A; S own rank | Rank and analysis | G8,G9 |
-| PUT /tests/:id/results | T | Offline marks and absentees | G9 |
-| POST /tests/:id/regrade | T | After an answer key correction | G5 |
+| GET POST /questions, PATCH DELETE /questions/:id, GET /questions/:id/image | T (active `batch.teaching`), A (S/P: 403) | Draft-only used edits in place; published/attempted retires & copies in tx; DELETE retires; JPG/PNG <=5 MB private image | G3,G4,I4 |
+| GET /questions/template, POST /questions/import | T (active `batch.teaching`), A | RFC-4180 CSV (`csv-parse`), max 500 rows, preview/commit, duplicate & row error checks | G3 |
+| GET POST /tests, GET PATCH /tests/:id, POST /tests/:id/publish, GET /tests/:id/questions/:questionId/image | T (active `batch.teaching`), A write; S, P read | Draft->publish fits window; published with 0 attempts editable/unpublishable (notifies students); locked after first attempt except extending `closesAt` before it passes; never leaks answers/explanations before close or if question is in another open test | G5,G6 |
+| POST /tests/:id/attempts | S | Start or resume `in_progress` with stored shuffle order & `clientSeq`; late joiner optional; left student cannot start (may finish active attempt) | G5 |
+| PATCH /attempts/:id | S | Out-of-order-safe per-question `clientSeq` autosave; 5s grace after deadline; auto-submits after grace | G5 |
+| POST /attempts/:id/submit | S | Exact integer-hundredths scoring (no float rounding); 5s grace; safe/idempotent repeat submit | G5 |
+| GET /attempts/:id | S, P, T, A | Lazy auto-submit past deadline+grace; score after submit; answers/explanations strictly after close AND no other open test contains the question | G5,G8 |
+| GET /tests/:id/results | T, A | Attempt statuses, summary stats & question-wise accuracy (rank/leaderboard/offline marks in 5.3) | G8,G9 |
+| POST /tests/:id/regrade | T, A | Correct key or void question (excludes from `effectiveMaxMarks`; "not scored" if none left); regrades all & notifies changed scores only | G5 |
 | GET /performance | S, P, T, A | Streak, subject analysis, report card, leaderboard | G6,G8,G9 |
 
 ## 7. Doubts, Smart Features and Communication

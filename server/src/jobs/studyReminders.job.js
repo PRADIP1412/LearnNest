@@ -3,9 +3,11 @@ import {
   runAssignmentReminderSweep,
   runOrphanUploadCleanupSweep,
 } from '../services/assignments.service.js';
+import { runAutoSubmitAttemptsSweep } from '../services/tests.service.js';
 
 let reminderTask = null;
 let orphanTask = null;
+let autoSubmitTask = null;
 
 export function startStudyJobs() {
   if (process.env.NODE_ENV === 'test') return;
@@ -23,6 +25,13 @@ export function startStudyJobs() {
       });
     });
   }
+  if (!autoSubmitTask) {
+    autoSubmitTask = cron.schedule('* * * * *', () => {
+      runAutoSubmitAttemptsSweep().catch((err) => {
+        console.error('[autoSubmitAttempts.job] failed:', err?.message || err);
+      });
+    });
+  }
 }
 
 export function stopStudyJobs() {
@@ -33,5 +42,9 @@ export function stopStudyJobs() {
   if (orphanTask) {
     orphanTask.stop();
     orphanTask = null;
+  }
+  if (autoSubmitTask) {
+    autoSubmitTask.stop();
+    autoSubmitTask = null;
   }
 }

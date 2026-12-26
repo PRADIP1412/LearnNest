@@ -3,6 +3,8 @@ import {
   CalendarOff,
   CheckSquare,
   ClipboardList,
+  FileQuestion,
+  FileText,
   LayoutDashboard,
   MessageSquare,
   UserCircle,
@@ -21,6 +23,8 @@ const TEACHER_NAV = [
   { to: '/teacher/attendance', label: 'Attendance', icon: CheckSquare },
   { to: '/teacher/materials', label: 'Materials', icon: BookOpen },
   { to: '/teacher/assignments', label: 'Assignments', icon: ClipboardList },
+  { to: '/teacher/questions', label: 'Question Bank', icon: FileQuestion },
+  { to: '/teacher/tests', label: 'Tests', icon: FileText },
   { label: 'Doubts', icon: MessageSquare, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];

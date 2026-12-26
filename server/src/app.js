@@ -23,6 +23,9 @@ import bookmarksRoutes from './modules/bookmarks/bookmarks.routes.js';
 import materialsRoutes from './modules/materials/materials.routes.js';
 import assignmentsRoutes from './modules/assignments/assignments.routes.js';
 import submissionsRoutes from './modules/submissions/submissions.routes.js';
+import questionsRoutes from './modules/questions/questions.routes.js';
+import testsRoutes from './modules/tests/tests.routes.js';
+import attemptsRoutes from './modules/attempts/attempts.routes.js';
 import conversationsRoutes from './modules/conversations/conversations.routes.js';
 import leavesRoutes from './modules/leaves/leaves.routes.js';
 import teachersRoutes from './modules/teachers/teachers.routes.js';
@@ -36,6 +39,7 @@ import attendanceRoutes from './modules/attendance/attendance.routes.js';
 import settingsRoutes from './modules/settings/settings.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
+import { Question } from './models/Question.js';
 import { registerSyllabusUsageChecker } from './services/syllabusUsage.service.js';
 
 registerSyllabusUsageChecker('lectures', async ({ topicId, session }) => {
@@ -48,6 +52,13 @@ registerSyllabusUsageChecker('lectures', async ({ topicId, session }) => {
 registerSyllabusUsageChecker('batch_previously_covered', async ({ topicId, session }) => {
   if (!topicId) return false;
   const q = Batch.exists({ 'previouslyCovered.topicId': topicId });
+  if (session) q.session(session);
+  return Boolean(await q);
+});
+
+registerSyllabusUsageChecker('questions', async ({ topicId, session }) => {
+  if (!topicId) return false;
+  const q = Question.exists({ topicId });
   if (session) q.session(session);
   return Boolean(await q);
 });
@@ -138,6 +149,9 @@ export function createApp({
   app.use('/api/v1/materials', materialsRoutes);
   app.use('/api/v1/assignments', assignmentsRoutes);
   app.use('/api/v1/submissions', submissionsRoutes);
+  app.use('/api/v1/questions', questionsRoutes);
+  app.use('/api/v1/tests', testsRoutes);
+  app.use('/api/v1/attempts', attemptsRoutes);
   app.use('/api/v1/conversations', conversationsRoutes);
   app.use('/api/v1/leaves', leavesRoutes);
   app.use('/api/v1/teachers', teachersRoutes);

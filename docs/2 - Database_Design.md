@@ -118,21 +118,22 @@ Student work and marks. (features G2)
 
 ### questions
 Question bank. (features G3, G4, I4)
-- Fields: subjectId*, topicId*, type single|multiple|truefalse, text*, image file, options* [{_id, text}], correct* [option ids], status active|retired, explanation, difficulty easy|medium|hard, source manual|csv|ai, approved, createdBy
-- Indexes: subjectId + topicId + approved
+- Fields: subjectId*, topicId*, type single|multiple|truefalse, text*, normalizedText*, image file (JPG/PNG <=5 MB private), options* [{_id, text}] (2-6), correct* [option ids], status active|retired, explanation, difficulty easy|medium|hard, source manual|csv|ai, approved, replacesQuestionId, createdBy
+- Indexes: subjectId + topicId + approved + status; subjectId + topicId + normalizedText + status; image.publicId (sparse)
 
 ### tests
 Test, daily quiz, DPP, revision, offline exam. (features G5-G9, I1)
 - Fields: kind test|daily|dpp|revision|offline, title*, batchIds* [], subjectId, date, studentId (revision only)
-- Questions: items [{questionId, marks}], maxMarks*
-- Rules: opensAt, closesAt, durationMin, negativeMarks, shuffle, published, createdBy
-- Indexes: batchIds + kind + opensAt; batchIds + date unique for daily; studentId + kind
+- Questions: items [{questionId, marks, voided, voidReason, correctedCorrect, correctedAt, correctedBy, correctionNote}], maxMarks*, originalMaxMarks
+- Rules: opensAt, closesAt, durationMin, negativeMarks, shuffle, published, editVersion, regradeVersion, createdBy
+- Indexes: batchIds + kind + opensAt; batchIds + date unique for daily; studentId + kind; items.questionId
 
 ### attempts
 One attempt or offline result. (features G5, G8, G9)
-- Fields: testId*, studentId*, batchId*, status in_progress|submitted|auto_submitted|absent, startedAt, deadlineAt, submittedAt, score
-- answers: [{questionId, selected [], isCorrect, marks}]
-- Indexes: testId + studentId unique; studentId + submittedAt; testId + batchId + score
+- Fields: testId*, studentId*, batchId*, status in_progress|submitted|auto_submitted|absent, startedAt, deadlineAt, submittedAt, score, notScored (when all questions voided)
+- Shuffle snapshots: questionOrder [questionId], optionOrders [{questionId, optionIds []}]
+- answers: [{questionId, topicId, selected [], markedForReview, clientSeq, isCorrect, marks}]
+- Indexes: testId + studentId unique; studentId + submittedAt; testId + batchId + score; status + deadlineAt; answers.questionId
 
 ### revisionItems
 Weak topics of each student. (features I1, I2)

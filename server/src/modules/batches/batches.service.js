@@ -653,11 +653,23 @@ export async function updateBatch({ actorId, batchId, data }) {
       );
     }
 
+    const liveOutside = await Lecture.countDocuments({
+      batchId: existing._id,
+      status: 'live',
+      $or: outOr,
+    });
+    if (liveOutside > 0) {
+      throw new AppError(
+        `Cannot shrink batch date range while ${liveOutside} class(es) outside the new range are live.`,
+        { statusCode: 409, code: 'LECTURE_IS_LIVE' }
+      );
+    }
+
     await Lecture.deleteMany({
       batchId: existing._id,
       coverageLogged: false,
       attendanceMarked: { $ne: true },
-      status: { $ne: 'cancelled' },
+      status: { $nin: ['cancelled', 'live'] },
       $or: outOr,
     });
   }

@@ -306,6 +306,12 @@ export async function applyCoverAction({
       if (!lec) {
         throw new AppError('Lecture not found.', { statusCode: 404, code: 'NOT_FOUND' });
       }
+      if (lec.status === 'live') {
+        throw new AppError('Cannot change substitute or cancel while a class is live.', {
+          statusCode: 409,
+          code: 'LECTURE_IS_LIVE',
+        });
+      }
       if (lec.coverageLogged || lec.attendanceMarked) {
         throw new AppError('Cannot change substitute or cancel via cover after topics or attendance are logged.', {
           statusCode: 400,
@@ -323,6 +329,12 @@ export async function applyCoverAction({
 
       // Re-read inside transaction after lock.
       lec = await Lecture.findById(lec._id).session(session).lean();
+      if (lec.status === 'live') {
+        throw new AppError('Cannot change substitute while a class is live.', {
+          statusCode: 409,
+          code: 'LECTURE_IS_LIVE',
+        });
+      }
       if (lec.coverageLogged || lec.attendanceMarked) {
         throw new AppError('Cannot change substitute on a class with logged topics or attendance.', {
           statusCode: 400,

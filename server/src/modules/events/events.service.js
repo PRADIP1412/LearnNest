@@ -47,6 +47,15 @@ async function applyBlockingEventToLectures(event) {
   const subbedCancelled = [];
   for (const lec of lectures) {
     if (lec.status === 'cancelled') continue;
+    if (lec.status === 'live') {
+      warnings.push({
+        code: 'LIVE_CLASS_KEPT',
+        lectureId: String(lec._id),
+        date: lec.date,
+        message: `Live class on ${lec.date} is currently running and was not cancelled.`,
+      });
+      continue;
+    }
     if (lec.coverageLogged || lec.attendanceMarked) {
       warnings.push({
         code: lec.attendanceMarked ? 'ATTENDANCE_CLASS_KEPT' : 'LOGGED_CLASS_KEPT',
@@ -64,7 +73,7 @@ async function applyBlockingEventToLectures(event) {
 
   if (toCancelIds.length > 0) {
     await Lecture.updateMany(
-      { _id: { $in: toCancelIds }, coverageLogged: false, attendanceMarked: { $ne: true }, status: { $ne: 'cancelled' } },
+      { _id: { $in: toCancelIds }, coverageLogged: false, attendanceMarked: { $ne: true }, status: { $nin: ['cancelled', 'live'] } },
       {
         $set: {
           status: 'cancelled',

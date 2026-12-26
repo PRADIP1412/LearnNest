@@ -108,17 +108,22 @@ async function buildHistoricalRoster({ lecture, session = null }) {
     .map((sid) => {
       const u = userMap.get(sid);
       const saved = existingByStudent.get(sid);
+      const isConfirmed = Boolean(saved && saved.confirmed !== false);
+      const isSuggestion = Boolean(saved && saved.confirmed === false && saved.source === 'live');
       return {
         studentId: sid,
         name: u?.name || 'Student',
         username: u?.username || '',
         admissionNo: u?.studentProfile?.admissionNo || '',
         accountStatus: u?.status || 'active',
-        // null when newly added via backdated enrollment after class was already marked!
-        savedStatus: saved ? saved.status : null,
-        backdatedAdded: Boolean(lecture.attendanceMarked && !saved && enrolledOnDateIds.has(sid)),
-        retainedHistory: Boolean(saved && !enrolledOnDateIds.has(sid)),
-        editedAt: saved?.editedAt || null,
+        // null when unconfirmed live suggestion or backdated new student!
+        savedStatus: isConfirmed ? saved.status : null,
+        suggestedStatus: isSuggestion ? saved.status : null,
+        suggestionSource: isSuggestion ? 'live' : null,
+        joinedSec: saved?.joinedSec || 0,
+        backdatedAdded: Boolean(lecture.attendanceMarked && !isConfirmed && !isSuggestion && enrolledOnDateIds.has(sid)),
+        retainedHistory: Boolean(isConfirmed && !enrolledOnDateIds.has(sid)),
+        editedAt: isConfirmed ? saved?.editedAt || null : null,
         _user: u,
       };
     })
@@ -192,6 +197,7 @@ export async function recalculateLowAttendanceForPair({
     ? await Attendance.find({
         studentId: new mongoose.Types.ObjectId(studentId),
         lectureId: { $in: activeLecIds },
+        confirmed: true,
       })
         .select('status')
         .lean()
@@ -289,6 +295,8 @@ export async function getLectureAttendanceView({ actor, lectureId }) {
       attendanceMarked: Boolean(lecture.attendanceMarked),
       attendanceRevision: lecture.attendanceRevision ?? 0,
       attendanceMarkedAt: lecture.attendanceMarkedAt || null,
+      liveSuggestionsIncomplete: Boolean(lecture.liveSuggestionsIncomplete),
+      liveDurationSec: lecture.durationSec || 0,
     },
     canEdit: perm.canEdit,
     windowClosesAt: perm.windowClosesAt,
@@ -399,13 +407,19 @@ export async function saveLectureAttendance({ actor, lectureId, data }) {
 
       for (const rec of data.records) {
         const prev = built.existingByStudent.get(rec.studentId);
-        const prevStatus = prev?.status || null;
+        const prevConfirmed = Boolean(prev && prev.confirmed !== false);
+        const prevStatus = prevConfirmed ? prev.status : null;
         const statusChanged = prevStatus !== rec.status;
         if (statusChanged) {
           changes.push({ studentId: rec.studentId, prevStatus, nextStatus: rec.status });
           diffBefore[rec.studentId] = prevStatus || 'unmarked';
           diffAfter[rec.studentId] = rec.status;
         }
+
+        const sourceValue =
+          prev && prev.source === 'live' && prev.confirmed === false && prev.status === rec.status
+            ? 'live'
+            : 'manual';
 
         ops.push({
           updateOne: {
@@ -419,9 +433,9 @@ export async function saveLectureAttendance({ actor, lectureId, data }) {
                 subjectId: lecture.subjectId,
                 date: lecture.date,
                 status: rec.status,
-                source: 'manual',
+                source: sourceValue,
                 confirmed: true,
-                ...(prev
+                ...(prevConfirmed
                   ? statusChanged
                     ? { editedBy: actor._id, editedAt: now }
                     : {}
@@ -549,7 +563,7 @@ export async function getAttendanceReport({ actor, query = {} }) {
   // Filter by batchId only when explicitly requested (by default combine across transfers in the year!).
   if (query.batchId) attFilter.batchId = new mongoose.Types.ObjectId(query.batchId);
 
-  const rawRows = await Attendance.find(attFilter)
+  const rawRows = await Attendance.find({ ...attFilter, confirmed: true })
     .sort({ date: -1, createdAt: -1 })
     .lean();
 
@@ -745,12 +759,13 @@ export async function getMissedTopicsReport({ actor, query = {} }) {
       coverageLogged: true,
       'topics.0': { $exists: true },
     })
-      .select('batchId subjectId date topics')
+      .select('batchId subjectId date topics recordingParts')
       .sort({ date: 1 })
       .lean(),
     Attendance.find({
       studentId: new mongoose.Types.ObjectId(targetStudentId),
       batchId: { $in: batchIds },
+      confirmed: true,
     })
       .select('lectureId status')
       .lean(),
@@ -841,6 +856,8 @@ export async function getMissedTopicsReport({ actor, query = {} }) {
           unitTitle: tm?.unitTitle || '',
           classDate: lec.date,
           coverageStatus: t.status,
+          hasRecording: Boolean((lec.recordingParts || []).length > 0),
+          recordingPartsCount: (lec.recordingParts || []).length,
         };
 
         if (attStatus === 'absent') {

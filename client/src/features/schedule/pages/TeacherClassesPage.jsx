@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Link2,
+  Radio,
   XCircle,
 } from 'lucide-react';
 import {
@@ -25,6 +27,8 @@ import {
   useReportCancelledMutation,
 } from '../api/useSchedule.js';
 import { formatMinutes12h, getTodayISTClient } from '../utils/time.js';
+import { RecordingLinksModal } from '../../live/components/RecordingLinksModal.jsx';
+import { SavedRecordingsCard } from '../../live/components/SavedRecordingsCard.jsx';
 
 export default function TeacherClassesPage() {
   const { user } = useAuth();
@@ -37,6 +41,7 @@ export default function TeacherClassesPage() {
 
   const [reportTarget, setReportTarget] = useState(null);
   const [reportReason, setReportReason] = useState('');
+  const [recLinksTarget, setRecLinksTarget] = useState(null);
 
   const handleSubmitReport = async (e) => {
     e.preventDefault();
@@ -70,6 +75,8 @@ export default function TeacherClassesPage() {
         description={`Schedule for ${todayIST} (IST). Tap any started class to log topics quickly.`}
         badge={<Badge variant="primary">Teacher</Badge>}
       />
+
+      <SavedRecordingsCard />
 
       {overdueLectures.length > 0 && (
         <Card
@@ -169,18 +176,43 @@ export default function TeacherClassesPage() {
 
                 {lec.status !== 'cancelled' && !coveredByOther && (
                   <div className="flex flex-wrap gap-2">
+                    {(lec.canStartLive || lec.canJoinLive) && (
+                      <Link
+                        to={`/live/${lec.id}`}
+                        className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 whitespace-nowrap rounded-input bg-accent px-5 py-2 text-sm font-semibold text-on-primary hover:opacity-90"
+                      >
+                        <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                          {lec.status === 'live'
+                            ? 'Open Live Class'
+                            : lec.status === 'completed'
+                              ? 'Restart Class'
+                              : 'Start Class'}
+                        </span>
+                      </Link>
+                    )}
                     {lec.canLogCoverage ? (
                       <Link
                         to={`/teacher/lectures/${lec.id}/log`}
-                        className="inline-flex h-11 flex-1 sm:flex-none items-center justify-center gap-2 rounded-input bg-primary px-5 text-sm font-semibold text-on-primary hover:opacity-90"
+                        className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 whitespace-nowrap rounded-input bg-primary px-5 py-2 text-sm font-semibold text-on-primary hover:opacity-90"
                       >
-                        <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                        <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{lec.coverageLogged ? 'Edit Coverage' : 'Log Topics'}</span>
                       </Link>
                     ) : (
                       <span className="inline-flex h-10 items-center rounded-input border border-border bg-surface px-3 text-xs text-muted">
                         Logging opens at {formatMinutes12h(lec.startMin)}
                       </span>
+                    )}
+                    {(lec.status === 'completed' || lec.hasRecording) && (
+                      <Button
+                        variant="outline"
+                        className="h-11"
+                        onClick={() => setRecLinksTarget(lec)}
+                      >
+                        <Link2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Recording Links{lec.recordingPartsCount > 0 ? ` (${lec.recordingPartsCount})` : ''}</span>
+                      </Button>
                     )}
                     {lec.isNotLogged && (!lec.cancelRequest || lec.cancelRequest.status !== 'pending') && (
                       <Button
@@ -230,6 +262,13 @@ export default function TeacherClassesPage() {
           />
         </form>
       </Modal>
+
+      <RecordingLinksModal
+        open={Boolean(recLinksTarget)}
+        onClose={() => setRecLinksTarget(null)}
+        lectureId={recLinksTarget?.id}
+        title={`Recording Links — ${recLinksTarget?.subjectName || ''}`}
+      />
     </div>
   );
 }

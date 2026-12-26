@@ -80,7 +80,7 @@ Offline, live and recorded classes. (features C4, D, F)
 - Attendance state: attendanceMarked, attendanceRevision, attendanceMarkedBy, attendanceMarkedAt
 - Cancellation: cancelledByEventId, cancelledByLeaveId, coverVersion, cancelReason, cancelRequest {requestedBy, requestedAt, reason, status pending|approved|rejected, decidedBy, decidedAt}
 - When: date*, startMin, endMin, startAt*, endAt*, status scheduled|live|completed|cancelled
-- Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, youtubeId, recording file, durationSec
+- Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, roomEpoch, youtubeId (live backup only), durationSec, liveStartedAt, liveEndedAt, liveLastTeacherSeenAt, liveEndedReason, liveSuggestionsIncomplete, chatDisabled, isRecording, recordingOwnerId, recordingLockId, recordingLockAt, blockedUserIds [], raisedHands [{userId, raisedAt, micGranted}], livePresence (select:false) [{userId, role, joinedAt, lastSeenAt, leftAt}], recordingParts [{_id, title, youtubeId, order, addedBy, addedAt}], recordingNotifiedAt, recordingReminderSentAt
 - polls: [{_id, question, options [], isOpen, votes [{studentId, option}]}]
 - Indexes: slotId + date unique (when slotId exists); batchId + date; teacherId + date; substituteTeacherId + date; topics.topicId; cancelledByEventId (sparse)
 

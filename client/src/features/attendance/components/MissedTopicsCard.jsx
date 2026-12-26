@@ -1,15 +1,21 @@
-import { AlertTriangle, BookOpenCheck, HelpCircle } from 'lucide-react';
-import { Badge, Card, EmptyState, Skeleton } from '../../../components/ui/index.js';
+import { useState } from 'react';
+import { AlertTriangle, BookOpenCheck, HelpCircle, PlayCircle } from 'lucide-react';
+import { Badge, Button, Card, EmptyState, Skeleton } from '../../../components/ui/index.js';
+import { useAuth } from '../../auth/api/AuthContext.jsx';
+import { WatchRecordingModal } from '../../live/components/RecordingLinksModal.jsx';
 import { useMissedTopicsQuery } from '../api/useAttendance.js';
 
 export function MissedTopicsCard({ studentId }) {
+  const { user } = useAuth();
   const query = useMissedTopicsQuery({ studentId }, { enabled: Boolean(studentId) });
+  const [watchTarget, setWatchTarget] = useState(null);
 
   if (query.isPending) return <Skeleton lines={4} />;
   if (query.isError) return null;
 
   const { missed = [], unknown = [], previouslyCovered = [] } = query.data || {};
   const hasAny = missed.length > 0 || unknown.length > 0 || previouslyCovered.length > 0;
+  const canWatchRecording = user?.role !== 'parent';
 
   return (
     <Card
@@ -39,9 +45,18 @@ export function MissedTopicsCard({ studentId }) {
                         {m.subjectName} · {m.unitTitle} · Class date: {m.classDate}
                       </p>
                     </div>
-                    <Badge variant="danger">
-                      {m.reason === 'joined_later' ? 'Before joining' : 'Absent'}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canWatchRecording && m.hasRecording ? (
+                        <Button size="sm" variant="outline" onClick={() => setWatchTarget(m)}>
+                          <PlayCircle className="h-3.5 w-3.5" /> Watch Recording
+                        </Button>
+                      ) : canWatchRecording ? (
+                        <span className="text-xs text-muted">Recording not available yet</span>
+                      ) : null}
+                      <Badge variant="danger">
+                        {m.reason === 'joined_later' ? 'Before joining' : 'Absent'}
+                      </Badge>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -63,7 +78,14 @@ export function MissedTopicsCard({ studentId }) {
                         {u.subjectName} · {u.unitTitle} · Class date: {u.classDate}
                       </p>
                     </div>
-                    <Badge variant="accent">Unmarked</Badge>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canWatchRecording && u.hasRecording && (
+                        <Button size="sm" variant="outline" onClick={() => setWatchTarget(u)}>
+                          <PlayCircle className="h-3.5 w-3.5" /> Watch Recording
+                        </Button>
+                      )}
+                      <Badge variant="accent">Unmarked</Badge>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -87,6 +109,13 @@ export function MissedTopicsCard({ studentId }) {
           )}
         </div>
       )}
+
+      <WatchRecordingModal
+        open={Boolean(watchTarget)}
+        onClose={() => setWatchTarget(null)}
+        lectureId={watchTarget?.lectureId}
+        title={`${watchTarget?.topicName || 'Class'} — Recording`}
+      />
     </Card>
   );
 }

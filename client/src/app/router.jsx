@@ -52,6 +52,7 @@ const AdminAttendancePage = lazy(() => import('../features/attendance/pages/Admi
 const TeacherAttendancePage = lazy(() => import('../features/attendance/pages/TeacherAttendancePage.jsx'));
 const StudentAttendancePage = lazy(() => import('../features/attendance/pages/StudentAttendancePage.jsx'));
 const ParentAttendancePage = lazy(() => import('../features/attendance/pages/ParentAttendancePage.jsx'));
+const LiveClassPage = lazy(() => import('../features/live/pages/LiveClassPage.jsx'));
 
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
@@ -124,6 +125,7 @@ const router = createBrowserRouter([
         children: [
           { path: '/syllabus/:id', element: <LazyPage Component={SyllabusViewPage} /> },
           { path: '/teacher/lectures/:id/log', element: <LazyPage Component={QuickLogLecturePage} /> },
+          { path: '/live/:id', element: <LazyPage Component={LiveClassPage} /> },
         ],
       },
       {

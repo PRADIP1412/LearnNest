@@ -933,6 +933,19 @@ export async function updateUser({ actorId, userId, data }) {
             { statusCode: 409, code: 'TEACHER_ASSIGNED' }
           );
         }
+        const hostingLive = await Lecture.exists({
+          status: 'live',
+          $or: [
+            { teacherId: existing._id, substituteTeacherId: null },
+            { substituteTeacherId: existing._id },
+          ],
+        });
+        if (hostingLive) {
+          throw new AppError(
+            'Cannot deactivate a teacher while they are hosting a live class. End the class first.',
+            { statusCode: 409, code: 'TEACHER_HOSTING_LIVE_CLASS' }
+          );
+        }
         // Addition #10: block deactivating a teacher with future substitute duties.
         const futureSubs = await Lecture.countDocuments({
           substituteTeacherId: existing._id,

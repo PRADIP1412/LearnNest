@@ -17,6 +17,8 @@ import batchesRoutes from './modules/batches/batches.routes.js';
 import enrollmentsRoutes from './modules/enrollments/enrollments.routes.js';
 import eventsRoutes from './modules/events/events.routes.js';
 import lecturesRoutes from './modules/lectures/lectures.routes.js';
+import liveClassRoutes from './modules/lectures/liveClass.routes.js';
+import conversationsRoutes from './modules/conversations/conversations.routes.js';
 import leavesRoutes from './modules/leaves/leaves.routes.js';
 import teachersRoutes from './modules/teachers/teachers.routes.js';
 import feePlansRoutes from './modules/feePlans/feePlans.routes.js';
@@ -124,7 +126,9 @@ export function createApp({
   app.use('/api/v1/batches', batchesRoutes);
   app.use('/api/v1/enrollments', enrollmentsRoutes);
   app.use('/api/v1/events', eventsRoutes);
+  app.use('/api/v1/lectures', liveClassRoutes);
   app.use('/api/v1/lectures', lecturesRoutes);
+  app.use('/api/v1/conversations', conversationsRoutes);
   app.use('/api/v1/leaves', leavesRoutes);
   app.use('/api/v1/teachers', teachersRoutes);
   app.use('/api/v1/fee-plans', feePlansRoutes);

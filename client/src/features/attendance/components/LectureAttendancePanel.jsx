@@ -33,6 +33,9 @@ export function LectureAttendancePanel({ lectureId }) {
       if (isAlreadyMarked) {
         // NEVER overwrite saved values with "all present" defaults when editing!
         next[s.studentId] = s.savedStatus ?? null;
+      } else if (s.suggestedStatus) {
+        // Pre-fill live suggestion for review; does NOT count until teacher clicks Save.
+        next[s.studentId] = s.suggestedStatus;
       } else {
         // Unmarked class defaults everyone to present (teacher still clicks Save explicitly).
         next[s.studentId] = 'present';
@@ -105,6 +108,11 @@ export function LectureAttendancePanel({ lectureId }) {
       }
     >
       <div className="space-y-4">
+        {data.lecture.liveSuggestionsIncomplete && (
+          <div className="rounded-input border border-accent/40 bg-accent/10 p-3 text-xs text-text">
+            This class switched to YouTube backup, so live join suggestions are incomplete. No one is suggested as absent — please review and mark manually.
+          </div>
+        )}
         {conflict && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-input border border-accent/40 bg-accent/10 p-3 text-xs">
             <span className="text-text font-medium">
@@ -143,6 +151,15 @@ export function LectureAttendancePanel({ lectureId }) {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-semibold text-sm text-text">{s.name}</span>
+                      {s.suggestedStatus && !isAlreadyMarked && (
+                        <Badge variant="primary">
+                          Suggested ({s.suggestedStatus}
+                          {data.lecture.liveDurationSec > 0
+                            ? ` · ${Math.min(100, Math.round(((s.joinedSec || 0) / data.lecture.liveDurationSec) * 100))}%`
+                            : ''}
+                          )
+                        </Badge>
+                      )}
                       {s.backdatedAdded && <Badge variant="accent">Added later — unmarked</Badge>}
                       {s.retainedHistory && <Badge variant="neutral">Transferred/Left later</Badge>}
                     </div>

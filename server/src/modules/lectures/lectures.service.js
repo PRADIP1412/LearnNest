@@ -27,6 +27,7 @@ import {
   isLectureLockedByLogs,
   recalculateLowAttendanceForLecture,
 } from '../../services/attendance.service.js';
+import { syncLiveLecturePresence } from '../../services/liveClass.service.js';
 
 function isStaffRole(role) {
   return role === 'admin' || role === 'teacher';
@@ -74,6 +75,18 @@ function serializeLecture(lec, { batchMap, subjectMap, teacherMap, topicNameMap,
     attendanceRevision: lec.attendanceRevision ?? 0,
     isNotLogged,
     canLogCoverage,
+    mode: lec.mode || 'offline',
+    youtubeId: lec.youtubeId || '',
+    isRecording: Boolean(lec.isRecording),
+    hasRecording: Boolean((lec.recordingParts || []).length > 0),
+    recordingPartsCount: (lec.recordingParts || []).length,
+    liveSuggestionsIncomplete: Boolean(lec.liveSuggestionsIncomplete),
+    canStartLive:
+      lec.status !== 'cancelled' &&
+      now.getTime() >= startAt.getTime() - 10 * 60 * 1000 &&
+      (lec.status === 'scheduled' ||
+        (lec.status === 'completed' && Boolean(lec.liveStartedAt) && now < endAt)),
+    canJoinLive: lec.status === 'live',
     topics: (lec.topics || []).map((t) => ({
       topicId: String(t.topicId),
       name: topicNameMap?.get(String(t.topicId)) || '',
@@ -293,9 +306,15 @@ export async function listLectures({ query, user }) {
 }
 
 export async function getLectureById({ lectureId, user }) {
-  const lecture = await Lecture.findById(lectureId).lean();
+  let lecture = await Lecture.findById(lectureId).lean();
   if (!lecture) {
     throw new AppError('Lecture not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+
+  // Check auto-end on read if the server slept.
+  if (lecture.status === 'live') {
+    await syncLiveLecturePresence(lecture._id).catch(() => {});
+    lecture = await Lecture.findById(lectureId).lean();
   }
 
   if (user.role === 'teacher') {
@@ -454,6 +473,12 @@ export async function updateLecture({ actorId, lectureId, data }) {
   const now = getNow();
 
   if (data.action === 'reschedule') {
+    if (existing.status === 'live') {
+      throw new AppError('A live class cannot be rescheduled. End the class first.', {
+        statusCode: 409,
+        code: 'LECTURE_IS_LIVE',
+      });
+    }
     if (isLectureLockedByLogs(existing)) {
       throw new AppError('Classes with logged topics or marked attendance cannot be rescheduled.', {
         statusCode: 400,
@@ -649,6 +674,12 @@ export async function updateLecture({ actorId, lectureId, data }) {
   }
 
   if (data.action === 'cancel') {
+    if (existing.status === 'live') {
+      throw new AppError('A live class cannot be cancelled. End the class first.', {
+        statusCode: 409,
+        code: 'LECTURE_IS_LIVE',
+      });
+    }
     if (isLectureLockedByLogs(existing) && !data.confirmSyllabusEffect) {
       throw new AppError(
         'This class has logged syllabus coverage or marked attendance. Confirm cancellation to recalculate progress, attendance percentages, and missed topics.',
@@ -973,6 +1004,12 @@ export async function reportLectureCancelled({ actor, lectureId, reason }) {
     throw new AppError('Classes with logged topics or marked attendance cannot be reported as not held.', {
       statusCode: 400,
       code: 'LECTURE_ALREADY_LOGGED',
+    });
+  }
+  if (lecture.status === 'live') {
+    throw new AppError('A live class cannot be reported as not held.', {
+      statusCode: 409,
+      code: 'LECTURE_IS_LIVE',
     });
   }
   if (new Date(lecture.endAt) >= getNow()) {

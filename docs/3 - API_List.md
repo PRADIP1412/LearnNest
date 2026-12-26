@@ -72,8 +72,17 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | PUT /lectures/:id/coverage | T (assigned/sub), A | After `startAt` only; `topics` or `noNewTopic` + note (notes staff only) | D3 |
 | POST /lectures/:id/report-cancelled | T (assigned/sub) | Reports past unlogged class did not happen | D3 |
 | POST /lectures/:id/confirm-cancel-request | A | Approves/rejects teacher cancellation report | D3 |
-| POST /lectures/:id/start, /end | T | Only the assigned or substitute teacher | F1 |
-| POST /lectures/:id/join | T, S | LiveKit token; batch members only; class not live | F1 |
+| POST /lectures/:id/start, /end | T (assigned/sub) | Start 10m before, restartable before `endAt`, end deletes room & bumps `roomEpoch` | F1 |
+| POST /lectures/:id/join | A, T, S | Short-lived LiveKit token; eligible only; students/admin `canPublish:false`; parents `403` | F1 |
+| GET /lectures/:id/live | A, T, S | Current live status, hands, chatDisabled, REC; checks auto-end on read | F1 |
+| POST /lectures/:id/hand | S | Raise/lower hand | F1 |
+| POST /lectures/:id/participants/:userId/mic | T (assigned/sub) | Grant/revoke microphone ONLY | F1 |
+| POST /lectures/:id/mute-all | T (assigned/sub) | Mute all student mics | F1 |
+| POST /lectures/:id/participants/:userId/remove | T (assigned/sub) | Remove & block rejoin (re-kicked if reconnecting with old token) | F1 |
+| POST /lectures/:id/chat-toggle | T (assigned/sub) | Enable/disable live class chat | F1 |
+| POST /lectures/:id/recording-state | T (assigned/sub) | Atomic single-recorder lock (`409 RECORDING_ALREADY_ACTIVE`) & `REC` flag | F1,F5 |
+| POST /lectures/:id/youtube | T, A | Mid-class live YouTube backup (marks suggestions incomplete, no absent suggestions) | F2 |
+| GET PUT /lectures/:id/recording-links | A, T write; eligible S read | Ordered YouTube recording parts (separate from live backup); one-time notice; 24h reminder | F3,F5 |
 | GET PUT /lectures/:id/attendance | T (assigned/sub), A | Whole list in one transaction; `expectedRevision` `409`; 48h teacher window, admin anytime; historical `[from, to)` roster + retained rows | E1,E4 |
 | GET /attendance | A, T, S, P | Percentage by subject & overall across transfers; unmarked excluded; `null` = "No classes yet"; low-attendance list | E2 |
 | GET /attendance/missed-topics | A, T, S, P | Missed (`absent` / `joined_later`), `unknown` (unmarked), and `previouslyCovered` separately; student's taken subjects only | E2,E3 |
@@ -114,7 +123,7 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | POST /ai/chat | S | Daily limit; AI service unavailable | I3 |
 | POST /ai/questions | T | Saved as unapproved drafts | I4 |
 | GET POST /conversations | S, T, P | Only allowed pairs and batches | H3,H5 |
-| GET POST /conversations/:id/messages | Members | Paginated; marks as read | H3,F1 |
+| GET POST /conversations/:id/messages, DELETE .../:messageId | Members (A/T delete) | Paginated; rate-limited (5/10s); soft-delete; closed when lecture ended | H3,F1 |
 | GET POST /announcements, DELETE /announcements/:id | A, T write; All read | Teacher limited to own batches | H4 |
 | GET /notifications, POST /notifications/read | All | Own only | H4,E3 |
 | POST /tickets | Public, All | Inquiry, admission, complaint; rate limited | A6,H7 |

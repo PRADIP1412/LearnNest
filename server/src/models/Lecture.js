@@ -44,6 +44,38 @@ const pollSchema = new Schema(
   { _id: true }
 );
 
+const raisedHandSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    raisedAt: { type: Date, default: Date.now },
+    micGranted: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
+
+const livePresenceSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    role: { type: String, enum: ['teacher', 'student', 'admin'], required: true },
+    // Interval [joinedAt, leftAt]; only populated/extended when LiveKit confirms participant presence.
+    joinedAt: { type: Date, required: true },
+    lastSeenAt: { type: Date, required: true },
+    leftAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
+const recordingPartSchema = new Schema(
+  {
+    title: { type: String, trim: true, default: '' },
+    youtubeId: { type: String, required: true, trim: true },
+    order: { type: Number, required: true, min: 0 },
+    addedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    addedAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const lectureSchema = new Schema(
   {
     batchId: { type: Schema.Types.ObjectId, ref: 'Batch', required: true },
@@ -87,12 +119,31 @@ const lectureSchema = new Schema(
     attendanceMarkedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     attendanceMarkedAt: { type: Date, default: null },
 
-    // Delivery fields (used in Section 4)
+    // Delivery fields (Section 4.2)
     kind: { type: String, enum: LECTURE_KINDS, default: 'class' },
     mode: { type: String, enum: LECTURE_MODES, default: 'offline' },
     roomName: { type: String, trim: true, default: '' },
-    youtubeId: { type: String, trim: true, default: '' },
+    roomEpoch: { type: Number, default: 0, min: 0 },
+    youtubeId: { type: String, trim: true, default: '' }, // Live backup link ONLY (separate from recordingParts)
     durationSec: { type: Number, min: 0, default: 0 },
+    liveStartedAt: { type: Date, default: null },
+    liveEndedAt: { type: Date, default: null },
+    liveLastTeacherSeenAt: { type: Date, default: null },
+    liveEndedReason: { type: String, trim: true, default: '' },
+    liveSuggestionsIncomplete: { type: Boolean, default: false },
+    chatDisabled: { type: Boolean, default: false },
+    isRecording: { type: Boolean, default: false },
+    recordingOwnerId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    recordingLockId: { type: String, trim: true, default: '' },
+    recordingLockAt: { type: Date, default: null },
+    blockedUserIds: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    raisedHands: { type: [raisedHandSchema], default: [] },
+    // Server-confirmed presence intervals ONLY (never trust client heartbeats alone).
+    livePresence: { type: [livePresenceSchema], default: [], select: false },
+    // Ordered YouTube recording links (completely separate from live youtubeId backup).
+    recordingParts: { type: [recordingPartSchema], default: [] },
+    recordingNotifiedAt: { type: Date, default: null },
+    recordingReminderSentAt: { type: Date, default: null },
     polls: { type: [pollSchema], default: [] },
   },
   {
@@ -111,6 +162,7 @@ lectureSchema.index({ substituteTeacherId: 1, date: 1 });
 lectureSchema.index({ 'topics.topicId': 1 });
 lectureSchema.index({ cancelledByEventId: 1 }, { sparse: true });
 lectureSchema.index({ cancelledByLeaveId: 1 }, { sparse: true });
+lectureSchema.index({ status: 1, liveEndedAt: 1 });
 
 export const Lecture =
   mongoose.models.Lecture || mongoose.model('Lecture', lectureSchema);

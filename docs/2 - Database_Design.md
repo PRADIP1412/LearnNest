@@ -185,8 +185,8 @@ One instalment of one student. (features J1, J4, J5)
 
 ### payments
 Payments and reversals (no edit/delete; reversed via one reversal row). (features J2, J3, J6, J7)
-- Fields: studentId*, allocations* [{invoiceId, amount, fine}], kind payment|reversal, reversesPaymentId, amount*, method cash|upi|bank|razorpay, status created|success|failed, orderId, paymentId, receiptNo, idempotencyKey, requestHash (select:false), paidAt*, paidDate*, recordedBy, note
-- Indexes: orderId, paymentId, receiptNo, reversesPaymentId and idempotencyKey unique (sparse); allocations.invoiceId; status + paidAt; studentId + paidAt
+- Fields: studentId*, allocations* [{invoiceId, amount, fine}], kind payment|reversal, reversesPaymentId, amount*, method cash|upi|bank|razorpay, status created|success|failed, orderId, paymentId, targetInvoiceIds [invoices], targetKey, failureReason, unallocatedAmount, unallocatedStatus none|pending_review|applied|refunded, unallocatedResolutionNote, unallocatedRefundRef, unallocatedAppliedInvoiceId, unallocatedAppliedAmount, unallocatedResolvedBy, unallocatedResolvedAt, receiptNo, idempotencyKey, requestHash (select:false), paidAt*, paidDate*, recordedBy, note
+- Indexes: orderId, paymentId, receiptNo, reversesPaymentId and idempotencyKey unique (sparse); allocations.invoiceId; status + paidAt; studentId + paidAt; studentId + status + targetKey (sparse); unallocatedStatus (sparse)
 
 ### users (Section 3.1 addition)
 - Added `feeLockSeq` (`select: false`) to serialize payment, reversal, discount, waive, transfer, promotion, and withdrawal transactions per student without touching `tokenVersion`.

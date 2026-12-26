@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   Archive,
+  Bell,
+  Download,
   IndianRupee,
   PenLine,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
@@ -29,14 +33,19 @@ import {
 import { formatPaise } from '../../../lib/formatters.js';
 import { useBatchesQuery } from '../../academics/api/useAcademics.js';
 import {
+  downloadReceiptPdf,
+  useCheckOrderStatusMutation,
   useCreateFeePlanMutation,
   useDefaultersQuery,
   useFeePlansQuery,
   useNotBilledQuery,
   usePaymentsQuery,
   useReversePaymentMutation,
+  useRunFeeRemindersMutation,
   useUpdateFeePlanMutation,
 } from '../api/useFees.js';
+import { AdminFeeReportsPanel } from '../components/AdminFeeReportsPanel.jsx';
+import { AdminUnallocatedPanel } from '../components/AdminUnallocatedPanel.jsx';
 import { paiseToInputString, parseRupeesToPaise } from '../utils/moneyInput.js';
 
 function emptyInstalment(no) {
@@ -82,6 +91,9 @@ export default function AdminFeesPage() {
   const createPlan = useCreateFeePlanMutation();
   const updatePlan = useUpdateFeePlanMutation();
   const reversePayment = useReversePaymentMutation();
+  const checkOrderStatus = useCheckOrderStatusMutation();
+  const runReminders = useRunFeeRemindersMutation();
+  const [reminderReport, setReminderReport] = useState(null);
 
   // Plan create/edit modal
   const [planModal, setPlanModal] = useState(null); // { mode: 'create'|'edit', plan? }
@@ -393,23 +405,46 @@ export default function AdminFeesPage() {
       key: 'actions',
       label: 'Actions',
       align: 'right',
-      render: (p) =>
-        p.kind === 'payment' && p.status === 'success' && !p.reversed ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-danger hover:bg-danger/10"
-            leftIcon={RotateCcw}
-            onClick={() => {
-              setReverseReason('');
-              setReverseTarget(p);
-            }}
-          >
-            Reverse
-          </Button>
-        ) : (
-          <span className="text-xs text-muted">{p.note || p.reversalReason || '—'}</span>
-        ),
+      render: (p) => (
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {p.method === 'razorpay' && p.status === 'created' && p.orderId && (
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={RefreshCw}
+              onClick={() => checkOrderStatus.mutate(p.orderId)}
+            >
+              Check Status
+            </Button>
+          )}
+          {p.kind === 'payment' && p.status === 'success' && (
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={Download}
+              onClick={() => downloadReceiptPdf(p.id, p.receiptNo || 'receipt')}
+            >
+              PDF
+            </Button>
+          )}
+          {p.kind === 'payment' && p.status === 'success' && !p.reversed ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-danger hover:bg-danger/10"
+              leftIcon={RotateCcw}
+              onClick={() => {
+                setReverseReason('');
+                setReverseTarget(p);
+              }}
+            >
+              Reverse
+            </Button>
+          ) : (
+            <span className="text-xs text-muted self-center">{p.note || p.reversalReason || ''}</span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -421,9 +456,26 @@ export default function AdminFeesPage() {
         title="Fees & Offline Payments"
         description="Manage batch fee plans, unbilled enrollments, defaulters, offline payments, and reversals."
         actions={
-          <Button leftIcon={Plus} onClick={openCreatePlan} disabled={batches.length === 0}>
-            New Fee Plan
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              leftIcon={Bell}
+              loading={runReminders.isPending}
+              onClick={async () => {
+                try {
+                  const rep = await runReminders.mutateAsync({ stage: 'all' });
+                  setReminderReport(rep);
+                } catch (err) {
+                  toast({ tone: 'error', title: 'Reminders failed', message: err?.message });
+                }
+              }}
+            >
+              Send Reminders
+            </Button>
+            <Button leftIcon={Plus} onClick={openCreatePlan} disabled={batches.length === 0}>
+              New Fee Plan
+            </Button>
+          </div>
         }
       />
 
@@ -450,12 +502,14 @@ export default function AdminFeesPage() {
               { value: 'not-billed', label: 'Not Billed' },
               { value: 'defaulters', label: 'Defaulters' },
               { value: 'payments', label: 'Payments' },
+              { value: 'unallocated', label: 'Unallocated' },
+              { value: 'reports', label: 'Reports' },
             ]}
           />
         </div>
 
         <div className="p-4 sm:p-5 space-y-4">
-          {activeTab !== 'payments' && (
+          {activeTab !== 'payments' && activeTab !== 'unallocated' && activeTab !== 'reports' && (
             <div className="flex flex-wrap gap-3">
               <div className="w-full sm:w-64">
                 <Input
@@ -532,6 +586,9 @@ export default function AdminFeesPage() {
               </>
             )
           )}
+          {activeTab === 'unallocated' && <AdminUnallocatedPanel />}
+
+          {activeTab === 'reports' && <AdminFeeReportsPanel />}
         </div>
       </Card>
 
@@ -708,6 +765,14 @@ export default function AdminFeesPage() {
         }
       >
         <form id="reverse-form" onSubmit={handleReverse} className="space-y-3">
+          {reverseTarget?.method === 'razorpay' && (
+            <div className="rounded-input border border-accent/40 bg-accent/10 p-3 text-xs text-text flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-accent mt-0.5" aria-hidden="true" />
+              <span>
+                <strong>Bookkeeping reversal only.</strong> No money will be refunded via Razorpay. Process any actual refund manually in the Razorpay Dashboard.
+              </span>
+            </div>
+          )}
           <p className="text-sm text-muted">
             Receipt <strong className="text-text">{reverseTarget?.receiptNo}</strong> ·{' '}
             <strong className="text-text">{formatPaise(reverseTarget?.amount || 0)}</strong>
@@ -720,6 +785,27 @@ export default function AdminFeesPage() {
             onChange={(e) => setReverseReason(e.target.value)}
           />
         </form>
+      </Modal>
+
+      {/* Reminder Report Modal */}
+      <Modal
+        open={Boolean(reminderReport)}
+        onClose={() => setReminderReport(null)}
+        title="Fee Reminders Report"
+        footer={<Button onClick={() => setReminderReport(null)}>Done</Button>}
+      >
+        {reminderReport && (
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            <div>Upcoming (next 3d): <strong className="text-text">{reminderReport.upcomingFound}</strong></div>
+            <div>Overdue: <strong className="text-text">{reminderReport.overdueFound}</strong></div>
+            <div>In-app sent: <strong className="text-success">{reminderReport.sentInApp}</strong></div>
+            <div>Emails sent: <strong className="text-success">{reminderReport.sentEmail}</strong></div>
+            <div>Skipped (recent 7d): <strong className="text-muted">{reminderReport.skippedRecent}</strong></div>
+            <div>Skipped (prefs): <strong className="text-muted">{reminderReport.skippedPreference}</strong></div>
+            <div>Skipped (daily cap): <strong className="text-accent">{reminderReport.skippedDailyCap}</strong></div>
+            <div>Failed: <strong className="text-danger">{reminderReport.failed}</strong></div>
+          </div>
+        )}
       </Modal>
     </div>
   );

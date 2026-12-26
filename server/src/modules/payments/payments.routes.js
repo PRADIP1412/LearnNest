@@ -4,17 +4,26 @@ import { requirePasswordChanged } from '../../middlewares/requirePasswordChanged
 import { requireRole } from '../../middlewares/requireRole.js';
 import { validate } from '../../middlewares/validate.js';
 import {
+  checkOrderStatusController,
+  createOrderController,
+  getReceiptPdfController,
   listPaymentsController,
   previewOfflinePaymentController,
   recordOfflinePaymentController,
+  resolveUnallocatedController,
   reversePaymentController,
+  verifyPaymentController,
 } from './payments.controller.js';
 import {
   createOfflinePaymentSchema,
+  createRazorpayOrderSchema,
   listPaymentsQuerySchema,
+  orderIdParamsSchema,
   paymentIdParamsSchema,
   previewOfflinePaymentSchema,
+  resolveUnallocatedSchema,
   reversePaymentSchema,
+  verifyRazorpaySchema,
 } from './payments.validation.js';
 
 const router = Router();
@@ -41,6 +50,41 @@ router.post(
   requireRole('admin'),
   validate({ body: createOfflinePaymentSchema }),
   recordOfflinePaymentController
+);
+
+router.post(
+  '/order',
+  requireRole('student', 'parent'),
+  validate({ body: createRazorpayOrderSchema }),
+  createOrderController
+);
+
+router.post(
+  '/verify',
+  requireRole('student', 'parent'),
+  validate({ body: verifyRazorpaySchema }),
+  verifyPaymentController
+);
+
+router.post(
+  '/orders/:id/check-status',
+  requireRole('admin', 'student', 'parent'),
+  validate({ params: orderIdParamsSchema }),
+  checkOrderStatusController
+);
+
+router.post(
+  '/:id/resolve-unallocated',
+  requireRole('admin'),
+  validate({ params: paymentIdParamsSchema, body: resolveUnallocatedSchema }),
+  resolveUnallocatedController
+);
+
+router.get(
+  '/:id/receipt',
+  requireRole('admin', 'student', 'parent'),
+  validate({ params: paymentIdParamsSchema }),
+  getReceiptPdfController
 );
 
 router.post(

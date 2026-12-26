@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../lib/axios.js';
+import { getStoredToken } from '../../auth/api/authStorage.js';
 import { academicsKeys } from '../../academics/api/useAcademics.js';
 import { activityLogsKeys } from '../../users/api/useUsers.js';
 
@@ -12,6 +13,7 @@ export const feeKeys = {
   notBilled: (params) => ['invoices', 'not-billed', params],
   payments: ['payments'],
   paymentList: (params) => ['payments', 'list', params],
+  feeReport: (params) => ['reports', 'fees', params],
   feeImpact: (enrollmentId, date) => ['enrollments', 'fee-impact', enrollmentId, date || 'today'],
 };
 
@@ -175,4 +177,111 @@ export function useEnrollmentFeeImpactQuery(enrollmentId, date, { enabled = true
     enabled: Boolean(enrollmentId) && enabled,
     staleTime: 5 * 1000,
   });
+}
+
+export function useCreateRazorpayOrderMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => (await apiClient.post('/payments/order', payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: feeKeys.payments });
+    },
+  });
+}
+
+export function useVerifyRazorpayPaymentMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => (await apiClient.post('/payments/verify', payload)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: feeKeys.invoices });
+      qc.invalidateQueries({ queryKey: feeKeys.payments });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+export function useCheckOrderStatusMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (orderId) =>
+      (await apiClient.post(`/payments/orders/${encodeURIComponent(orderId)}/check-status`)).data,
+    onSuccess: (data) => {
+      if (data?.updated || data?.payment?.status === 'success' || data?.payment?.status === 'failed') {
+        qc.invalidateQueries({ queryKey: feeKeys.invoices });
+        qc.invalidateQueries({ queryKey: feeKeys.payments });
+      }
+    },
+  });
+}
+
+export function useResolveUnallocatedMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }) =>
+      (await apiClient.post(`/payments/${id}/resolve-unallocated`, payload)).data.payment,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: feeKeys.invoices });
+      qc.invalidateQueries({ queryKey: feeKeys.payments });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+export function useRunFeeRemindersMutation() {
+  return useMutation({
+    mutationFn: async (payload = {}) =>
+      (await apiClient.post('/fees/reminders', payload)).data.report,
+  });
+}
+
+export function useFeeReportQuery(params = {}, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: feeKeys.feeReport(params),
+    queryFn: async () =>
+      (await apiClient.get('/reports/fees', { params: clean(params) })).data.report,
+    enabled,
+    staleTime: 10 * 1000,
+  });
+}
+
+export async function downloadReceiptPdf(paymentId, receiptNo = 'receipt') {
+  const token = getStoredToken();
+  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+  const res = await fetch(`${baseUrl}/payments/${paymentId}/receipt`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    throw new Error('Could not download receipt PDF');
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${receiptNo || 'receipt'}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadFeeReportCsv(params = {}) {
+  const token = getStoredToken();
+  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+  const query = new URLSearchParams({ ...clean(params), format: 'csv' }).toString();
+  const res = await fetch(`${baseUrl}/reports/fees?${query}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    throw new Error('Could not export CSV report');
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `learnnest-fees-${params.view || 'report'}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }

@@ -5,6 +5,7 @@ const { Schema } = mongoose;
 export const PAYMENT_KINDS = ['payment', 'reversal'];
 export const PAYMENT_METHODS = ['cash', 'upi', 'bank', 'razorpay'];
 export const PAYMENT_STATUSES = ['created', 'success', 'failed'];
+export const UNALLOCATED_STATUSES = ['none', 'pending_review', 'applied', 'refunded'];
 
 const allocationSchema = new Schema(
   {
@@ -63,7 +64,7 @@ const paymentSchema = new Schema(
       enum: PAYMENT_STATUSES,
       default: 'created',
     },
-    // Razorpay fields (used in Prompt 3.2)
+    // Razorpay fields (Prompt 3.2)
     orderId: {
       type: String,
       trim: true,
@@ -73,6 +74,60 @@ const paymentSchema = new Schema(
       type: String,
       trim: true,
       default: undefined,
+    },
+    targetInvoiceIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Invoice' }],
+      default: [],
+    },
+    targetKey: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
+    failureReason: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    // Unallocated excess when captured online money cannot be allocated to chosen invoices
+    unallocatedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    unallocatedStatus: {
+      type: String,
+      enum: UNALLOCATED_STATUSES,
+      default: 'none',
+    },
+    unallocatedResolutionNote: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    unallocatedRefundRef: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    unallocatedAppliedInvoiceId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Invoice',
+      default: null,
+    },
+    unallocatedAppliedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    unallocatedResolvedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    unallocatedResolvedAt: {
+      type: Date,
+      default: null,
     },
     receiptNo: {
       type: String,
@@ -125,6 +180,8 @@ paymentSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 paymentSchema.index({ 'allocations.invoiceId': 1 });
 paymentSchema.index({ status: 1, paidAt: -1 });
 paymentSchema.index({ studentId: 1, paidAt: -1 });
+paymentSchema.index({ studentId: 1, status: 1, targetKey: 1 }, { sparse: true });
+paymentSchema.index({ unallocatedStatus: 1 }, { sparse: true });
 
 export const Payment =
   mongoose.models.Payment || mongoose.model('Payment', paymentSchema);

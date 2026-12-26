@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Download,
   IndianRupee,
   Percent,
   Receipt,
@@ -27,6 +28,7 @@ import { useEnrollmentsQuery } from '../../academics/api/useAcademics.js';
 import { getTodayISTClient } from '../../schedule/utils/time.js';
 import { useUserQuery } from '../../users/api/useUsers.js';
 import {
+  downloadReceiptPdf,
   useFeePlansQuery,
   useGenerateInvoicesMutation,
   useInvoicesQuery,
@@ -391,9 +393,18 @@ export default function AdminStudentLedgerPage() {
                     {p.reversed && p.reversalReason ? ` · Reversed: ${p.reversalReason}` : ''}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {p.kind === 'payment' && p.status === 'success' && (
+                    <Button size="sm" variant="secondary" leftIcon={Download} onClick={() => downloadReceiptPdf(p.id, p.receiptNo || 'receipt')}>
+                      PDF
+                    </Button>
+                  )}
                   {p.kind === 'reversal' ? (
                     <Badge variant="danger">Reversal</Badge>
+                  ) : p.status === 'created' ? (
+                    <Badge variant="accent">Pending</Badge>
+                  ) : p.status === 'failed' ? (
+                    <Badge variant="danger">Failed</Badge>
                   ) : p.reversed ? (
                     <Badge variant="neutral">Reversed</Badge>
                   ) : (
@@ -550,6 +561,11 @@ export default function AdminStudentLedgerPage() {
         }
       >
         <form id="ledger-rev-form" onSubmit={handleReverse} className="space-y-3">
+          {reverseTarget?.method === 'razorpay' && (
+            <div className="rounded-input border border-accent/40 bg-accent/10 p-3 text-xs text-text">
+              <strong>Bookkeeping reversal only.</strong> No money will be refunded via Razorpay. Process any actual refund manually in the Razorpay Dashboard.
+            </div>
+          )}
           <p className="text-sm text-muted">
             Receipt <strong className="text-text">{reverseTarget?.receiptNo}</strong> ·{' '}
             <strong className="text-text">{formatPaise(reverseTarget?.amount || 0)}</strong>

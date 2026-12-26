@@ -44,7 +44,17 @@ function serializePayment(p, { studentMap, actorMap, reversedSet, reversalReason
     amount: p.amount,
     method: p.method,
     status: p.status,
+    orderId: p.orderId || null,
+    paymentId: p.paymentId || null,
     receiptNo: p.receiptNo || null,
+    unallocatedAmount: p.unallocatedAmount || 0,
+    unallocatedStatus: p.unallocatedStatus || 'none',
+    unallocatedRefundRef: p.unallocatedRefundRef || '',
+    unallocatedResolutionNote: p.unallocatedResolutionNote || '',
+    unallocatedAppliedInvoiceId: p.unallocatedAppliedInvoiceId
+      ? String(p.unallocatedAppliedInvoiceId)
+      : null,
+    failureReason: p.failureReason || '',
     paidAt: p.paidAt,
     paidDate: p.paidDate || toISTDateString(p.paidAt),
     recordedBy: p.recordedBy ? String(p.recordedBy) : null,
@@ -475,6 +485,26 @@ export async function reversePayment({ actorId, paymentId, reason }) {
       await lockStudentForFee(pre.studentId, session);
       origDoc = pre;
 
+      // Addition #3: block reversal while unallocated excess is pending, applied, or refunded!
+      if (pre.unallocatedStatus === 'pending_review') {
+        throw new AppError(
+          `Cannot reverse this payment while unallocated excess (${formatINR(pre.unallocatedAmount || 0)}) is pending review. Apply it to an invoice or mark it refunded first.`,
+          { statusCode: 409, code: 'REVERSAL_BLOCKED_UNALLOCATED_PENDING' }
+        );
+      }
+      if (pre.unallocatedStatus === 'applied') {
+        throw new AppError(
+          'Cannot reverse this payment automatically because its unallocated excess was already applied to another invoice. Reconcile manually to avoid corrupting totals.',
+          { statusCode: 409, code: 'REVERSAL_BLOCKED_UNALLOCATED_APPLIED' }
+        );
+      }
+      if (pre.unallocatedStatus === 'refunded') {
+        throw new AppError(
+          `Cannot reverse this payment automatically because its excess was already marked refunded (ref: ${pre.unallocatedRefundRef || '—'}). Reconcile manually to avoid double-counting the refund.`,
+          { statusCode: 409, code: 'REVERSAL_BLOCKED_UNALLOCATED_REFUNDED' }
+        );
+      }
+
       const existingRev = await Payment.findOne({ reversesPaymentId: pre._id })
         .select('_id')
         .session(session)
@@ -636,7 +666,11 @@ export async function reversePayment({ actorId, paymentId, reason }) {
   });
 
   const hydrated = await hydratePayments([reversalDoc]);
-  return hydrated[0];
+  const refundNotice =
+    origDoc.method === 'razorpay'
+      ? 'Bookkeeping reversal only. No money was refunded via Razorpay — issue any refund manually in the Razorpay Dashboard.'
+      : null;
+  return { ...hydrated[0], refundNotice };
 }
 
 async function hydratePayments(rows = []) {
@@ -697,6 +731,10 @@ export async function listPayments({ actor, query = {} }) {
 
   if (query.method) filter.method = query.method;
   if (query.kind) filter.kind = query.kind;
+  if (query.status) filter.status = query.status;
+  if (query.unallocatedOnly) {
+    filter.unallocatedAmount = { $gt: 0 };
+  }
 
   const [rows, total] = await Promise.all([
     Payment.find(filter)

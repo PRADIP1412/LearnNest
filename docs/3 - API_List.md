@@ -128,15 +128,17 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | GET /invoices, PATCH /invoices/:id | A; S, P read own (T: 403) | Live IST fine calculation; earlier-batch dues visible; extra discount & fine waive require reason; fine invariant guard | J1,J4,J5 |
 | GET /invoices/defaulters | A | Calculated overdue principal or unpaid fine, including inactive students (marked) | J5 |
 | GET /invoices/not-billed | A | Active enrollments without a fee plan | J1 |
-| POST /payments/order | S, P | *(Prompt 3.2)* Server sets amount; already paid | J2 |
-| POST /payments/verify | S, P | *(Prompt 3.2)* Signature mismatch; repeat call is safe | J2 |
-| POST /payments/webhook | Razorpay | *(Prompt 3.2)* Signature checked; no login | J2 |
+| POST /payments/order | S, P | Test mode only (`rzp_test_*`); server computes amount (min ₹1, partial ok, never above due); double-click reuses open order; pending never alters balances | J2 |
+| POST /payments/verify | S, P | HMAC check + Razorpay API fetch (order, amount, currency, captured); single idempotent settler; excess stored unallocated | J2 |
+| POST /payments/webhook | Razorpay | Raw body HMAC, exempt from normal rate limit; dup/unknown returns 200; temp error returns 5xx; out-of-order safe | J2 |
+| POST /payments/orders/:id/check-status | A, S, P own | Fetches order payments from Razorpay for closed browsers/localhost; settles if captured | J2 |
+| POST /payments/:id/resolve-unallocated | A | Apply excess to open invoice (no second receipt) OR mark refunded with ref; never both, never twice | J2,J3 |
 | POST /payments/offline/preview | A | Oldest-first, fine-first preview as of `paidDate` with `allocationToken` | J2,J4 |
 | POST /payments/offline | A | Cash/UPI/Bank; `Idempotency-Key` (409 if reused with different details); `409 ALLOCATION_CHANGED`; FY receipt; backdate guard | J2,J4 |
-| POST /payments/:id/reverse | A | Reverses once (`reversesPaymentId` unique); never reopens `closedAtPaidAmount`; fine invariant guard | J3 |
-| GET /payments, GET /payments/:id/receipt | A; S, P own (T: 403) | History (PDF receipt in Prompt 3.2) | J3,J6 |
-| POST /fees/reminders | A | *(Prompt 3.2)* Skips already reminded | J6 |
-| GET /reports/:type | A, T limited | *(Prompt 3.2)* Fees, attendance, performance; CSV option | J7,K5 |
+| POST /payments/:id/reverse | A | Reverses once (`reversesPaymentId` unique); blocked if excess pending/applied/refunded; online reversal shows bookkeeping-only notice | J3 |
+| GET /payments, GET /payments/:id/receipt | A; S, P own (T: 403) | History & PDF receipt (Unicode Noto fonts, ₹ symbol, REVERSED banner, unallocated line) | J3,J6 |
+| POST /fees/reminders | A | Upcoming within next 3 days + overdue; 7d dedupe per invoice+stage; prefs; daily email cap; fault-isolated | J6 |
+| GET /reports/fees | A (T: 403) | Daily, monthly, FY (Apr–Mar), by method, outstanding by batch; reversals on own date; unallocated shown separately; formula-safe CSV | J7,K5 |
 
 ## 9. General
 

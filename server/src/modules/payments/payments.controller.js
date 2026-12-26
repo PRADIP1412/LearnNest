@@ -6,6 +6,14 @@ import {
   recordOfflinePayment,
   reversePayment,
 } from './payments.service.js';
+import {
+  checkRazorpayOrderStatus,
+  createRazorpayOrder,
+  generateReceiptPdfForPayment,
+  handleRazorpayWebhook,
+  resolveUnallocatedPayment,
+  verifyRazorpayPayment,
+} from './paymentsOnline.service.js';
 
 export const listPaymentsController = asyncHandler(async (req, res) => {
   const { payments, meta } = await listPayments({
@@ -41,4 +49,55 @@ export const reversePaymentController = asyncHandler(async (req, res) => {
     reason: req.validated.body.reason,
   });
   return sendSuccess(res, { reversal }, { statusCode: 201 });
+});
+
+export const createOrderController = asyncHandler(async (req, res) => {
+  const result = await createRazorpayOrder({
+    actor: req.user,
+    data: req.validated.body,
+  });
+  return sendSuccess(res, result, { statusCode: result.reused ? 200 : 201 });
+});
+
+export const verifyPaymentController = asyncHandler(async (req, res) => {
+  const result = await verifyRazorpayPayment({
+    actor: req.user,
+    data: req.validated.body,
+  });
+  return sendSuccess(res, result);
+});
+
+export const webhookController = asyncHandler(async (req, res) => {
+  const result = await handleRazorpayWebhook({
+    rawBodyBuffer: req.body,
+    signature: req.get('X-Razorpay-Signature'),
+  });
+  return sendSuccess(res, result);
+});
+
+export const checkOrderStatusController = asyncHandler(async (req, res) => {
+  const result = await checkRazorpayOrderStatus({
+    actor: req.user,
+    orderId: req.validated.params.id,
+  });
+  return sendSuccess(res, result);
+});
+
+export const resolveUnallocatedController = asyncHandler(async (req, res) => {
+  const payment = await resolveUnallocatedPayment({
+    actorId: req.user._id,
+    paymentId: req.validated.params.id,
+    data: req.validated.body,
+  });
+  return sendSuccess(res, { payment });
+});
+
+export const getReceiptPdfController = asyncHandler(async (req, res) => {
+  const { buffer, filename } = await generateReceiptPdfForPayment({
+    actor: req.user,
+    paymentId: req.validated.params.id,
+  });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  return res.status(200).send(buffer);
 });

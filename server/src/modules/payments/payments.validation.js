@@ -21,7 +21,49 @@ export const listPaymentsQuerySchema = z.object({
   studentId: objectIdSchema.optional(),
   method: z.enum(['cash', 'upi', 'bank', 'razorpay']).optional(),
   kind: z.enum(['payment', 'reversal']).optional(),
+  status: z.enum(['created', 'success', 'failed']).optional(),
+  unallocatedOnly: z.coerce.boolean().optional(),
 });
+
+export const createRazorpayOrderSchema = z
+  .object({
+    studentId: objectIdSchema,
+    invoiceIds: z
+      .array(objectIdSchema)
+      .min(1, { error: 'Select at least one invoice' })
+      .max(50),
+    amount: z.number().int().min(100, { error: 'Minimum online payment is ₹1.00' }).optional(),
+  })
+  .strict();
+
+export const verifyRazorpaySchema = z
+  .object({
+    razorpay_order_id: z.string().trim().min(5).max(100),
+    razorpay_payment_id: z.string().trim().min(5).max(100),
+    razorpay_signature: z.string().trim().min(10).max(200),
+  })
+  .strict();
+
+export const orderIdParamsSchema = z.object({
+  id: z.string().trim().min(5).max(100),
+});
+
+export const resolveUnallocatedSchema = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('apply'),
+      invoiceId: objectIdSchema,
+      note: z.string().trim().min(3, { error: 'Note is required' }).max(240),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('refund'),
+      refundRef: z.string().trim().min(2, { error: 'Refund reference is required' }).max(120),
+      note: z.string().trim().min(3, { error: 'Note is required' }).max(240),
+    })
+    .strict(),
+]);
 
 export const previewOfflinePaymentSchema = z
   .object({

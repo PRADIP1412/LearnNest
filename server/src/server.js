@@ -3,6 +3,7 @@ import { loadEnvOrExit } from './config/env.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { createApp } from './app.js';
 import { initSocket } from './sockets/index.js';
+import { startFeeReminderJob, stopFeeReminderJob } from './jobs/feeReminder.job.js';
 
 async function bootstrap() {
   const env = loadEnvOrExit();
@@ -18,6 +19,7 @@ async function bootstrap() {
   const app = createApp({ clientUrl: env.CLIENT_URL });
   const server = http.createServer(app);
   initSocket(server, { clientUrl: env.CLIENT_URL });
+  startFeeReminderJob();
 
   server.listen(env.PORT, () => {
     console.log(
@@ -29,6 +31,7 @@ async function bootstrap() {
   const shutdown = async (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
+    stopFeeReminderJob();
     console.log(`[server] Received ${signal}. Shutting down gracefully...`);
 
     server.close(async () => {

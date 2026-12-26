@@ -22,6 +22,9 @@ import teachersRoutes from './modules/teachers/teachers.routes.js';
 import feePlansRoutes from './modules/feePlans/feePlans.routes.js';
 import invoicesRoutes from './modules/invoices/invoices.routes.js';
 import paymentsRoutes from './modules/payments/payments.routes.js';
+import { webhookController } from './modules/payments/payments.controller.js';
+import feesRoutes from './modules/fees/fees.routes.js';
+import reportsRoutes from './modules/reports/reports.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
 import { registerSyllabusUsageChecker } from './services/syllabusUsage.service.js';
@@ -76,6 +79,13 @@ export function createApp({
     })
   );
 
+  // Razorpay webhook MUST receive raw body BEFORE express.json() AND is EXEMPT from normal rate limit (Addition #6).
+  app.post(
+    '/api/v1/payments/webhook',
+    express.raw({ type: 'application/json', limit: '1mb' }),
+    webhookController
+  );
+
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -118,6 +128,8 @@ export function createApp({
   app.use('/api/v1/fee-plans', feePlansRoutes);
   app.use('/api/v1/invoices', invoicesRoutes);
   app.use('/api/v1/payments', paymentsRoutes);
+  app.use('/api/v1/fees', feesRoutes);
+  app.use('/api/v1/reports', reportsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

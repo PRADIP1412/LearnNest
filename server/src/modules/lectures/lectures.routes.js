@@ -8,12 +8,14 @@ import {
   applyCoverActionController,
   confirmCancelRequestController,
   createExtraLectureController,
+  getLectureAttendanceController,
   getLectureByIdController,
   getLectureStudentsController,
   getNeedsCoverController,
   listLecturesController,
   logLectureCoverageController,
   reportLectureCancelledController,
+  saveLectureAttendanceController,
   updateLectureController,
 } from './lectures.controller.js';
 import {
@@ -26,6 +28,7 @@ import {
   logCoverageSchema,
   needsCoverQuerySchema,
   reportCancelledSchema,
+  saveAttendanceSchema,
   updateLectureSchema,
 } from './lectures.validation.js';
 
@@ -62,6 +65,18 @@ router.get(
   requireRole('admin', 'teacher'),
   validate({ params: lectureIdParamsSchema }),
   getLectureStudentsController
+);
+router.get(
+  '/:id/attendance',
+  requireRole('admin', 'teacher'),
+  validate({ params: lectureIdParamsSchema }),
+  getLectureAttendanceController
+);
+router.put(
+  '/:id/attendance',
+  requireRole('admin', 'teacher'),
+  validate({ params: lectureIdParamsSchema, body: saveAttendanceSchema }),
+  saveLectureAttendanceController
 );
 router.post(
   '/:id/cover',

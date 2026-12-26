@@ -641,12 +641,14 @@ export async function updateBatch({ actorId, batchId, data }) {
     const loggedOutside = await Lecture.countDocuments({
       batchId: existing._id,
       status: { $ne: 'cancelled' },
-      coverageLogged: true,
-      $or: outOr,
+      $and: [
+        { $or: [{ coverageLogged: true }, { attendanceMarked: true }] },
+        { $or: outOr },
+      ],
     });
     if (loggedOutside > 0) {
       throw new AppError(
-        `Cannot shrink batch date range: ${loggedOutside} logged class(es) fall outside ${nextStart || 'start'} to ${nextEnd || 'end'}.`,
+        `Cannot shrink batch date range: ${loggedOutside} logged class(es) (topics or attendance) fall outside ${nextStart || 'start'} to ${nextEnd || 'end'}.`,
         { statusCode: 409, code: 'LOGGED_LECTURES_OUTSIDE_RANGE' }
       );
     }
@@ -654,6 +656,7 @@ export async function updateBatch({ actorId, batchId, data }) {
     await Lecture.deleteMany({
       batchId: existing._id,
       coverageLogged: false,
+      attendanceMarked: { $ne: true },
       status: { $ne: 'cancelled' },
       $or: outOr,
     });
@@ -732,6 +735,7 @@ export async function updateBatch({ actorId, batchId, data }) {
                 subjectId: item.subjectId,
                 status: 'scheduled',
                 coverageLogged: false,
+                attendanceMarked: { $ne: true },
                 startAt: { $gt: now },
               })
                 .select('_id date startMin endMin slotId')
@@ -778,6 +782,7 @@ export async function updateBatch({ actorId, batchId, data }) {
           subjectId: { $in: removedSubjects.map((id) => new mongoose.Types.ObjectId(id)) },
           status: 'scheduled',
           coverageLogged: false,
+          attendanceMarked: { $ne: true },
           startAt: { $gt: now },
         });
       }
@@ -790,6 +795,7 @@ export async function updateBatch({ actorId, batchId, data }) {
           subjectId: new mongoose.Types.ObjectId(item.subjectId),
           status: 'scheduled',
           coverageLogged: false,
+          attendanceMarked: { $ne: true },
           startAt: { $gt: now },
           substituteTeacherId: { $ne: null },
         })
@@ -802,6 +808,7 @@ export async function updateBatch({ actorId, batchId, data }) {
             subjectId: new mongoose.Types.ObjectId(item.subjectId),
             status: 'scheduled',
             coverageLogged: false,
+            attendanceMarked: { $ne: true },
             startAt: { $gt: now },
           },
           {
@@ -1043,6 +1050,7 @@ export async function saveBatchSlots({ actorId, batchId, data }) {
       slotId: { $in: closedSlotIdsForCleanup },
       status: 'scheduled',
       coverageLogged: false,
+      attendanceMarked: { $ne: true },
       date: { $gte: effectiveFrom },
       startAt: { $gt: now },
       substituteTeacherId: { $ne: null },
@@ -1083,6 +1091,7 @@ export async function saveBatchSlots({ actorId, batchId, data }) {
             slotId: { $in: closedSlotIdsForCleanup },
             status: 'scheduled',
             coverageLogged: false,
+            attendanceMarked: { $ne: true },
             date: { $gte: effectiveFrom },
             startAt: { $gt: now },
           },

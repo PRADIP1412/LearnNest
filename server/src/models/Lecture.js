@@ -81,6 +81,12 @@ const lectureSchema = new Schema(
     loggedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     loggedAt: { type: Date, default: null },
 
+    // Attendance state (Section 4.1)
+    attendanceMarked: { type: Boolean, default: false },
+    attendanceRevision: { type: Number, default: 0, min: 0 },
+    attendanceMarkedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    attendanceMarkedAt: { type: Date, default: null },
+
     // Delivery fields (used in Section 4)
     kind: { type: String, enum: LECTURE_KINDS, default: 'class' },
     mode: { type: String, enum: LECTURE_MODES, default: 'offline' },

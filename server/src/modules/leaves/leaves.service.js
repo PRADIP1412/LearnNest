@@ -325,6 +325,7 @@ export async function decideOrCancelLeave({
               date: { $gte: existing.fromDate, $lte: existing.toDate },
               startAt: { $gt: now },
               coverageLogged: false,
+              attendanceMarked: { $ne: true },
               status: { $ne: 'cancelled' },
               substituteTeacherId: { $ne: null },
             },

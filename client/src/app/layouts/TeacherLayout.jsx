@@ -17,7 +17,7 @@ const TEACHER_NAV = [
   { to: '/teacher/classes', label: 'Classes', icon: Video },
   { to: '/teacher/leaves', label: 'Leaves', icon: CalendarOff },
   { to: '/teacher/students', label: 'Students', icon: Users },
-  { label: 'Attendance', icon: CheckSquare, disabled: true },
+  { to: '/teacher/attendance', label: 'Attendance', icon: CheckSquare },
   { label: 'Tests', icon: ClipboardList, disabled: true },
   { label: 'Doubts', icon: MessageSquare, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },

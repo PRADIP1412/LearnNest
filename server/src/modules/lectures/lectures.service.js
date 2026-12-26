@@ -23,6 +23,10 @@ import {
   notifyStudentsAndParentsForLecture,
 } from '../../services/schedule.service.js';
 import { notifyUserWithPrefs } from '../../services/notification.service.js';
+import {
+  isLectureLockedByLogs,
+  recalculateLowAttendanceForLecture,
+} from '../../services/attendance.service.js';
 
 function isStaffRole(role) {
   return role === 'admin' || role === 'teacher';
@@ -66,6 +70,8 @@ function serializeLecture(lec, { batchMap, subjectMap, teacherMap, topicNameMap,
     cancelReason: lec.cancelReason || '',
     cancelledByEventId: lec.cancelledByEventId ? String(lec.cancelledByEventId) : null,
     coverageLogged: Boolean(lec.coverageLogged),
+    attendanceMarked: Boolean(lec.attendanceMarked),
+    attendanceRevision: lec.attendanceRevision ?? 0,
     isNotLogged,
     canLogCoverage,
     topics: (lec.topics || []).map((t) => ({
@@ -448,8 +454,8 @@ export async function updateLecture({ actorId, lectureId, data }) {
   const now = getNow();
 
   if (data.action === 'reschedule') {
-    if (existing.coverageLogged) {
-      throw new AppError('Logged lectures cannot be rescheduled.', {
+    if (isLectureLockedByLogs(existing)) {
+      throw new AppError('Classes with logged topics or marked attendance cannot be rescheduled.', {
         statusCode: 400,
         code: 'LOGGED_LECTURE_CANNOT_RESCHEDULE',
       });
@@ -538,7 +544,12 @@ export async function updateLecture({ actorId, lectureId, data }) {
 
         if (existing.slotId) {
           const cancelled = await Lecture.findOneAndUpdate(
-            { _id: existing._id, status: { $ne: 'cancelled' }, coverageLogged: false },
+            {
+              _id: existing._id,
+              status: { $ne: 'cancelled' },
+              coverageLogged: false,
+              attendanceMarked: { $ne: true },
+            },
             {
               $set: {
                 status: 'cancelled',
@@ -638,9 +649,9 @@ export async function updateLecture({ actorId, lectureId, data }) {
   }
 
   if (data.action === 'cancel') {
-    if (existing.coverageLogged && !data.confirmSyllabusEffect) {
+    if (isLectureLockedByLogs(existing) && !data.confirmSyllabusEffect) {
       throw new AppError(
-        'This lecture has logged syllabus coverage. Confirm cancellation to recalculate progress and forecast.',
+        'This class has logged syllabus coverage or marked attendance. Confirm cancellation to recalculate progress, attendance percentages, and missed topics.',
         { statusCode: 409, code: 'CONFIRM_SYLLABUS_EFFECT_REQUIRED' }
       );
     }
@@ -687,6 +698,10 @@ export async function updateLecture({ actorId, lectureId, data }) {
       dedupePrefix: `lec_cancel:${existing._id}:v${updated.coverVersion}:sp`,
     });
 
+    if (existing.attendanceMarked) {
+      await recalculateLowAttendanceForLecture({ lectureId: existing._id });
+    }
+
     const maps = await hydrateLecturesMeta([updated]);
     return {
       lecture: serializeLecture(updated, { ...maps, isStaff: true, now }),
@@ -695,9 +710,9 @@ export async function updateLecture({ actorId, lectureId, data }) {
   }
 
   if (data.action === 'restore') {
-    if (existing.coverageLogged && !data.confirmSyllabusEffect) {
+    if (isLectureLockedByLogs(existing) && !data.confirmSyllabusEffect) {
       throw new AppError(
-        'Restoring this logged lecture will re-include its topics in syllabus progress. Please confirm.',
+        'Restoring this logged class will re-include its topics and attendance in percentages, alerts, and missed topics. Please confirm.',
         { statusCode: 409, code: 'CONFIRM_SYLLABUS_EFFECT_REQUIRED' }
       );
     }
@@ -751,7 +766,7 @@ export async function updateLecture({ actorId, lectureId, data }) {
           existing._id,
           {
             $set: {
-              status: existing.coverageLogged ? 'completed' : 'scheduled',
+              status: existing.coverageLogged || existing.attendanceMarked ? 'completed' : 'scheduled',
               substituteTeacherId: nextSubId,
               cancelReason: '',
               cancelledByEventId: null,
@@ -777,6 +792,9 @@ export async function updateLecture({ actorId, lectureId, data }) {
     }
 
     const maps = await hydrateLecturesMeta([updated]);
+    if (existing.attendanceMarked) {
+      await recalculateLowAttendanceForLecture({ lectureId: existing._id });
+    }
     return {
       lecture: serializeLecture(updated, { ...maps, isStaff: true, now }),
       warnings,
@@ -951,8 +969,8 @@ export async function reportLectureCancelled({ actor, lectureId, reason }) {
       code: 'LECTURE_CANCELLED',
     });
   }
-  if (lecture.coverageLogged) {
-    throw new AppError('Logged lectures cannot be reported as not held.', {
+  if (isLectureLockedByLogs(lecture)) {
+    throw new AppError('Classes with logged topics or marked attendance cannot be reported as not held.', {
       statusCode: 400,
       code: 'LECTURE_ALREADY_LOGGED',
     });

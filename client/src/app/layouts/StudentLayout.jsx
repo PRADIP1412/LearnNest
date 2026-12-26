@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CheckSquare,
   ClipboardList,
   IndianRupee,
   Layers,
@@ -14,6 +15,7 @@ import { RoleShell } from './RoleShell.jsx';
 const STUDENT_NAV = [
   { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/student/batch', label: 'My Batch', icon: Layers },
+  { to: '/student/attendance', label: 'Attendance', icon: CheckSquare },
   { to: '/student/fees', label: 'Fees', icon: IndianRupee },
   { label: 'Classes', icon: Video, disabled: true },
   { label: 'Notes & DPP', icon: BookOpen, disabled: true },

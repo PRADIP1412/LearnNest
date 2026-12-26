@@ -74,8 +74,9 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | POST /lectures/:id/confirm-cancel-request | A | Approves/rejects teacher cancellation report | D3 |
 | POST /lectures/:id/start, /end | T | Only the assigned or substitute teacher | F1 |
 | POST /lectures/:id/join | T, S | LiveKit token; batch members only; class not live | F1 |
-| PUT /lectures/:id/attendance | T, A | Whole list saved at once; 48-hour rule | E1,E4 |
-| GET /attendance | A, T, S, P | Percentage by subject; own or child only | E2 |
+| GET PUT /lectures/:id/attendance | T (assigned/sub), A | Whole list in one transaction; `expectedRevision` `409`; 48h teacher window, admin anytime; historical `[from, to)` roster + retained rows | E1,E4 |
+| GET /attendance | A, T, S, P | Percentage by subject & overall across transfers; unmarked excluded; `null` = "No classes yet"; low-attendance list | E2 |
+| GET /attendance/missed-topics | A, T, S, P | Missed (`absent` / `joined_later`), `unknown` (unmarked), and `previouslyCovered` separately; student's taken subjects only | E2,E3 |
 | PUT /lectures/:id/progress | S | Resume position | F4 |
 | POST /lectures/:id/polls, PATCH /polls/:pollId | T | Open or close | F6 |
 | POST /lectures/:id/polls/:pollId/vote | S | One vote; poll closed | F6 |
@@ -147,7 +148,7 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | GET /dashboard | All | One call, content by role | K1,K2,K3,J5 |
 | GET /search | A, T | Results limited by role | K4 |
 | GET /public | Public | Landing page content | K7 |
-| GET PATCH /settings | A | Institute settings | K7 |
+| GET PATCH /settings | A | Institute settings (`lowAttendancePercent`, default 75; changing threshold does not trigger immediate alert burst) | K7,E3 |
 | POST /uploads/sign | All logged in | File type and size limits | B2,G1 |
 | GET /activity-logs | A | Read only | K9 |
 

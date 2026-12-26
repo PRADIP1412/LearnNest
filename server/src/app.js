@@ -25,6 +25,8 @@ import paymentsRoutes from './modules/payments/payments.routes.js';
 import { webhookController } from './modules/payments/payments.controller.js';
 import feesRoutes from './modules/fees/fees.routes.js';
 import reportsRoutes from './modules/reports/reports.routes.js';
+import attendanceRoutes from './modules/attendance/attendance.routes.js';
+import settingsRoutes from './modules/settings/settings.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
 import { registerSyllabusUsageChecker } from './services/syllabusUsage.service.js';
@@ -130,6 +132,8 @@ export function createApp({
   app.use('/api/v1/payments', paymentsRoutes);
   app.use('/api/v1/fees', feesRoutes);
   app.use('/api/v1/reports', reportsRoutes);
+  app.use('/api/v1/attendance', attendanceRoutes);
+  app.use('/api/v1/settings', settingsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

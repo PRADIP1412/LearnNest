@@ -40,7 +40,7 @@ export async function getAffectedClassesForTeacherRange({ teacherId, fromDate, t
       status: { $ne: 'cancelled' },
       $or: [{ teacherId: tid }, { substituteTeacherId: tid }],
     })
-      .select('_id batchId subjectId teacherId substituteTeacherId slotId isExtra date startMin endMin startAt endAt status coverageLogged')
+      .select('_id batchId subjectId teacherId substituteTeacherId slotId isExtra date startMin endMin startAt endAt status coverageLogged attendanceMarked')
       .sort({ date: 1, startMin: 1 })
       .lean(),
     Event.find({
@@ -192,7 +192,7 @@ export async function getNeedsCoverList({ fromDate, toDate } = {}) {
     });
 
     for (const item of affected) {
-      if (item.coverageLogged) continue;
+      if (item.coverageLogged || item.attendanceMarked) continue;
       const dedupe = item.lectureId
         ? `lec:${item.lectureId}`
         : `slot:${item.slotId}:${item.date}`;
@@ -306,8 +306,8 @@ export async function applyCoverAction({
       if (!lec) {
         throw new AppError('Lecture not found.', { statusCode: 404, code: 'NOT_FOUND' });
       }
-      if (lec.coverageLogged) {
-        throw new AppError('Cannot change substitute or cancel via cover after coverage is logged.', {
+      if (lec.coverageLogged || lec.attendanceMarked) {
+        throw new AppError('Cannot change substitute or cancel via cover after topics or attendance are logged.', {
           statusCode: 400,
           code: 'LOGGED_LECTURE_CANNOT_CHANGE_SUBSTITUTE',
         });
@@ -323,8 +323,8 @@ export async function applyCoverAction({
 
       // Re-read inside transaction after lock.
       lec = await Lecture.findById(lec._id).session(session).lean();
-      if (lec.coverageLogged) {
-        throw new AppError('Cannot change substitute on a logged class.', {
+      if (lec.coverageLogged || lec.attendanceMarked) {
+        throw new AppError('Cannot change substitute on a class with logged topics or attendance.', {
           statusCode: 400,
           code: 'LOGGED_LECTURE_CANNOT_CHANGE_SUBSTITUTE',
         });

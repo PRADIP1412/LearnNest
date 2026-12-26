@@ -146,3 +146,19 @@ export const bulkCoverSchema = z
   })
   .strict();
 
+export const saveAttendanceSchema = z
+  .object({
+    expectedRevision: z.number().int().min(0),
+    records: z
+      .array(
+        z
+          .object({
+            studentId: objectIdSchema,
+            status: z.enum(['present', 'absent']),
+          })
+          .strict()
+      )
+      .max(500),
+  })
+  .strict();
+

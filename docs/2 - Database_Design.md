@@ -30,9 +30,9 @@ All four roles. (features A, B, C)
 - Indexes: username unique; studentProfile.admissionNo unique (sparse); role + status; studentProfile.parentIds; name
 
 ### settings
-One document for the institute. (features K)
-- Fields: instituteName*, logo file, address, contact, academicYear*, lowAttendancePercent, aiDailyLimit, landingContent
-- Indexes: single document
+One document for the institute. (features K, E3)
+- Fields: instituteName*, logo file, address, contact, academicYear*, lowAttendancePercent (default 75), lowAttendanceMinClasses (default 5), aiDailyLimit, landingContent
+- Indexes: key unique (single document)
 
 ### courses
 Standard with stream. (features D1)
@@ -77,6 +77,7 @@ Academic calendar. (features D4)
 Offline, live and recorded classes. (features C4, D, F)
 - Who and what: batchId*, subjectId*, teacherId*, substituteTeacherId, slotId, rescheduledFromId, title, isExtra, sharedBatchIds [] (recorded videos for more batches)
 - Coverage (replaces topicId): coverageLogged, topics [{topicId*, status completed|partial}], noNewTopic, noNewTopicKind revision|test|doubt|other, coverageNote (staff only), loggedBy, loggedAt
+- Attendance state: attendanceMarked, attendanceRevision, attendanceMarkedBy, attendanceMarkedAt
 - Cancellation: cancelledByEventId, cancelledByLeaveId, coverVersion, cancelReason, cancelRequest {requestedBy, requestedAt, reason, status pending|approved|rejected, decidedBy, decidedAt}
 - When: date*, startMin, endMin, startAt*, endAt*, status scheduled|live|completed|cancelled
 - Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, youtubeId, recording file, durationSec
@@ -197,8 +198,8 @@ Who changed what. (features K9)
 - Indexes: entity + entityId; createdAt
 
 ### counters
-Running numbers and daily limits. (features B1, I3, J6)
-- Fields: key*, value*, expiresAt
+Running numbers, permanent alert state and daily limits. (features B1, E3, I3, J6)
+- Fields: key*, value*, expiresAt (omitted for permanent keys: `student_id:*`, `receipt:*`, `low_att_state:*`)
 - Indexes: key unique; auto-delete at expiresAt
 
 ## 7. Calculated, Not Stored

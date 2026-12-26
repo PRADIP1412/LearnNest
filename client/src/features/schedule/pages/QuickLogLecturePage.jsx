@@ -15,9 +15,11 @@ import {
   PageHeader,
   Select,
   Skeleton,
+  Tabs,
   Textarea,
   useToast,
 } from '../../../components/ui/index.js';
+import { LectureAttendancePanel } from '../../attendance/components/LectureAttendancePanel.jsx';
 import {
   useBatchProgressQuery,
   useLectureQuery,
@@ -50,6 +52,7 @@ export default function QuickLogLecturePage() {
   const [noNewTopicKind, setNoNewTopicKind] = useState('revision');
   const [coverageNote, setCoverageNote] = useState('');
   const [showAllTopics, setShowAllTopics] = useState(false);
+  const [screenTab, setScreenTab] = useState('attendance');
 
   useEffect(() => {
     if (!lecture) return;
@@ -156,11 +159,27 @@ export default function QuickLogLecturePage() {
           <EmptyState
             icon={Clock}
             title="Class has not started yet"
-            description={`Coverage can be logged starting at ${formatMinutes12h(lecture.startMin)} IST on ${lecture.date}.`}
+            description={`Attendance and coverage can be logged starting at ${formatMinutes12h(lecture.startMin)} IST on ${lecture.date}.`}
           />
         </Card>
       ) : (
         <>
+          <Tabs
+            ariaLabel="Class logging sections"
+            value={screenTab}
+            onChange={setScreenTab}
+            items={[
+              { value: 'attendance', label: 'Attendance' },
+              { value: 'topics', label: 'Topics' },
+            ]}
+          />
+
+          {screenTab === 'attendance' && (
+            <LectureAttendancePanel lectureId={lecture.id} />
+          )}
+
+          {screenTab === 'topics' && (
+          <>
           <Card padding="none">
             <div className="p-4 border-b border-border flex flex-wrap gap-2">
               <button
@@ -299,6 +318,8 @@ export default function QuickLogLecturePage() {
           >
             Save Coverage
           </Button>
+          </>
+          )}
         </>
       )}
     </div>

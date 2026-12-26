@@ -15,6 +15,10 @@ import {
   applyCoverAction,
   getNeedsCoverList,
 } from '../../services/cover.service.js';
+import {
+  getLectureAttendanceView,
+  saveLectureAttendance,
+} from '../../services/attendance.service.js';
 
 export const listLecturesController = asyncHandler(async (req, res) => {
   const { lectures, meta } = await listLectures({
@@ -104,6 +108,23 @@ export const getLectureStudentsController = asyncHandler(async (req, res) => {
   const data = await getLectureStudents({
     lectureId: req.validated.params.id,
     user: req.user,
+  });
+  return sendSuccess(res, data);
+});
+
+export const getLectureAttendanceController = asyncHandler(async (req, res) => {
+  const data = await getLectureAttendanceView({
+    actor: req.user,
+    lectureId: req.validated.params.id,
+  });
+  return sendSuccess(res, data);
+});
+
+export const saveLectureAttendanceController = asyncHandler(async (req, res) => {
+  const data = await saveLectureAttendance({
+    actor: req.user,
+    lectureId: req.validated.params.id,
+    data: req.validated.body,
   });
   return sendSuccess(res, data);
 });

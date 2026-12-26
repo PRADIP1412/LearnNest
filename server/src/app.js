@@ -26,6 +26,7 @@ import submissionsRoutes from './modules/submissions/submissions.routes.js';
 import questionsRoutes from './modules/questions/questions.routes.js';
 import testsRoutes from './modules/tests/tests.routes.js';
 import attemptsRoutes from './modules/attempts/attempts.routes.js';
+import performanceRoutes from './modules/performance/performance.routes.js';
 import conversationsRoutes from './modules/conversations/conversations.routes.js';
 import leavesRoutes from './modules/leaves/leaves.routes.js';
 import teachersRoutes from './modules/teachers/teachers.routes.js';
@@ -152,6 +153,7 @@ export function createApp({
   app.use('/api/v1/questions', questionsRoutes);
   app.use('/api/v1/tests', testsRoutes);
   app.use('/api/v1/attempts', attemptsRoutes);
+  app.use('/api/v1/performance', performanceRoutes);
   app.use('/api/v1/conversations', conversationsRoutes);
   app.use('/api/v1/leaves', leavesRoutes);
   app.use('/api/v1/teachers', teachersRoutes);

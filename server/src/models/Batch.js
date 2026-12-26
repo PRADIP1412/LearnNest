@@ -51,6 +51,19 @@ const subjectTargetSchema = new Schema(
   { _id: false }
 );
 
+const autoDailyQuizSchema = new Schema(
+  {
+    subjectId: { type: Schema.Types.ObjectId, ref: 'Subject', required: true },
+    enabled: { type: Boolean, default: false },
+    questionCount: { type: Number, default: 5, min: 1, max: 20 },
+    avoidRepeatDays: { type: Number, default: 7, min: 0, max: 60 },
+    difficulty: { type: String, enum: ['any', 'easy', 'medium', 'hard'], default: 'any' },
+    updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    updatedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const batchSchema = new Schema(
   {
     courseId: {
@@ -105,6 +118,10 @@ const batchSchema = new Schema(
     },
     subjectTargets: {
       type: [subjectTargetSchema],
+      default: [],
+    },
+    autoDailyQuiz: {
+      type: [autoDailyQuizSchema],
       default: [],
     },
     // Per-batch watermark for lazy lecture generation (IST YYYY-MM-DD).

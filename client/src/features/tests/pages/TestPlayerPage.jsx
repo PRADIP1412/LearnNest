@@ -365,9 +365,11 @@ export default function TestPlayerPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Badge variant={remainingSec !== null && remainingSec <= 120 ? 'danger' : 'primary'}>
+          <Badge variant={attempt.durationMin && remainingSec !== null && remainingSec <= 120 ? 'danger' : 'primary'}>
             <Clock className="mr-1 h-3.5 w-3.5" />
-            {remainingSec !== null ? formatCountdown(remainingSec) : '--:--'}
+            {attempt.durationMin
+              ? remainingSec !== null ? formatCountdown(remainingSec) : '--:--'
+              : 'Untimed'}
           </Badge>
           <Button
             variant="secondary"

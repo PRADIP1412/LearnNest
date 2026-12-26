@@ -110,8 +110,13 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | PATCH /attempts/:id | S | Out-of-order-safe per-question `clientSeq` autosave; 5s grace after deadline; auto-submits after grace | G5 |
 | POST /attempts/:id/submit | S | Exact integer-hundredths scoring (no float rounding); 5s grace; safe/idempotent repeat submit | G5 |
 | GET /attempts/:id | S, P, T, A | Lazy auto-submit past deadline+grace; score after submit; answers/explanations strictly after close AND no other open test contains the question | G5,G8 |
-| GET /tests/:id/results | T, A | Attempt statuses, summary stats & question-wise accuracy (rank/leaderboard/offline marks in 5.3) | G8,G9 |
+| GET /tests/:id/results | T, A | Attempt statuses, ranks after close (1,2,2,4), topic accuracy (voided excluded) | G8,G9 |
+| PUT /tests/:id/results | T (active `batch.teaching`), A | Offline exam marks (`0..maxMarks`, 2 dec) or absent; draft->publish requires all roster marked; post-publish edits notify changed only | G9 |
 | POST /tests/:id/regrade | T, A | Correct key or void question (excludes from `effectiveMaxMarks`; "not scored" if none left); regrades all & notifies changed scores only | G5 |
+| PUT /batches/:id/auto-daily-quiz | T (active `batch.teaching`), A | Toggle auto daily quiz per `(batch, subject)` (questionCount, avoidRepeatDays, difficulty); never deletes attempted quiz | G6 |
+| POST /tests/dpp/from-today | T (active `batch.teaching`), A | One-step untimed DPP from today's logged lecture topics; warns on duplicate same day; default close +3 days | G6 |
+| GET /performance | S, P, T, A | Quiz streak, separate Assessment & Daily Quiz leaderboards (Top 10 incl. ties at 10th + own rank, strict privacy, no N+1), subject/topic accuracy | G6,G8,G9 |
+| GET /performance/report-card | S, P, T, A | Unicode PDF report card: tests, offline exams, quizzes & attendance across batch transfers (never reveals open work) | G8,G9 |
 | GET /performance | S, P, T, A | Streak, subject analysis, report card, leaderboard | G6,G8,G9 |
 
 ## 7. Doubts, Smart Features and Communication

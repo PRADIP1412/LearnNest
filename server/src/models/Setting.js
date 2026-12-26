@@ -37,6 +37,12 @@ const settingSchema = new Schema(
       default: 50,
       min: 1,
     },
+    dailyQuizDurationMin: {
+      type: Number,
+      default: 10,
+      min: 1,
+      max: 120,
+    },
   },
   {
     timestamps: true,

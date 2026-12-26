@@ -252,3 +252,83 @@ export function useRemoveSavedQuestion() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bookmarks', 'question'] }),
   });
 }
+
+export function useCreateManualDailyQuiz() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => apiClient.post('/tests/daily', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tests'] }),
+  });
+}
+
+export function useCreateDppFromToday() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => apiClient.post('/tests/dpp/from-today', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tests'] }),
+  });
+}
+
+export function useCreateOfflineExam() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => apiClient.post('/tests/offline', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tests'] }),
+  });
+}
+
+export function useSaveOfflineResults() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }) => apiClient.put(`/tests/${id}/results`, body),
+    onSuccess: (_d, vars) => {
+      qc.invalidateQueries({ queryKey: ['test-results', vars.id] });
+      qc.invalidateQueries({ queryKey: ['tests'] });
+    },
+  });
+}
+
+export function useSaveAutoDailyQuizConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ batchId, body }) =>
+      apiClient.put(`/batches/${batchId}/auto-daily-quiz`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tests'] }),
+  });
+}
+
+export function usePerformance(params = {}) {
+  return useQuery({
+    queryKey: ['performance', params],
+    queryFn: async () => {
+      const res = await apiClient.get('/performance', { params });
+      return res.data;
+    },
+  });
+}
+
+export async function downloadReportCardPdf({ studentId } = {}) {
+  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+  const token = getStoredToken();
+  const qs = studentId ? `?studentId=${encodeURIComponent(studentId)}` : '';
+  const resp = await fetch(`${baseUrl}/performance/report-card${qs}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!resp.ok) {
+    let msg = 'Could not download report card.';
+    try {
+      const j = await resp.json();
+      if (j?.error?.message) msg = j.error.message;
+    } catch {
+      // ignore
+    }
+    throw new Error(msg);
+  }
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'report-card.pdf';
+  a.click();
+  URL.revokeObjectURL(url);
+}

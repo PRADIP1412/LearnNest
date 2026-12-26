@@ -17,6 +17,7 @@ const updateSettingsSchema = z
     academicYear: z.string().trim().min(4).max(20).optional(),
     lowAttendancePercent: z.coerce.number().min(1).max(100).optional(),
     lowAttendanceMinClasses: z.coerce.number().int().min(1).max(100).optional(),
+    dailyQuizDurationMin: z.coerce.number().int().min(1).max(120).optional(),
   })
   .strict();
 

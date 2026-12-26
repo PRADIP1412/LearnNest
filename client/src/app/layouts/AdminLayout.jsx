@@ -12,6 +12,7 @@ import {
   Layers,
   LayoutDashboard,
   Settings,
+  Trophy,
   UserCircle,
   Users,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ const ADMIN_NAV = [
   { to: '/admin/assignments', label: 'Assignments', icon: ClipboardList },
   { to: '/admin/questions', label: 'Question Bank', icon: FileQuestion },
   { to: '/admin/tests', label: 'Tests', icon: FileText },
+  { to: '/admin/performance', label: 'Performance', icon: Trophy },
   { to: '/admin/fees', label: 'Fees', icon: IndianRupee },
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
   { label: 'Reports', icon: FileBarChart2, disabled: true },

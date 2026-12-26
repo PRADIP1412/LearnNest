@@ -18,7 +18,7 @@ const PARENT_NAV = [
   { to: '/parent/attendance', label: 'Attendance', icon: CheckSquare },
   { to: '/parent/assignments', label: 'Assignments', icon: ClipboardList },
   { to: '/parent/tests', label: 'Tests', icon: FileText },
-  { label: 'Progress', icon: BarChart3, disabled: true },
+  { to: '/parent/performance', label: 'Performance', icon: BarChart3 },
   { label: 'Messages', icon: MessageSquare, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];

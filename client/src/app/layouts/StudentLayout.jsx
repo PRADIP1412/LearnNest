@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   RefreshCw,
+  Trophy,
   UserCircle,
   Video,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ const STUDENT_NAV = [
   { to: '/student/assignments', label: 'Assignments', icon: ClipboardList },
   { to: '/student/tests', label: 'Tests', icon: FileText },
   { to: '/student/saved-questions', label: 'Saved Questions', icon: Bookmark },
+  { to: '/student/performance', label: 'Performance', icon: Trophy },
   { label: 'Revision Loop', icon: RefreshCw, disabled: true },
   { label: 'Doubts', icon: MessageSquare, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },

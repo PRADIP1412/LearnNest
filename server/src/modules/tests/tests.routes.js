@@ -17,6 +17,14 @@ import {
   startOrResumeAttempt,
   updateTest,
 } from '../../services/tests.service.js';
+import {
+  createDppFromTodayLectures,
+  createManualDailyQuiz,
+  createOfflineExam,
+  publishOfflineExam,
+  saveOfflineExamResults,
+} from '../../services/quizzesAndOffline.service.js';
+import { Test } from '../../models/Test.js';
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, { error: 'Invalid ID' });
 
@@ -28,11 +36,54 @@ const itemInput = z.object({
 const listQuery = z.object({
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
+  kind: z.enum(['all', 'test', 'daily', 'dpp', 'offline']).optional(),
   subjectId: objectId.optional(),
   batchId: objectId.optional(),
   studentId: objectId.optional(),
   published: z.enum(['true', 'false']).optional(),
   search: z.string().trim().max(120).optional(),
+});
+
+const dailyBody = z.object({
+  batchId: objectId,
+  subjectId: objectId,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  title: z.string().trim().max(160).optional(),
+  items: z.array(itemInput).min(1).max(50),
+  durationMin: z.coerce.number().int().min(1).max(120).optional(),
+  negativeMarks: z.coerce.number().min(0).max(1000).optional(),
+  shuffle: z.boolean().optional(),
+});
+
+const dppFromTodayBody = z.object({
+  batchId: objectId,
+  subjectId: objectId,
+  title: z.string().trim().max(160).optional(),
+  questionCount: z.coerce.number().int().min(1).max(50).optional(),
+  closesAt: z.string().optional(),
+  shuffle: z.boolean().optional(),
+  confirmDuplicate: z.boolean().optional(),
+});
+
+const offlineBody = z.object({
+  title: z.string().trim().min(2).max(160),
+  batchIds: z.array(objectId).min(1).max(50),
+  subjectId: objectId,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  maxMarks: z.coerce.number().positive().max(10000),
+});
+
+const offlineResultsBody = z.object({
+  maxMarks: z.coerce.number().positive().max(10000).optional(),
+  entries: z
+    .array(
+      z.object({
+        studentId: objectId,
+        absent: z.boolean().optional(),
+        score: z.coerce.number().min(0).max(10000).nullable().optional(),
+      })
+    )
+    .max(500),
 });
 
 const createBody = z.object({
@@ -93,6 +144,36 @@ router.post(
   })
 );
 
+router.post(
+  '/daily',
+  requireRole('admin', 'teacher'),
+  validate({ body: dailyBody }),
+  asyncHandler(async (req, res) => {
+    const test = await createManualDailyQuiz({ actor: req.user, data: req.validated.body });
+    return sendSuccess(res, { test }, { statusCode: 201 });
+  })
+);
+
+router.post(
+  '/dpp/from-today',
+  requireRole('admin', 'teacher'),
+  validate({ body: dppFromTodayBody }),
+  asyncHandler(async (req, res) => {
+    const test = await createDppFromTodayLectures({ actor: req.user, data: req.validated.body });
+    return sendSuccess(res, { test }, { statusCode: 201 });
+  })
+);
+
+router.post(
+  '/offline',
+  requireRole('admin', 'teacher'),
+  validate({ body: offlineBody }),
+  asyncHandler(async (req, res) => {
+    const test = await createOfflineExam({ actor: req.user, data: req.validated.body });
+    return sendSuccess(res, { test }, { statusCode: 201 });
+  })
+);
+
 router.get(
   '/:id',
   validate({ params: idParams }),
@@ -121,8 +202,25 @@ router.post(
   requireRole('admin', 'teacher'),
   validate({ params: idParams }),
   asyncHandler(async (req, res) => {
-    const test = await publishTest({ actor: req.user, testId: req.validated.params.id });
+    const existing = await Test.findById(req.validated.params.id).select('kind').lean();
+    const test = existing?.kind === 'offline'
+      ? await publishOfflineExam({ actor: req.user, testId: req.validated.params.id })
+      : await publishTest({ actor: req.user, testId: req.validated.params.id });
     return sendSuccess(res, { test });
+  })
+);
+
+router.put(
+  '/:id/results',
+  requireRole('admin', 'teacher'),
+  validate({ params: idParams, body: offlineResultsBody }),
+  asyncHandler(async (req, res) => {
+    const data = await saveOfflineExamResults({
+      actor: req.user,
+      testId: req.validated.params.id,
+      ...req.validated.body,
+    });
+    return sendSuccess(res, data);
   })
 );
 

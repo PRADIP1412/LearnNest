@@ -4,10 +4,13 @@ import {
   runOrphanUploadCleanupSweep,
 } from '../services/assignments.service.js';
 import { runAutoSubmitAttemptsSweep } from '../services/tests.service.js';
+import { ensureAutoDailyQuizzesForDate } from '../services/quizzesAndOffline.service.js';
+import { getTodayIST } from '../utils/clock.js';
 
 let reminderTask = null;
 let orphanTask = null;
 let autoSubmitTask = null;
+let dailyQuizTask = null;
 
 export function startStudyJobs() {
   if (process.env.NODE_ENV === 'test') return;
@@ -32,6 +35,13 @@ export function startStudyJobs() {
       });
     });
   }
+  if (!dailyQuizTask) {
+    dailyQuizTask = cron.schedule('5 0 * * *', () => {
+      ensureAutoDailyQuizzesForDate(getTodayIST()).catch((err) => {
+        console.error('[dailyQuiz.job] failed:', err?.message || err);
+      });
+    }, { timezone: 'Asia/Kolkata' });
+  }
 }
 
 export function stopStudyJobs() {
@@ -46,5 +56,9 @@ export function stopStudyJobs() {
   if (autoSubmitTask) {
     autoSubmitTask.stop();
     autoSubmitTask = null;
+  }
+  if (dailyQuizTask) {
+    dailyQuizTask.stop();
+    dailyQuizTask = null;
   }
 }

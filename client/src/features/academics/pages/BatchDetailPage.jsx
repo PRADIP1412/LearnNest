@@ -41,6 +41,7 @@ import {
 import { BatchTimetablePanel } from '../../schedule/components/BatchTimetablePanel.jsx';
 import { BatchLecturesPanel } from '../../schedule/components/BatchLecturesPanel.jsx';
 import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
+import { EnrollmentFeeImpactBox } from '../../fees/components/EnrollmentFeeImpactBox.jsx';
 
 const DETAIL_TABS = [
   { value: 'students', label: 'Students' },
@@ -693,6 +694,8 @@ export default function BatchDetailPage() {
             value={moveReason}
             onChange={(e) => setMoveReason(e.target.value)}
           />
+
+          <EnrollmentFeeImpactBox enrollmentId={moveModal?.student?.enrollmentId} />
         </form>
       </Modal>
 
@@ -723,6 +726,8 @@ export default function BatchDetailPage() {
             value={withdrawReason}
             onChange={(e) => setWithdrawReason(e.target.value)}
           />
+
+          <EnrollmentFeeImpactBox enrollmentId={withdrawTarget?.enrollmentId} />
         </form>
       </Modal>
 

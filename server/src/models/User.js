@@ -138,6 +138,12 @@ const userSchema = new Schema(
       default: 0,
       select: false,
     },
+    // Serialized write target inside transactions changing student fees/enrollments (never logs user out).
+    feeLockSeq: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
     resetTokenHash: {
       type: String,
       select: false,

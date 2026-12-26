@@ -3,6 +3,7 @@ import { sendSuccess } from '../../utils/response.js';
 import {
   closeEnrollment,
   createEnrollment,
+  getEnrollmentFeeImpact,
   listEnrollments,
   moveEnrollment,
 } from './enrollments.service.js';
@@ -27,6 +28,14 @@ export const moveEnrollmentController = asyncHandler(async (req, res) => {
     data: req.body,
   });
   return sendSuccess(res, { enrollment });
+});
+
+export const getEnrollmentFeeImpactController = asyncHandler(async (req, res) => {
+  const impact = await getEnrollmentFeeImpact({
+    enrollmentId: req.validated.params.id,
+    date: req.validated.query.date,
+  });
+  return sendSuccess(res, { impact });
 });
 
 export const closeEnrollmentController = asyncHandler(async (req, res) => {

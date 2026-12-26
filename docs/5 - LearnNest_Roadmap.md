@@ -8,7 +8,7 @@ Read with the project rules, database design (v2.2), API list and final function
 |---|---|---|---|---|
 | 1 | Foundation, login and users | A1-A5, B1, B2, B5, C1, K6, K8, K9 | 1.1, 1.2, 1.3 | Done (1.1, 1.2, 1.3 done) |
 | 2 | Academics and teachers | B4, B6, C2-C4, D1-D4 | 2.1, 2.2, 2.3, 2.4 | Done (2.1, 2.2, 2.3, 2.4 done) |
-| 3 | Fees and payments | J1-J7 | 3.1, 3.2 | Not started |
+| 3 | Fees and payments | J1-J7 | 3.1, 3.2 | In progress (3.1 done; 3.2 not started) |
 | 4 | Classes and attendance (live, recording) | E1-E4, F1-F7 | 4.1, 4.2, 4.3 | Not started |
 | 5 | Study and tests | G1-G9 | 5.1, 5.2, 5.3 | Not started |
 | 6 | Doubts, communication and AI | A6, H1-H7, I1-I4 | 6.1, 6.2, 6.3 | Not started |

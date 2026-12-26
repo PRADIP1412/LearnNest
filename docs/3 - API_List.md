@@ -55,8 +55,9 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | GET /batches/:id/progress | A, T, S, P (scoped to own subjects) | Dynamic progress & forecast (coverage notes staff only; missed topics deferred to Section 4) | D3 |
 | PUT /batches/:id/previously-covered, PUT /batches/:id/subject-targets | A | Backfill coverage & per-subject target dates | D3 |
 | GET /enrollments, POST /enrollments | A | Batch full; already active this year | D2 |
-| POST /enrollments/:id/move | A | Transfer or promote in one transaction | B4 |
-| POST /enrollments/:id/close | A | Withdraw with reason; cancels future invoices | B4 |
+| GET /enrollments/:id/fee-impact | A | Previews invoices cancelled, closed at paid amount, or kept overdue before transfer/promote/withdraw | B4,J1 |
+| POST /enrollments/:id/move | A | Transfer or promote in one transaction (serialized via `feeLockSeq`, applies fee transitions) | B4,J1 |
+| POST /enrollments/:id/close | A | Withdraw with reason; cancels future unpaid & closes future part-paid invoices (`feeLockSeq`) | B4,J1 |
 | GET POST /events, PATCH DELETE /events/:id | A writes; All read | `blocksClasses` cancels/restores unlogged lectures & affects forecast | D4 |
 | GET POST /leaves, GET PATCH /leaves/:id | T applies (today+); A records past & decides | Max 60d, no overlap, conditional status transition, affected-classes preview; reason admin/self only | C3 |
 | GET /lectures/needs-cover | A | Dynamic future needs-cover + separate started unlogged leave list | C4 |
@@ -122,17 +123,20 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
-| GET POST /fee-plans, PATCH /fee-plans/:id | A | Instalments must add up to total | J1 |
-| POST /invoices/generate | A | Safe to run twice; no duplicates | J1 |
-| GET /invoices, PATCH /invoices/:id | A; S, P read own | Concession; late fine shown; defaulter filter | J1,J4,J5 |
-| POST /payments/order | S, P | Server sets amount; already paid | J2 |
-| POST /payments/verify | S, P | Signature mismatch; repeat call is safe | J2 |
-| POST /payments/webhook | Razorpay | Signature checked; no login | J2 |
-| POST /payments/offline | A | Amount above balance refused | J2 |
-| POST /payments/:id/reverse | A | Cannot reverse twice | J3 |
-| GET /payments, GET /payments/:id/receipt | A; S, P own | History and PDF receipt | J3,J6 |
-| POST /fees/reminders | A | Skips already reminded | J6 |
-| GET /reports/:type | A, T limited | Fees, attendance, performance; CSV option | J7,K5 |
+| GET POST /fee-plans, PATCH /fee-plans/:id | A (T: 403) | Unique instalment nos, ordered due dates, sum matches total; locked once invoices exist | J1 |
+| POST /invoices/generate | A | Idempotent; single or batch bulk; concession rounding on last instalment; late joiner +7d; refuses plan change after payment | J1 |
+| GET /invoices, PATCH /invoices/:id | A; S, P read own (T: 403) | Live IST fine calculation; earlier-batch dues visible; extra discount & fine waive require reason; fine invariant guard | J1,J4,J5 |
+| GET /invoices/defaulters | A | Calculated overdue principal or unpaid fine, including inactive students (marked) | J5 |
+| GET /invoices/not-billed | A | Active enrollments without a fee plan | J1 |
+| POST /payments/order | S, P | *(Prompt 3.2)* Server sets amount; already paid | J2 |
+| POST /payments/verify | S, P | *(Prompt 3.2)* Signature mismatch; repeat call is safe | J2 |
+| POST /payments/webhook | Razorpay | *(Prompt 3.2)* Signature checked; no login | J2 |
+| POST /payments/offline/preview | A | Oldest-first, fine-first preview as of `paidDate` with `allocationToken` | J2,J4 |
+| POST /payments/offline | A | Cash/UPI/Bank; `Idempotency-Key` (409 if reused with different details); `409 ALLOCATION_CHANGED`; FY receipt; backdate guard | J2,J4 |
+| POST /payments/:id/reverse | A | Reverses once (`reversesPaymentId` unique); never reopens `closedAtPaidAmount`; fine invariant guard | J3 |
+| GET /payments, GET /payments/:id/receipt | A; S, P own (T: 403) | History (PDF receipt in Prompt 3.2) | J3,J6 |
+| POST /fees/reminders | A | *(Prompt 3.2)* Skips already reminded | J6 |
+| GET /reports/:type | A, T limited | *(Prompt 3.2)* Fees, attendance, performance; CSV option | J7,K5 |
 
 ## 9. General
 

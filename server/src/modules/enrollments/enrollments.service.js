@@ -6,9 +6,14 @@ import { Subject } from '../../models/Subject.js';
 import { User } from '../../models/User.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { buildPaginationMeta, parsePagination } from '../../utils/pagination.js';
-import { getISTToday } from '../../utils/date.js';
+import { getTodayIST } from '../../utils/clock.js';
 import { getAcademicStartYear } from '../../utils/academics.js';
 import { recordActivity } from '../../services/activityLog.service.js';
+import {
+  applyEnrollmentFeeTransition,
+  lockStudentForFee,
+  previewEnrollmentFeeImpact,
+} from '../../services/fee.service.js';
 
 function serializeEnrollment(e) {
   const student =
@@ -46,6 +51,7 @@ function serializeEnrollment(e) {
     reason: e.reason || '',
     concessionPercent: e.concessionPercent ?? 0,
     subjectIds: (e.subjectIds || []).map(String),
+    feePlanId: e.feePlanId ? String(e.feePlanId) : null,
     createdAt: e.createdAt,
     updatedAt: e.updatedAt,
   };
@@ -112,8 +118,19 @@ export async function listEnrollments(query = {}) {
   };
 }
 
+export async function getEnrollmentFeeImpact({ enrollmentId, date }) {
+  const enrollment = await Enrollment.findById(enrollmentId)
+    .select('_id studentId batchId status')
+    .lean();
+  if (!enrollment) {
+    throw new AppError('Enrollment not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  const effectiveDate = date || getTodayIST();
+  return previewEnrollmentFeeImpact({ enrollmentId: enrollment._id, effectiveDate });
+}
+
 export async function createEnrollment({ actorId, data }) {
-  const fromDate = data.from || getISTToday();
+  const fromDate = data.from || getTodayIST();
   const session = await mongoose.startSession();
   let createdId = null;
 
@@ -257,7 +274,7 @@ export async function createEnrollment({ actorId, data }) {
 }
 
 export async function moveEnrollment({ actorId, enrollmentId, data }) {
-  const moveDate = data.date || getISTToday();
+  const moveDate = data.date || getTodayIST();
   const session = await mongoose.startSession();
   let newEnrollmentId = null;
 
@@ -269,7 +286,12 @@ export async function moveEnrollment({ actorId, enrollmentId, data }) {
       if (!oldEnrollment) {
         throw new AppError('Enrollment not found.', { statusCode: 404, code: 'NOT_FOUND' });
       }
-      if (oldEnrollment.status !== 'active') {
+      // Addition #5: serialize transfer/promotion with payments/reversals using the same feeLockSeq!
+      await lockStudentForFee(oldEnrollment.studentId, session);
+      const lockedEnrollment = await Enrollment.findById(enrollmentId)
+        .session(session)
+        .lean();
+      if (!lockedEnrollment || lockedEnrollment.status !== 'active') {
         throw new AppError('Only an active enrollment can be transferred or promoted.', {
           statusCode: 409,
           code: 'ENROLLMENT_NOT_ACTIVE',
@@ -413,6 +435,15 @@ export async function moveEnrollment({ actorId, enrollmentId, data }) {
         });
       }
 
+      // Cancel future unpaid invoices, close future part-paid at paidAmount, keep overdue.
+      await applyEnrollmentFeeTransition({
+        actorId,
+        enrollmentId: oldEnrollment._id,
+        effectiveDate: moveDate,
+        reason: data.mode === 'transfer' ? 'Transferred to another batch' : 'Promoted to next year',
+        session,
+      });
+
       // Decrement old batch count.
       await Batch.updateOne(
         { _id: oldEnrollment.batchId },
@@ -489,12 +520,19 @@ export async function moveEnrollment({ actorId, enrollmentId, data }) {
 }
 
 export async function closeEnrollment({ actorId, enrollmentId, data }) {
-  const closeDate = data.date || getISTToday();
+  const closeDate = data.date || getTodayIST();
   const session = await mongoose.startSession();
   let updated = null;
 
   try {
     await session.withTransaction(async () => {
+      const pre = await Enrollment.findById(enrollmentId).select('_id studentId').session(session).lean();
+      if (!pre) {
+        throw new AppError('Enrollment not found.', { statusCode: 404, code: 'NOT_FOUND' });
+      }
+      // Addition #5: serialize withdrawal with payments/reversals using the same feeLockSeq!
+      await lockStudentForFee(pre.studentId, session);
+
       // Atomic conditional transition prevents double-closing counts twice.
       updated = await Enrollment.findOneAndUpdate(
         { _id: enrollmentId, status: 'active' },
@@ -509,18 +547,20 @@ export async function closeEnrollment({ actorId, enrollmentId, data }) {
       ).lean();
 
       if (!updated) {
-        const exists = await Enrollment.findById(enrollmentId)
-          .select('_id status')
-          .session(session)
-          .lean();
-        if (!exists) {
-          throw new AppError('Enrollment not found.', { statusCode: 404, code: 'NOT_FOUND' });
-        }
         throw new AppError('Only an active enrollment can be closed.', {
           statusCode: 409,
           code: 'ENROLLMENT_NOT_ACTIVE',
         });
       }
+
+      // Cancel future unpaid invoices, close future part-paid at paidAmount, keep overdue.
+      await applyEnrollmentFeeTransition({
+        actorId,
+        enrollmentId: updated._id,
+        effectiveDate: closeDate,
+        reason: `Withdrawn: ${data.reason}`,
+        session,
+      });
 
       await Batch.updateOne(
         { _id: updated.batchId },

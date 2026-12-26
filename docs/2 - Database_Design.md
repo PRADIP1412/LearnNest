@@ -174,19 +174,22 @@ Inquiry, admission, complaint, feedback. (features A6, H7)
 ## 6. Fees and System
 
 ### feePlans
-Fee plan of a batch. (features J1, J4)
-- Fields: batchId*, name*, total*, instalments [{no, label, amount, dueDate}], lateFinePerDay, maxFine, status
-- Indexes: batchId + name unique
+Fee plan of a batch (multiple allowed per batch; locked once invoices exist). (features J1, J4)
+- Fields: batchId*, name*, total*, instalments [{no, label, amount, dueDate}], lateFinePerDay, maxFine (null/0 means no cap), status active|archived
+- Indexes: batchId + name unique (case-insensitive collation en/strength 2); batchId + status
 
 ### invoices
 One instalment of one student. (features J1, J4, J5)
-- Fields: studentId*, enrollmentId*, planId*, instalmentNo*, amount*, discount, fine, paidAmount, dueDate*, status pending|partial|paid|cancelled
-- Indexes: enrollmentId + planId + instalmentNo unique; studentId; status + dueDate
+- Fields: studentId*, enrollmentId*, planId*, instalmentNo*, label, amount*, discount, discountReason, lateFinePerDay, maxFine, fine, finePaid, fineWaived, fineWaiveReason, paidAmount, principalClearedDate, dueDate*, status pending|partial|paid|cancelled, cancelReason, closedAtPaidAmount
+- Indexes: enrollmentId + planId + instalmentNo unique **partial** where status != cancelled (cancelled invoices never block regeneration); studentId + dueDate; status + dueDate; planId
 
 ### payments
-Payments and reversals. (features J2, J3, J6, J7)
-- Fields: studentId*, allocations* [{invoiceId, amount, fine}], kind payment|reversal, reversesPaymentId, amount*, method cash|upi|bank|razorpay, status created|success|failed, orderId, paymentId, receiptNo, paidAt, recordedBy, note
-- Indexes: orderId, paymentId and receiptNo unique (sparse); reversesPaymentId unique (sparse); allocations.invoiceId; status + paidAt
+Payments and reversals (no edit/delete; reversed via one reversal row). (features J2, J3, J6, J7)
+- Fields: studentId*, allocations* [{invoiceId, amount, fine}], kind payment|reversal, reversesPaymentId, amount*, method cash|upi|bank|razorpay, status created|success|failed, orderId, paymentId, receiptNo, idempotencyKey, requestHash (select:false), paidAt*, paidDate*, recordedBy, note
+- Indexes: orderId, paymentId, receiptNo, reversesPaymentId and idempotencyKey unique (sparse); allocations.invoiceId; status + paidAt; studentId + paidAt
+
+### users (Section 3.1 addition)
+- Added `feeLockSeq` (`select: false`) to serialize payment, reversal, discount, waive, transfer, promotion, and withdrawal transactions per student without touching `tokenVersion`.
 
 ### activityLogs
 Who changed what. (features K9)

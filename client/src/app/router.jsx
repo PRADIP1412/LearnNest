@@ -44,6 +44,10 @@ const TeacherClassesPage = lazy(() => import('../features/schedule/pages/Teacher
 const TeacherLeavesPage = lazy(() => import('../features/schedule/pages/TeacherLeavesPage.jsx'));
 const AdminLeavesPage = lazy(() => import('../features/schedule/pages/AdminLeavesPage.jsx'));
 const QuickLogLecturePage = lazy(() => import('../features/schedule/pages/QuickLogLecturePage.jsx'));
+const AdminFeesPage = lazy(() => import('../features/fees/pages/AdminFeesPage.jsx'));
+const AdminStudentLedgerPage = lazy(() => import('../features/fees/pages/AdminStudentLedgerPage.jsx'));
+const StudentFeesPage = lazy(() => import('../features/fees/pages/StudentFeesPage.jsx'));
+const ParentFeesPage = lazy(() => import('../features/fees/pages/ParentFeesPage.jsx'));
 
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
@@ -135,6 +139,8 @@ const router = createBrowserRouter([
               { path: 'batches/:id', element: <LazyPage Component={BatchDetailPage} /> },
               { path: 'calendar', element: <LazyPage Component={CalendarPage} /> },
               { path: 'leaves', element: <LazyPage Component={AdminLeavesPage} /> },
+              { path: 'fees', element: <LazyPage Component={AdminFeesPage} /> },
+              { path: 'fees/students/:id', element: <LazyPage Component={AdminStudentLedgerPage} /> },
               { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },
             ],
           },
@@ -167,6 +173,7 @@ const router = createBrowserRouter([
             children: [
               { index: true, element: <LazyPage Component={StudentDashboardPage} /> },
               { path: 'batch', element: <LazyPage Component={StudentBatchPage} /> },
+              { path: 'fees', element: <LazyPage Component={StudentFeesPage} /> },
             ],
           },
         ],
@@ -180,6 +187,7 @@ const router = createBrowserRouter([
             children: [
               { index: true, element: <LazyPage Component={ParentDashboardPage} /> },
               { path: 'children', element: <LazyPage Component={ParentChildrenPage} /> },
+              { path: 'fees', element: <LazyPage Component={ParentFeesPage} /> },
             ],
           },
         ],

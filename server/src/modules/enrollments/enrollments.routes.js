@@ -6,6 +6,7 @@ import { validate } from '../../middlewares/validate.js';
 import {
   closeEnrollmentController,
   createEnrollmentController,
+  getEnrollmentFeeImpactController,
   listEnrollmentsController,
   moveEnrollmentController,
 } from './enrollments.controller.js';
@@ -13,6 +14,7 @@ import {
   closeEnrollmentSchema,
   createEnrollmentSchema,
   enrollmentIdParamsSchema,
+  feeImpactQuerySchema,
   listEnrollmentsQuerySchema,
   moveEnrollmentSchema,
 } from './enrollments.validation.js';
@@ -23,6 +25,11 @@ router.use(auth, requirePasswordChanged, requireRole('admin'));
 
 router.get('/', validate({ query: listEnrollmentsQuerySchema }), listEnrollmentsController);
 router.post('/', validate({ body: createEnrollmentSchema }), createEnrollmentController);
+router.get(
+  '/:id/fee-impact',
+  validate({ params: enrollmentIdParamsSchema, query: feeImpactQuerySchema }),
+  getEnrollmentFeeImpactController
+);
 router.post(
   '/:id/move',
   validate({ params: enrollmentIdParamsSchema, body: moveEnrollmentSchema }),

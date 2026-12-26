@@ -19,6 +19,9 @@ import eventsRoutes from './modules/events/events.routes.js';
 import lecturesRoutes from './modules/lectures/lectures.routes.js';
 import leavesRoutes from './modules/leaves/leaves.routes.js';
 import teachersRoutes from './modules/teachers/teachers.routes.js';
+import feePlansRoutes from './modules/feePlans/feePlans.routes.js';
+import invoicesRoutes from './modules/invoices/invoices.routes.js';
+import paymentsRoutes from './modules/payments/payments.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
 import { registerSyllabusUsageChecker } from './services/syllabusUsage.service.js';
@@ -69,7 +72,7 @@ export function createApp({
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
     })
   );
 
@@ -112,6 +115,9 @@ export function createApp({
   app.use('/api/v1/lectures', lecturesRoutes);
   app.use('/api/v1/leaves', leavesRoutes);
   app.use('/api/v1/teachers', teachersRoutes);
+  app.use('/api/v1/fee-plans', feePlansRoutes);
+  app.use('/api/v1/invoices', invoicesRoutes);
+  app.use('/api/v1/payments', paymentsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

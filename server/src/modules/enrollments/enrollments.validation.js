@@ -50,6 +50,10 @@ export const moveEnrollmentSchema = z
   })
   .strict();
 
+export const feeImpactQuerySchema = z.object({
+  date: dateStringSchema,
+});
+
 export const closeEnrollmentSchema = z
   .object({
     date: dateStringSchema,

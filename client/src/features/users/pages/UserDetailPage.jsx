@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileUp,
+  IndianRupee,
   KeyRound,
   Link2,
   Save,
@@ -370,13 +371,24 @@ export default function UserDetailPage() {
           </div>
         }
         actions={
-          <Link
-            to="/admin/users"
-            className="inline-flex h-9 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-sm font-medium text-text hover:bg-bg"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Users</span>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {user.role === 'student' && (
+              <Link
+                to={`/admin/fees/students/${user.id}`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-input border border-primary/40 bg-primary/10 px-3 text-sm font-medium text-primary hover:bg-primary/15"
+              >
+                <IndianRupee className="h-4 w-4" aria-hidden="true" />
+                <span>Fee Ledger</span>
+              </Link>
+            )}
+            <Link
+              to="/admin/users"
+              className="inline-flex h-9 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-sm font-medium text-text hover:bg-bg"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Users</span>
+            </Link>
+          </div>
         }
       />
 

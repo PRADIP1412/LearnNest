@@ -83,6 +83,7 @@ export async function computeBatchProgress({ batchId, allowedSubjectIds = null, 
       .lean(),
     Lecture.find({
       batchId: batch._id,
+      kind: { $ne: 'video' },
       subjectId: { $in: targetSubjectIds },
     })
       .select(

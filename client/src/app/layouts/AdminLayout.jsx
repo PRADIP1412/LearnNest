@@ -22,6 +22,7 @@ const ADMIN_NAV = [
   { to: '/admin/calendar', label: 'Calendar', icon: Calendar },
   { to: '/admin/leaves', label: 'Leaves & Cover', icon: CalendarOff },
   { to: '/admin/attendance', label: 'Attendance', icon: CheckSquare },
+  { to: '/admin/recordings', label: 'Recordings', icon: BookOpen },
   { to: '/admin/fees', label: 'Fees', icon: IndianRupee },
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
   { label: 'Reports', icon: FileBarChart2, disabled: true },

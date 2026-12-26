@@ -17,7 +17,7 @@ const STUDENT_NAV = [
   { to: '/student/batch', label: 'My Batch', icon: Layers },
   { to: '/student/attendance', label: 'Attendance', icon: CheckSquare },
   { to: '/student/fees', label: 'Fees', icon: IndianRupee },
-  { label: 'Classes', icon: Video, disabled: true },
+  { to: '/student/recordings', label: 'Recordings', icon: Video },
   { label: 'Notes & DPP', icon: BookOpen, disabled: true },
   { label: 'Tests', icon: ClipboardList, disabled: true },
   { label: 'Revision Loop', icon: RefreshCw, disabled: true },

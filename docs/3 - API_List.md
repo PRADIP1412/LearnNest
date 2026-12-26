@@ -86,10 +86,13 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | GET PUT /lectures/:id/attendance | T (assigned/sub), A | Whole list in one transaction; `expectedRevision` `409`; 48h teacher window, admin anytime; historical `[from, to)` roster + retained rows | E1,E4 |
 | GET /attendance | A, T, S, P | Percentage by subject & overall across transfers; unmarked excluded; `null` = "No classes yet"; low-attendance list | E2 |
 | GET /attendance/missed-topics | A, T, S, P | Missed (`absent` / `joined_later`), `unknown` (unmarked), and `previouslyCovered` separately; student's taken subjects only | E2,E3 |
-| PUT /lectures/:id/progress | S | Resume position | F4 |
-| POST /lectures/:id/polls, PATCH /polls/:pollId | T | Open or close | F6 |
-| POST /lectures/:id/polls/:pollId/vote | S | One vote; poll closed | F6 |
-| GET POST /bookmarks, DELETE /bookmarks/:id | S | Duplicate; answers hidden until attempted | F7,G7 |
+| GET /lectures/recordings | A, T, S (P: 403) | Subject/topic/date/search filters; active batch incl. before join, old batch `[from, to)`; archived kept viewable | F3 |
+| POST /lectures/videos, PATCH DELETE /lectures/videos/:id | A, T (uploader only) | Multi-batch YouTube video; excluded from timetable/attendance/syllabus/forecast; soft delete hides & keeps history | F3 |
+| POST /lectures/:id/recording-report | A, T, S | Reports unavailable/non-embeddable video to teacher (24h dedupe) | F3 |
+| GET PUT /lectures/:id/progress | S (P: 403) | Per-part resume, anti-skip merged `watchedRanges`, monotonic `durationSec`, rate limited | F4 |
+| GET POST /lectures/:id/polls, PATCH /polls/:pollId | T (A close) | 2-6 options, one open poll at a time, auto-closed on End Class (stays closed on restart) | F6 |
+| POST /lectures/:id/polls/:pollId/vote | S (in live class) | Atomic single vote; eligible in-room students only; results revealed after closing | F6 |
+| GET POST /bookmarks, DELETE /bookmarks/:id | A, T, S (private) | Keyed by `youtubeId` (reorder-safe; `available:false` if replaced); answers hidden until attempted | F7,G7 |
 
 ## 6. Study and Tests
 

@@ -1,14 +1,12 @@
-import { useState } from 'react';
-import { AlertTriangle, BookOpenCheck, HelpCircle, PlayCircle } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, Skeleton } from '../../../components/ui/index.js';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, BookOpenCheck, CheckCircle2, HelpCircle, PlayCircle } from 'lucide-react';
+import { Badge, Card, EmptyState, Skeleton } from '../../../components/ui/index.js';
 import { useAuth } from '../../auth/api/AuthContext.jsx';
-import { WatchRecordingModal } from '../../live/components/RecordingLinksModal.jsx';
 import { useMissedTopicsQuery } from '../api/useAttendance.js';
 
 export function MissedTopicsCard({ studentId }) {
   const { user } = useAuth();
   const query = useMissedTopicsQuery({ studentId }, { enabled: Boolean(studentId) });
-  const [watchTarget, setWatchTarget] = useState(null);
 
   if (query.isPending) return <Skeleton lines={4} />;
   if (query.isError) return null;
@@ -46,10 +44,19 @@ export function MissedTopicsCard({ studentId }) {
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {m.caughtUp && (
+                        <Badge variant="success" icon={CheckCircle2}>
+                          Caught up through recording
+                        </Badge>
+                      )}
                       {canWatchRecording && m.hasRecording ? (
-                        <Button size="sm" variant="outline" onClick={() => setWatchTarget(m)}>
-                          <PlayCircle className="h-3.5 w-3.5" /> Watch Recording
-                        </Button>
+                        <Link
+                          to={`/recordings/${m.lectureId}`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-xs font-medium text-text hover:bg-bg"
+                        >
+                          <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Watch Recording</span>
+                        </Link>
                       ) : canWatchRecording ? (
                         <span className="text-xs text-muted">Recording not available yet</span>
                       ) : null}
@@ -80,9 +87,13 @@ export function MissedTopicsCard({ studentId }) {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {canWatchRecording && u.hasRecording && (
-                        <Button size="sm" variant="outline" onClick={() => setWatchTarget(u)}>
-                          <PlayCircle className="h-3.5 w-3.5" /> Watch Recording
-                        </Button>
+                        <Link
+                          to={`/recordings/${u.lectureId}`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-xs font-medium text-text hover:bg-bg"
+                        >
+                          <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Watch Recording</span>
+                        </Link>
                       )}
                       <Badge variant="accent">Unmarked</Badge>
                     </div>
@@ -110,12 +121,6 @@ export function MissedTopicsCard({ studentId }) {
         </div>
       )}
 
-      <WatchRecordingModal
-        open={Boolean(watchTarget)}
-        onClose={() => setWatchTarget(null)}
-        lectureId={watchTarget?.lectureId}
-        title={`${watchTarget?.topicName || 'Class'} — Recording`}
-      />
     </Card>
   );
 }

@@ -11,6 +11,7 @@ import { getNow } from '../utils/clock.js';
 import { recordActivity } from './activityLog.service.js';
 import { createNotification } from './notification.service.js';
 import { getInstituteSettings } from './settings.service.js';
+import { computeCaughtUpLectureIds } from './recordings.service.js';
 
 const HOURS_48_MS = 48 * 60 * 60 * 1000;
 
@@ -270,7 +271,7 @@ export async function recalculateLowAttendanceForLecture({ lectureId }) {
 
 export async function getLectureAttendanceView({ actor, lectureId }) {
   const lecture = await Lecture.findById(lectureId).lean();
-  if (!lecture) {
+  if (!lecture || lecture.kind === 'video') {
     throw new AppError('Lecture not found.', { statusCode: 404, code: 'NOT_FOUND' });
   }
   const perm = checkAttendanceEditPermission({ actor, lecture });
@@ -309,7 +310,7 @@ export async function getLectureAttendanceView({ actor, lectureId }) {
 export async function saveLectureAttendance({ actor, lectureId, data }) {
   const now = getNow();
   const lecture = await Lecture.findById(lectureId).lean();
-  if (!lecture) {
+  if (!lecture || lecture.kind === 'video') {
     throw new AppError('Lecture not found.', { statusCode: 404, code: 'NOT_FOUND' });
   }
 
@@ -755,6 +756,7 @@ export async function getMissedTopicsReport({ actor, query = {} }) {
       : [],
     Lecture.find({
       batchId: { $in: batchIds },
+      kind: { $ne: 'video' },
       status: { $ne: 'cancelled' },
       coverageLogged: true,
       'topics.0': { $exists: true },
@@ -771,6 +773,7 @@ export async function getMissedTopicsReport({ actor, query = {} }) {
       .lean(),
   ]);
 
+  const caughtUpLecIds = await computeCaughtUpLectureIds(targetStudentId, lectures);
   const attByLec = new Map(attRows.map((a) => [String(a.lectureId), a.status]));
   const topicMeta = new Map();
   const subjectNameMap = new Map();
@@ -858,6 +861,7 @@ export async function getMissedTopicsReport({ actor, query = {} }) {
           coverageStatus: t.status,
           hasRecording: Boolean((lec.recordingParts || []).length > 0),
           recordingPartsCount: (lec.recordingParts || []).length,
+          caughtUp: caughtUpLecIds.has(String(lec._id)),
         };
 
         if (attStatus === 'absent') {

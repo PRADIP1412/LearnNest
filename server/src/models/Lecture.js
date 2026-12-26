@@ -144,6 +144,12 @@ const lectureSchema = new Schema(
     recordingParts: { type: [recordingPartSchema], default: [] },
     recordingNotifiedAt: { type: Date, default: null },
     recordingReminderSentAt: { type: Date, default: null },
+    // Uploaded standalone video metadata (kind: 'video') — never affects timetable/attendance/syllabus/forecast.
+    topicIds: [{ type: Schema.Types.ObjectId }],
+    uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    hidden: { type: Boolean, default: false },
+    hiddenAt: { type: Date, default: null },
+    hiddenBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     polls: { type: [pollSchema], default: [] },
   },
   {

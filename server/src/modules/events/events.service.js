@@ -34,6 +34,7 @@ async function applyBlockingEventToLectures(event) {
 
   const filter = {
     date: { $gte: event.fromDate, $lte: event.toDate },
+    kind: { $ne: 'video' },
   };
   if (event.batchIds && event.batchIds.length > 0) {
     filter.batchId = { $in: event.batchIds };

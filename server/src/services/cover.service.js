@@ -36,6 +36,7 @@ export async function getAffectedClassesForTeacherRange({ teacherId, fromDate, t
       .select('_id name academicYear startDate endDate teaching slots')
       .lean(),
     Lecture.find({
+      kind: { $ne: 'video' },
       date: { $gte: fromDate, $lte: toDate },
       status: { $ne: 'cancelled' },
       $or: [{ teacherId: tid }, { substituteTeacherId: tid }],

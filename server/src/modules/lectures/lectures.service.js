@@ -228,7 +228,8 @@ export async function listLectures({ query, user }) {
     await ensureLecturesForBatches(batchesToEnsure, genUpTo);
   }
 
-  const filter = {};
+  // Standalone uploaded videos (kind: 'video') never appear in timetable/class lists.
+  const filter = { kind: { $ne: 'video' } };
   if (user.role === 'teacher') {
     filter.$or = [{ teacherId: user._id }, { substituteTeacherId: user._id }];
     if (query.batchId) filter.batchId = new mongoose.Types.ObjectId(query.batchId);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { DisconnectReason, Room, RoomEvent, Track } from 'livekit-client';
 import {
   Camera,
@@ -48,6 +49,7 @@ import {
 import { useLectureRecorder } from '../hooks/useLectureRecorder.js';
 import { RecordingLinksModal } from '../components/RecordingLinksModal.jsx';
 import { SavedRecordingsCard } from '../components/SavedRecordingsCard.jsx';
+import { LivePollsPanel } from '../components/LivePollsPanel.jsx';
 
 function formatMediaError(err, kind) {
   const name = err?.name || '';
@@ -76,6 +78,7 @@ function buildEmbedUrl(youtubeId) {
 export default function LiveClassPage() {
   const { id: lectureId } = useParams();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const { user } = useAuth();
 
   const isParent = user?.role === 'parent';
@@ -460,6 +463,11 @@ export default function LiveClassPage() {
         setConnState('kicked');
       }
     };
+    const onPollUpdate = (payload) => {
+      if (payload?.lectureId === lectureId) {
+        qc.invalidateQueries({ queryKey: ['lecture-polls', lectureId] });
+      }
+    };
 
     socket.on('class:status', onStatus);
     socket.on('chat:message', onChat);
@@ -467,6 +475,7 @@ export default function LiveClassPage() {
     socket.on('class:hand', onHand);
     socket.on('class:chat_toggle', onChatToggle);
     socket.on('class:kicked', onKicked);
+    socket.on('poll:update', onPollUpdate);
 
     return () => {
       socket.emit('class:leave', { lectureId });
@@ -477,8 +486,9 @@ export default function LiveClassPage() {
       socket.off('class:hand', onHand);
       socket.off('class:chat_toggle', onChatToggle);
       socket.off('class:kicked', onKicked);
+      socket.off('poll:update', onPollUpdate);
     };
-  }, [lectureId, conversationId, isParent, isStudent, isTeacher, user?.id]);
+  }, [lectureId, conversationId, isParent, isStudent, isTeacher, user?.id, qc]);
 
   if (isParent) {
     return (
@@ -964,6 +974,14 @@ export default function LiveClassPage() {
               </ul>
             </Card>
           )}
+
+          {/* Live Polls (teacher create/close/live counts; student vote + results after close) */}
+          <LivePollsPanel
+            lectureId={lectureId}
+            isTeacher={isTeacher}
+            isStudent={isStudent}
+            isLive={liveState.status === 'live'}
+          />
         </div>
 
         {/* Live Chat Panel */}

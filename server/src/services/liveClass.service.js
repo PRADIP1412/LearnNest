@@ -288,6 +288,8 @@ export async function finalizeEndClass({
         recordingLockAt: null,
         raisedHands: [],
         livePresence: closedPresence,
+        // Close all open polls automatically when class ends (restarting never reopens them!).
+        'polls.$[].isOpen': false,
       },
     },
     { returnDocument: 'after' }
@@ -313,6 +315,13 @@ export async function finalizeEndClass({
     liveEndedAt: now.toISOString(),
     liveSuggestionsIncomplete: Boolean(updated.liveSuggestionsIncomplete),
   });
+  if ((full.polls || []).some((p) => p.isOpen)) {
+    emitClassEvent(updated._id, 'poll:update', {
+      lectureId: String(updated._id),
+      isOpen: false,
+      action: 'auto_closed',
+    });
+  }
 
   if (actorId) {
     await recordActivity({

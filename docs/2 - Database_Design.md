@@ -80,7 +80,7 @@ Offline, live and recorded classes. (features C4, D, F)
 - Attendance state: attendanceMarked, attendanceRevision, attendanceMarkedBy, attendanceMarkedAt
 - Cancellation: cancelledByEventId, cancelledByLeaveId, coverVersion, cancelReason, cancelRequest {requestedBy, requestedAt, reason, status pending|approved|rejected, decidedBy, decidedAt}
 - When: date*, startMin, endMin, startAt*, endAt*, status scheduled|live|completed|cancelled
-- Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, roomEpoch, youtubeId (live backup only), durationSec, liveStartedAt, liveEndedAt, liveLastTeacherSeenAt, liveEndedReason, liveSuggestionsIncomplete, chatDisabled, isRecording, recordingOwnerId, recordingLockId, recordingLockAt, blockedUserIds [], raisedHands [{userId, raisedAt, micGranted}], livePresence (select:false) [{userId, role, joinedAt, lastSeenAt, leftAt}], recordingParts [{_id, title, youtubeId, order, addedBy, addedAt}], recordingNotifiedAt, recordingReminderSentAt
+- Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, roomEpoch, youtubeId (live backup only), durationSec, liveStartedAt, liveEndedAt, liveLastTeacherSeenAt, liveEndedReason, liveSuggestionsIncomplete, chatDisabled, isRecording, recordingOwnerId, recordingLockId, recordingLockAt, blockedUserIds [], raisedHands [{userId, raisedAt, micGranted}], livePresence (select:false) [{userId, role, joinedAt, lastSeenAt, leftAt}], recordingParts [{_id, title, youtubeId, order, addedBy, addedAt}], recordingNotifiedAt, recordingReminderSentAt, topicIds [] (uploaded videos), uploadedBy, hidden, hiddenAt, hiddenBy
 - polls: [{_id, question, options [], isOpen, votes [{studentId, option}]}]
 - Indexes: slotId + date unique (when slotId exists); batchId + date; teacherId + date; substituteTeacherId + date; topics.topicId; cancelledByEventId (sparse)
 
@@ -90,14 +90,14 @@ One row per student per lecture. (features E)
 - Indexes: lectureId + studentId unique; studentId + date; batchId + date
 
 ### watchProgress
-Resume position. (features F4, K1)
-- Fields: studentId*, lectureId*, positionSec, completed
-- Indexes: studentId + lectureId unique
+Resume position & anti-skip watched segments per video part. (features F4, K1)
+- Fields: studentId*, lectureId*, positionSec, completed, parts [{partId, youtubeId, positionSec, durationSec (monotonic — never shrinks), watchedRanges [[startSec, endSec]], watchedSec, completed, updatedAt}]
+- Indexes: studentId + lectureId unique; lectureId
 
 ### bookmarks
-Saved questions and video moments. (features F7, G7)
-- Fields: userId*, kind question|video, refId*, positionSec, note
-- Indexes: userId + kind + refId + positionSec unique
+Saved questions and private video moments. (features F7, G7)
+- Fields: userId*, kind question|video, refId*, youtubeId (reordering-safe), positionSec, note
+- Indexes: userId + kind + refId + youtubeId + positionSec unique; userId + kind + refId
 
 ### materials
 Notes, formula sheets, past papers. (features G1, G6)

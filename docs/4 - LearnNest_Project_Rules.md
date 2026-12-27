@@ -3,7 +3,8 @@
 Read this file, the database design and the API list before writing code. If something conflicts or is missing, stop and ask. Do not invent collections, fields or endpoints.
 
 ## 1. Project
-Smart tuition management system for ONE institute. Roles: admin, teacher, student, parent. Web only, responsive. JavaScript only (no TypeScript).
+Smart tuition management system for ONE institute teaching **Std 1–12**. Roles: admin, teacher, student, parent. Web only, responsive. JavaScript only (no TypeScript).
+- **AI compliance note:** Under Google's terms, Gemini AI features are **not intended for school students**. Therefore `settings.aiEnabled` defaults to **OFF (`false`)** and gates **every** Gemini feature (syllabus PDF extraction, student chat, and teacher question draft generation). When off, nothing is sent to Gemini and manual entry still works. When enabled, student AI chat is strictly gated to learners aged **18+** by date of birth.
 
 ## 2. Stack
 - Client: React + Vite, Tailwind CSS v4, React Router, TanStack Query, Axios, React Hook Form + Zod, Chart.js (react-chartjs-2), lucide-react, socket.io-client, LiveKit React components

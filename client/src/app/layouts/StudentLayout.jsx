@@ -11,13 +11,15 @@ import {
   Megaphone,
   MessageSquare,
   RefreshCw,
+  Sparkles,
   Trophy,
   UserCircle,
   Video,
 } from 'lucide-react';
 import { RoleShell } from './RoleShell.jsx';
+import { useAiStatusQuery } from '../../features/ai/api/useAiAndRevision.js';
 
-const STUDENT_NAV = [
+const BASE_STUDENT_NAV = [
   { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/student/batch', label: 'My Batch', icon: Layers },
   { to: '/student/attendance', label: 'Attendance', icon: CheckSquare },
@@ -28,20 +30,28 @@ const STUDENT_NAV = [
   { to: '/student/tests', label: 'Tests', icon: FileText },
   { to: '/student/saved-questions', label: 'Saved Questions', icon: Bookmark },
   { to: '/student/performance', label: 'Performance', icon: Trophy },
+  { to: '/student/revision', label: 'Revision Loop', icon: RefreshCw },
   { to: '/student/doubts', label: 'Doubts', icon: MessageSquare },
   { to: '/student/messages', label: 'Messages', icon: MessageSquare },
   { to: '/student/announcements', label: 'Announcements', icon: Megaphone },
   { to: '/tickets', label: 'Feedback & Help', icon: LifeBuoy },
-  { label: 'Revision Loop', icon: RefreshCw, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];
 
 export default function StudentLayout() {
+  const { data: aiStatus } = useAiStatusQuery();
+  const navItems = aiStatus?.enabled
+    ? [
+        ...BASE_STUDENT_NAV.slice(0, 11),
+        { to: '/student/ai-tutor', label: 'AI Study Tutor', icon: Sparkles },
+        ...BASE_STUDENT_NAV.slice(11),
+      ]
+    : BASE_STUDENT_NAV;
   return (
     <RoleShell
       roleLabel="Student Portal"
       badgeVariant="success"
-      navItems={STUDENT_NAV}
+      navItems={navItems}
     />
   );
 }

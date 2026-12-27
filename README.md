@@ -1,6 +1,8 @@
 # LearnNest
 
-Smart tuition management system built with the MERN stack (JavaScript only) for a single institute, supporting four roles: `admin`, `teacher`, `student`, and `parent`.
+Smart tuition management system built with the MERN stack (JavaScript only) for a single institute teaching **Std 1–12**, supporting four roles: `admin`, `teacher`, `student`, and `parent`.
+
+> **AI Compliance Note:** LearnNest teaches Std 1–12. Under Google's terms, AI features are not for school students, so **`aiEnabled` defaults to OFF (`false`)** and gates all Gemini uses (including syllabus extraction, student chat, and teacher question drafts). Manual entry works with AI off. When enabled by an administrator, student AI chat is strictly restricted to learners aged **18+** by date of birth.
 
 ## Folder Structure
 

@@ -125,10 +125,13 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 |---|---|---|---|
 | GET POST /doubts, GET PATCH /doubts/:id, GET /doubts/:id/images/:index | S creates (max 3 private JPG/PNG <=5 MB); T (assigned, oldest first), A (P: 403) | Auto-assigns to subject teacher; editable only before first reply; blocks "Ask about this" on open-test questions; 48h unanswered & teacher-on-leave flags; teacher change moves pending/assigned/answered doubts | H1,H2 |
 | POST /doubts/:id/replies, PATCH .../:replyId, POST /doubts/:id/resolve, GET .../replies/:replyId/file | S, assigned T, A | Teacher reply -> answered; student follow-up (even on resolved) reopens to assigned; ONLY owner marks helpful; owner or admin resolves; auto-resolve ONLY answered after 7 quiet days | H1,H2 |
-| GET /revision | S own; T batch view | Weak topics and due revision | I1,I2 |
-| POST /revision/quiz | S | Too few questions; one open quiz at a time | I1 |
-| POST /ai/chat | S | Daily limit; AI service unavailable | I3 |
-| POST /ai/questions | T | Saved as unapproved drafts | I4 |
+| GET /revision | S own; T/A batch view | Weak topics from closed tests (non-offline/revision, voided excluded) & doubts; recalculated after regrade/void; first due after 2 days (no "Practice now"); intervals 2, 4, 7, 15 days -> mastered | I1,I2 |
+| POST /revision/quiz | S | One open revision quiz per student; never uses draft/unclosed/unapproved questions; excluded from rank/leaderboard/streaks; <3 safe Qs returns notes & recordings | I1 |
+| POST /revision/dpp | T (own subject), A | Creates untimed DPP targeting weak topics of a batch (approved active questions only) | I2 |
+| GET /ai/status | All | Reports `enabled` (`aiEnabled` defaults false), limits, 18+ eligibility & active-test block | I3,I4 |
+| POST /ai/chat | S | `aiEnabled` ON required (503 when OFF); 18+ DOB gate; blocked during active test; zero PII; rejects client `system` role; distress guard returns only Tele-MANAS 14416 & 112 (model also instructed for any language); student/global daily limits & retries | I3 |
+| POST /ai/questions | T (active subject), A | `aiEnabled` ON required; max 10; schema validated, server-shuffled options, duplicate check; saved `source:'ai', approved:false` (blocked from all tests/quizzes/DPPs/revision until approved) | I4 |
+| POST /questions/:id/approve | T (active subject), A | Approves an AI-generated draft question so it may be used in tests, quizzes, DPPs, or revision | I4 |
 | GET /conversations, GET /conversations/contacts, POST /conversations | S, T, P, A | Batch group (current members; student sees from joining date), ST/PT only with active teaching relationship; NO student-to-student DM; relationship-end matrix enforced | H3,H5 |
 | GET POST /conversations/:id/messages, POST /:id/read, DELETE .../:messageId, GET .../file | Members (A/batch T delete) | Plain text + private JPG/PNG/PDF <=5 MB; `?before`/`?after` cursor paging & dedupe; 5/10s rate limit; 1 unread notice per conv; no teacher delete in direct chats; deleted/reported kept in `deletedTextBackup` for admin | H3,F1 |
 | POST /conversations/:id/settings, POST /:id/mute | Batch T, A | Toggle `teachersOnly`, mute/unmute student in batch chat | H3 |

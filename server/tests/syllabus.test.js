@@ -16,6 +16,7 @@ import { User } from '../src/models/User.js';
 import { Course } from '../src/models/Course.js';
 import { Subject } from '../src/models/Subject.js';
 import { Batch } from '../src/models/Batch.js';
+import { Setting } from '../src/models/Setting.js';
 import { Enrollment } from '../src/models/Enrollment.js';
 import { Counter } from '../src/models/Counter.js';
 import { ActivityLog } from '../src/models/ActivityLog.js';
@@ -293,6 +294,21 @@ describe('Section 2.2 — Step 0 reconciliation & Smart Syllabus', () => {
         }),
       },
     };
+
+    // AI is OFF by default in settings; verify syllabus extraction is blocked before enabling.
+    await Setting.deleteMany({ key: 'institute' });
+    await expect(
+      extractSyllabusFromPdfBuffer({
+        pdfBuffer: MINIMAL_PDF_BUFFER,
+        subjectName: 'Physics',
+        courseName: 'Class 11',
+        aiClient: mockRetryAi,
+        retryDelaysMs: [1, 1],
+      })
+    ).rejects.toMatchObject({ statusCode: 503, code: 'AI_DISABLED' });
+    expect(calls).toBe(0);
+
+    await Setting.create({ key: 'institute', aiEnabled: true });
 
     const res = await extractSyllabusFromPdfBuffer({
       pdfBuffer: MINIMAL_PDF_BUFFER,

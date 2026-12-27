@@ -380,7 +380,7 @@ async function validateTestItems({ items = [], subjectId, allowExistingIds = new
   if (!qIds.length) return { builtItems: [], maxMarks: 0 };
 
   const questions = await Question.find({ _id: { $in: qIds } })
-    .select('_id subjectId status')
+    .select('_id subjectId status approved')
     .lean();
   const qMap = new Map(questions.map((q) => [String(q._id), q]));
 
@@ -405,6 +405,12 @@ async function validateTestItems({ items = [], subjectId, allowExistingIds = new
       throw new AppError('Cannot add retired questions to a test.', {
         statusCode: 400,
         code: 'QUESTION_RETIRED',
+      });
+    }
+    if (!q.approved) {
+      throw new AppError('Unapproved question drafts cannot be added to any test, quiz, or DPP.', {
+        statusCode: 400,
+        code: 'QUESTION_NOT_APPROVED',
       });
     }
     const mCents = toCents(it.marks);
@@ -1129,6 +1135,12 @@ export async function startOrResumeAttempt({ actor, testId }) {
       code: 'OFFLINE_EXAM',
     });
   }
+  if (test.kind === 'revision' && String(test.studentId) !== String(actor._id)) {
+    throw new AppError('This revision quiz belongs to another student.', {
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+  }
 
   let existing = await Attempt.findOne({ testId: test._id, studentId: actor._id }).lean();
   if (existing) {
@@ -1518,6 +1530,14 @@ export async function submitAttempt({ actor, attemptId }) {
   ).lean();
 
   const finalAttempt = updated || (await Attempt.findById(attempt._id).lean());
+  if (test.kind === 'revision' && updated) {
+    try {
+      const { applyRevisionAttemptResults } = await import('./revision.service.js');
+      await applyRevisionAttemptResults({ test, attempt: finalAttempt, now });
+    } catch {
+      // Never break attempt submission if spaced-repetition update fails.
+    }
+  }
   return buildAttemptPayload({ actor, test, attempt: finalAttempt, now });
 }
 

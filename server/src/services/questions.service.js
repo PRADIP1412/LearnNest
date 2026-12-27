@@ -279,6 +279,9 @@ export async function listQuestions({ actor, query = {} }) {
   if (query.topicId) filter.topicId = new mongoose.Types.ObjectId(query.topicId);
   if (query.type) filter.type = query.type;
   if (query.difficulty) filter.difficulty = query.difficulty;
+  if (query.source) filter.source = query.source;
+  if (query.approved === 'true' || query.approved === true) filter.approved = true;
+  if (query.approved === 'false' || query.approved === false) filter.approved = false;
   filter.status = query.status || 'active';
 
   if (query.search) {
@@ -875,4 +878,32 @@ export async function importQuestionsFromCsv({ actor, subjectId, csvText, mode =
     importedCount,
     rows,
   };
+}
+
+export async function approveQuestion({ actor, questionId }) {
+  const existing = await Question.findById(questionId).lean();
+  if (!existing) {
+    throw new AppError('Question not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  await assertQuestionBankSubjectAccess(actor, existing.subjectId);
+  if (existing.status === 'retired') {
+    throw new AppError('Cannot approve a retired question.', {
+      statusCode: 400,
+      code: 'QUESTION_RETIRED',
+    });
+  }
+  const updated = await Question.findByIdAndUpdate(
+    existing._id,
+    { $set: { approved: true } },
+    { returnDocument: 'after' }
+  ).lean();
+  await recordActivity({
+    actorId: actor._id,
+    action: 'question.approve',
+    entity: 'questions',
+    entityId: existing._id,
+    before: { approved: Boolean(existing.approved) },
+    after: { approved: true },
+  });
+  return { id: String(updated._id), approved: true };
 }

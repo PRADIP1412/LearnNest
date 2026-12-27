@@ -5,6 +5,7 @@ import { Counter } from '../models/Counter.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { getISTToday } from '../utils/date.js';
 import { hasLetter, normalizeDisplayName } from '../utils/academics.js';
+import { assertAiEnabled } from './ai.service.js';
 
 export const DEFAULT_AI_DAILY_LIMIT = 20;
 const GEMINI_TIMEOUT_MS = 45000;
@@ -335,6 +336,9 @@ export async function extractSyllabusFromPdfBuffer({
   retryDelaysMs = RETRY_DELAYS_MS,
   skipQuota = false,
 }) {
+  // Admin AI switch (defaults OFF): block ALL Gemini uses when disabled, before any API call.
+  await assertAiEnabled();
+
   assertValidPdfBuffer(pdfBuffer);
 
   const env = getEnv();

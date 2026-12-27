@@ -87,7 +87,9 @@ export async function getEmailCapSettings() {
 }
 
 function getExpiryDate(days = 7) {
-  return new Date(getNow().getTime() + days * 24 * 60 * 60 * 1000);
+  // MongoDB's TTL monitor always compares against real wall-clock time, so never use a past mocked clock date.
+  const baseMs = Math.max(Date.now(), getNow().getTime());
+  return new Date(baseMs + days * 24 * 60 * 60 * 1000);
 }
 
 /**
@@ -143,7 +145,7 @@ export async function reservePasswordResetAccountSlot(userId, maxPerHour = DEFAU
     },
     {
       $inc: { value: 1 },
-      $setOnInsert: { expiresAt: new Date(now.getTime() + 2 * 60 * 60 * 1000) },
+      $setOnInsert: { expiresAt: new Date(Math.max(Date.now(), now.getTime()) + 2 * 60 * 60 * 1000) },
     },
     { upsert: true, returnDocument: 'after' }
   )

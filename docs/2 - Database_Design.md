@@ -31,7 +31,7 @@ All four roles. (features A, B, C)
 
 ### settings
 One document for the institute. (features K, E3)
-- Fields: instituteName*, logo file, address, contact, academicYear*, lowAttendancePercent (default 75), lowAttendanceMinClasses (default 5), dailyQuizDurationMin (default 10), dailyEmailCap (default 250), passwordResetEmailReserve (default 30), aiDailyLimit, landingContent
+- Fields: instituteName*, logo file, address, contact, academicYear*, lowAttendancePercent (default 75), lowAttendanceMinClasses (default 5), dailyQuizDurationMin (default 10), dailyEmailCap (default 250), passwordResetEmailReserve (default 30), aiEnabled (default false — off by default; Std 1-12 institute, AI not for school students under Google's terms), aiDailyLimit (default 50), aiChatStudentDailyLimit (default 20), aiChatGlobalDailyLimit (default 200), aiQuestionGenDailyLimit (default 20), landingContent
 - Indexes: key unique (single document)
 
 ### courses
@@ -137,8 +137,8 @@ One attempt or offline result. (features G5, G8, G9)
 - Indexes: testId + studentId unique; studentId + submittedAt; testId + batchId + score; status + deadlineAt; answers.questionId
 
 ### revisionItems
-Weak topics of each student. (features I1, I2)
-- Fields: studentId*, batchId*, subjectId*, topicId*, wrongCount, doubtCount, level, lastResult, nextRevisionAt
+Weak topics of each student (no AI; spaced intervals 2, 4, 7, 15 days -> mastered). (features I1, I2)
+- Fields: studentId*, batchId*, subjectId*, topicId*, wrongCount, doubtCount, level (0-4), mastered, lastResult (pending|correct|wrong|mastered), lastReviewedAt, nextRevisionAt, signalVersion
 - Indexes: studentId + topicId unique; nextRevisionAt; batchId + topicId
 
 ### doubts

@@ -32,10 +32,33 @@ const settingSchema = new Schema(
       min: 1,
       max: 100,
     },
+    // AI features default OFF: institute teaches Std 1-12; AI is not for school students under Google's terms.
+    aiEnabled: {
+      type: Boolean,
+      default: false,
+    },
     aiDailyLimit: {
       type: Number,
       default: 50,
       min: 1,
+    },
+    aiChatStudentDailyLimit: {
+      type: Number,
+      default: 20,
+      min: 1,
+      max: 500,
+    },
+    aiChatGlobalDailyLimit: {
+      type: Number,
+      default: 200,
+      min: 1,
+      max: 10000,
+    },
+    aiQuestionGenDailyLimit: {
+      type: Number,
+      default: 20,
+      min: 1,
+      max: 1000,
     },
     dailyQuizDurationMin: {
       type: Number,

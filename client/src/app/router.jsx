@@ -75,6 +75,8 @@ const PublicAdmissionPage = lazy(() => import('../features/comms/pages/PublicAdm
 const MyTicketsPage = lazy(() => import('../features/comms/pages/MyTicketsPage.jsx'));
 const AdminTicketsPage = lazy(() => import('../features/comms/pages/AdminTicketsPage.jsx'));
 const AdminSettingsPage = lazy(() => import('../features/comms/pages/AdminSettingsPage.jsx'));
+const RevisionPage = lazy(() => import('../features/ai/pages/RevisionPage.jsx'));
+const AiTutorPage = lazy(() => import('../features/ai/pages/AiTutorPage.jsx'));
 
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
@@ -186,6 +188,7 @@ const router = createBrowserRouter([
               { path: 'questions', element: <LazyPage Component={QuestionBankPage} /> },
               { path: 'tests', element: <LazyPage Component={TestsListPage} /> },
               { path: 'performance', element: <LazyPage Component={PerformancePage} /> },
+              { path: 'revision', element: <LazyPage Component={RevisionPage} /> },
               { path: 'doubts', element: <LazyPage Component={DoubtsPage} /> },
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
               { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
@@ -217,6 +220,7 @@ const router = createBrowserRouter([
               { path: 'questions', element: <LazyPage Component={QuestionBankPage} /> },
               { path: 'tests', element: <LazyPage Component={TestsListPage} /> },
               { path: 'performance', element: <LazyPage Component={PerformancePage} /> },
+              { path: 'revision', element: <LazyPage Component={RevisionPage} /> },
               { path: 'doubts', element: <LazyPage Component={DoubtsPage} /> },
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
               { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
@@ -242,6 +246,8 @@ const router = createBrowserRouter([
               { path: 'tests', element: <LazyPage Component={TestsListPage} /> },
               { path: 'saved-questions', element: <LazyPage Component={SavedQuestionsPage} /> },
               { path: 'performance', element: <LazyPage Component={PerformancePage} /> },
+              { path: 'revision', element: <LazyPage Component={RevisionPage} /> },
+              { path: 'ai-tutor', element: <LazyPage Component={AiTutorPage} /> },
               { path: 'doubts', element: <LazyPage Component={DoubtsPage} /> },
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
               { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },

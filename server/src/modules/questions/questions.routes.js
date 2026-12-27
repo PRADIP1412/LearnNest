@@ -7,6 +7,7 @@ import { validate } from '../../middlewares/validate.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/response.js';
 import {
+  approveQuestion,
   createQuestion,
   getQuestionsCsvTemplate,
   getStaffQuestionImageUrl,
@@ -42,6 +43,8 @@ const listQuery = z.object({
   type: z.enum(['single', 'multiple', 'truefalse']).optional(),
   difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
   status: z.enum(['active', 'retired']).optional(),
+  approved: z.enum(['true', 'false']).optional(),
+  source: z.enum(['manual', 'csv', 'ai']).optional(),
   search: z.string().trim().max(120).optional(),
 });
 
@@ -145,6 +148,18 @@ router.patch(
       actor: req.user,
       questionId: req.validated.params.id,
       data: req.validated.body,
+    });
+    return sendSuccess(res, data);
+  })
+);
+
+router.post(
+  '/:id/approve',
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    const data = await approveQuestion({
+      actor: req.user,
+      questionId: req.validated.params.id,
     });
     return sendSuccess(res, data);
   })

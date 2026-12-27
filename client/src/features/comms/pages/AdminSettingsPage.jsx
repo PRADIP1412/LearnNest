@@ -23,6 +23,11 @@ export default function AdminSettingsPage() {
   const [dailyQuizDurationMin, setDailyQuizDurationMin] = useState(10);
   const [dailyEmailCap, setDailyEmailCap] = useState(250);
   const [passwordResetEmailReserve, setPasswordResetEmailReserve] = useState(30);
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiDailyLimit, setAiDailyLimit] = useState(50);
+  const [aiChatStudentDailyLimit, setAiChatStudentDailyLimit] = useState(20);
+  const [aiChatGlobalDailyLimit, setAiChatGlobalDailyLimit] = useState(200);
+  const [aiQuestionGenDailyLimit, setAiQuestionGenDailyLimit] = useState(20);
 
   useEffect(() => {
     if (!settings) return;
@@ -33,6 +38,11 @@ export default function AdminSettingsPage() {
     setDailyQuizDurationMin(settings.dailyQuizDurationMin ?? 10);
     setDailyEmailCap(settings.dailyEmailCap ?? 250);
     setPasswordResetEmailReserve(settings.passwordResetEmailReserve ?? 30);
+    setAiEnabled(Boolean(settings.aiEnabled));
+    setAiDailyLimit(settings.aiDailyLimit ?? 50);
+    setAiChatStudentDailyLimit(settings.aiChatStudentDailyLimit ?? 20);
+    setAiChatGlobalDailyLimit(settings.aiChatGlobalDailyLimit ?? 200);
+    setAiQuestionGenDailyLimit(settings.aiQuestionGenDailyLimit ?? 20);
   }, [settings]);
 
   const handleSave = async (e) => {
@@ -46,6 +56,11 @@ export default function AdminSettingsPage() {
         dailyQuizDurationMin: Number(dailyQuizDurationMin),
         dailyEmailCap: Number(dailyEmailCap),
         passwordResetEmailReserve: Number(passwordResetEmailReserve),
+        aiEnabled: Boolean(aiEnabled),
+        aiDailyLimit: Number(aiDailyLimit),
+        aiChatStudentDailyLimit: Number(aiChatStudentDailyLimit),
+        aiChatGlobalDailyLimit: Number(aiChatGlobalDailyLimit),
+        aiQuestionGenDailyLimit: Number(aiQuestionGenDailyLimit),
       });
       toast({ tone: 'success', title: 'Settings saved', message: 'Institute settings updated.' });
     } catch (err) {
@@ -149,6 +164,58 @@ export default function AdminSettingsPage() {
               Changing the attendance threshold takes effect on the next attendance update without
               triggering an alert burst.
             </p>
+          </div>
+
+          <div className="border-t border-border pt-4 space-y-3">
+            <p className="text-sm font-semibold text-text">AI Features (Off by Default)</p>
+            <p className="rounded-input border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-text">
+              LearnNest teaches Std 1–12. Under Google&rsquo;s terms, AI features are{' '}
+              <strong>not for school students</strong> and remain off by default. When off, nothing
+              is sent to Gemini (including syllabus extraction); manual entry still works. When on,
+              student AI chat is strictly gated to learners aged 18+.
+            </p>
+            <label className="flex items-center gap-2.5 text-sm text-text cursor-pointer">
+              <input
+                type="checkbox"
+                checked={aiEnabled}
+                onChange={(e) => setAiEnabled(e.target.checked)}
+              />
+              <span>Enable AI features (syllabus extraction, 18+ tutor chat, question drafts)</span>
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Input
+                label="Syllabus AI / day"
+                type="number"
+                min={1}
+                max={1000}
+                value={aiDailyLimit}
+                onChange={(e) => setAiDailyLimit(e.target.value)}
+              />
+              <Input
+                label="Student Chat / day"
+                type="number"
+                min={1}
+                max={500}
+                value={aiChatStudentDailyLimit}
+                onChange={(e) => setAiChatStudentDailyLimit(e.target.value)}
+              />
+              <Input
+                label="Global Chat / day"
+                type="number"
+                min={1}
+                max={10000}
+                value={aiChatGlobalDailyLimit}
+                onChange={(e) => setAiChatGlobalDailyLimit(e.target.value)}
+              />
+              <Input
+                label="Question Drafts / day"
+                type="number"
+                min={1}
+                max={1000}
+                value={aiQuestionGenDailyLimit}
+                onChange={(e) => setAiQuestionGenDailyLimit(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="flex justify-end pt-2">

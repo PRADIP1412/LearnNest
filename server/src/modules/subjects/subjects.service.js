@@ -18,6 +18,7 @@ import {
   verifyUploadedSyllabusPdf,
 } from '../../utils/cloudinary.js';
 import { extractSyllabusFromPdfBuffer } from '../../services/syllabusAi.service.js';
+import { assertAiEnabled } from '../../services/ai.service.js';
 import { checkSyllabusItemInUse } from '../../services/syllabusUsage.service.js';
 import { recordActivity } from '../../services/activityLog.service.js';
 
@@ -790,6 +791,11 @@ export async function extractSyllabusDraft({
   const fetchPdfFn = deps.fetchPdfBuffer || fetchPdfBufferFromCloudinary;
   const extractFn = deps.extractSyllabusFromPdfBuffer || extractSyllabusFromPdfBuffer;
   const deleteAssetFn = deps.deleteCloudinaryAsset || deleteCloudinaryAsset;
+
+  // Enforce global admin AI toggle BEFORE touching Cloudinary or Gemini.
+  if (!deps.extractSyllabusFromPdfBuffer) {
+    await assertAiEnabled();
+  }
 
   const subject = await Subject.findById(subjectId)
     .select('+draft')

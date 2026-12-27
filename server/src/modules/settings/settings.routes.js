@@ -20,6 +20,11 @@ const updateSettingsSchema = z
     dailyQuizDurationMin: z.coerce.number().int().min(1).max(120).optional(),
     dailyEmailCap: z.coerce.number().int().min(1).max(10000).optional(),
     passwordResetEmailReserve: z.coerce.number().int().min(0).max(1000).optional(),
+    aiEnabled: z.boolean().optional(),
+    aiDailyLimit: z.coerce.number().int().min(1).max(1000).optional(),
+    aiChatStudentDailyLimit: z.coerce.number().int().min(1).max(500).optional(),
+    aiChatGlobalDailyLimit: z.coerce.number().int().min(1).max(10000).optional(),
+    aiQuestionGenDailyLimit: z.coerce.number().int().min(1).max(1000).optional(),
   })
   .strict();
 

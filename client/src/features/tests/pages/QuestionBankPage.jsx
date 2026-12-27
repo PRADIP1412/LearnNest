@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   Archive,
+  CheckCircle2,
   Download,
   Edit3,
   ImagePlus,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -32,6 +34,8 @@ import {
   useUpdateQuestion,
 } from '../api/useTests.js';
 import { QuestionImage } from '../components/QuestionImage.jsx';
+import { AiQuestionDraftModal } from '../../ai/components/AiQuestionDraftModal.jsx';
+import { useAiStatusQuery, useApproveQuestionMutation } from '../../ai/api/useAiAndRevision.js';
 
 export default function QuestionBankPage() {
   const { toast } = useToast();
@@ -41,6 +45,8 @@ export default function QuestionBankPage() {
   const [type, setType] = useState('');
   const [difficulty, setDifficulty] = useState('');
   const [status, setStatus] = useState('active');
+  const [approvalFilter, setApprovalFilter] = useState('');
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -51,6 +57,9 @@ export default function QuestionBankPage() {
   const subjectsQ = useSubjectsQuery({ limit: 100 });
   const subjects = subjectsQ.data?.subjects || [];
 
+  const { data: aiStatus } = useAiStatusQuery();
+  const approveMut = useApproveQuestionMutation();
+
   const questionsQ = useQuestions({
     page,
     limit: 20,
@@ -58,6 +67,7 @@ export default function QuestionBankPage() {
     type: type || undefined,
     difficulty: difficulty || undefined,
     status,
+    approved: approvalFilter || undefined,
     search: debouncedSearch || undefined,
   });
 
@@ -243,6 +253,11 @@ export default function QuestionBankPage() {
         description="Manage single, multiple-choice, and true/false questions with optional images and CSV import."
         actions={
           <div className="flex flex-wrap gap-2">
+            {aiStatus?.enabled && (
+              <Button variant="secondary" onClick={() => setAiModalOpen(true)}>
+                <Sparkles className="h-4 w-4" /> Generate with AI
+              </Button>
+            )}
             <Button
               variant="secondary"
               onClick={() => {
@@ -261,7 +276,7 @@ export default function QuestionBankPage() {
       />
 
       {/* Filters */}
-      <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Input
           placeholder="Search question text…"
           value={search}
@@ -322,6 +337,18 @@ export default function QuestionBankPage() {
           <option value="active">Active</option>
           <option value="retired">Retired</option>
         </select>
+        <select
+          className="h-10 rounded-input border border-border bg-bg px-3 text-sm text-text"
+          value={approvalFilter}
+          onChange={(e) => {
+            setApprovalFilter(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">All Approval</option>
+          <option value="true">Approved</option>
+          <option value="false">Pending Approval (AI Drafts)</option>
+        </select>
       </Card>
 
       {questionsQ.isLoading ? (
@@ -352,13 +379,32 @@ export default function QuestionBankPage() {
                         : 'Single'}
                   </Badge>
                   <Badge variant="neutral">{q.difficulty}</Badge>
+                  {!q.approved && <Badge variant="accent">Pending Approval</Badge>}
+                  {q.source === 'ai' && <Badge variant="neutral">AI Draft</Badge>}
                   {q.status === 'retired' && <Badge variant="danger">Retired</Badge>}
                   {q.isUsedInPublishedOrAttempt && (
                     <Badge variant="accent">Used (edit creates copy)</Badge>
                   )}
                 </div>
                 {q.status === 'active' && (
-                  <div className="flex gap-1">
+                  <div className="flex flex-wrap gap-1">
+                    {!q.approved && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        loading={approveMut.isPending}
+                        onClick={async () => {
+                          try {
+                            await approveMut.mutateAsync(q.id);
+                            toast({ tone: 'success', message: 'Question approved.' });
+                          } catch (err) {
+                            toast({ tone: 'error', message: err?.message || 'Could not approve.' });
+                          }
+                        }}
+                      >
+                        <CheckCircle2 className="h-4 w-4" /> Approve
+                      </Button>
+                    )}
                     <Button variant="ghost" size="sm" onClick={() => openEdit(q)}>
                       <Edit3 className="h-4 w-4" /> Edit
                     </Button>
@@ -753,6 +799,12 @@ export default function QuestionBankPage() {
           </div>
         </div>
       </Modal>
+
+      <AiQuestionDraftModal
+        open={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        subjects={subjects}
+      />
     </div>
   );
 }

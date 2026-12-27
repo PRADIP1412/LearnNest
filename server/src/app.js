@@ -33,6 +33,8 @@ import announcementsRoutes from './modules/announcements/announcements.routes.js
 import notificationsRoutes from './modules/notifications/notifications.routes.js';
 import { createTicketsRouter } from './modules/tickets/tickets.routes.js';
 import publicRoutes from './modules/public/public.routes.js';
+import aiRoutes from './modules/ai/ai.routes.js';
+import revisionRoutes from './modules/revision/revision.routes.js';
 import leavesRoutes from './modules/leaves/leaves.routes.js';
 import teachersRoutes from './modules/teachers/teachers.routes.js';
 import feePlansRoutes from './modules/feePlans/feePlans.routes.js';
@@ -174,6 +176,8 @@ export function createApp({
   app.use('/api/v1/announcements', announcementsRoutes);
   app.use('/api/v1/notifications', notificationsRoutes);
   app.use('/api/v1/public', publicRoutes);
+  app.use('/api/v1/ai', aiRoutes);
+  app.use('/api/v1/revision', revisionRoutes);
   app.use(
     '/api/v1/tickets',
     createTicketsRouter({ enablePublicRateLimit, publicRateLimitOptions })

@@ -6,6 +6,10 @@ export const DEFAULT_LOW_ATTENDANCE_MIN_CLASSES = 5;
 export const DEFAULT_DAILY_QUIZ_DURATION_MIN = 10;
 export const DEFAULT_DAILY_EMAIL_CAP = 250;
 export const DEFAULT_PASSWORD_RESET_EMAIL_RESERVE = 30;
+export const DEFAULT_AI_ENABLED = false;
+export const DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT = 20;
+export const DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT = 200;
+export const DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT = 20;
 
 export async function getInstituteSettings() {
   const doc = await Setting.findOne({ key: 'institute' }).lean();
@@ -18,7 +22,11 @@ export async function getInstituteSettings() {
       dailyQuizDurationMin: DEFAULT_DAILY_QUIZ_DURATION_MIN,
       dailyEmailCap: DEFAULT_DAILY_EMAIL_CAP,
       passwordResetEmailReserve: DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
+      aiEnabled: DEFAULT_AI_ENABLED,
       aiDailyLimit: 50,
+      aiChatStudentDailyLimit: DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
+      aiChatGlobalDailyLimit: DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
+      aiQuestionGenDailyLimit: DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
     };
   }
   return {
@@ -29,7 +37,11 @@ export async function getInstituteSettings() {
     dailyQuizDurationMin: doc.dailyQuizDurationMin ?? DEFAULT_DAILY_QUIZ_DURATION_MIN,
     dailyEmailCap: doc.dailyEmailCap ?? DEFAULT_DAILY_EMAIL_CAP,
     passwordResetEmailReserve: doc.passwordResetEmailReserve ?? DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
+    aiEnabled: Boolean(doc.aiEnabled ?? DEFAULT_AI_ENABLED),
     aiDailyLimit: doc.aiDailyLimit ?? 50,
+    aiChatStudentDailyLimit: doc.aiChatStudentDailyLimit ?? DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
+    aiChatGlobalDailyLimit: doc.aiChatGlobalDailyLimit ?? DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
+    aiQuestionGenDailyLimit: doc.aiQuestionGenDailyLimit ?? DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
   };
 }
 
@@ -58,6 +70,21 @@ export async function updateInstituteSettings({ actorId, data }) {
   if (data.passwordResetEmailReserve !== undefined) {
     updates.passwordResetEmailReserve = data.passwordResetEmailReserve;
   }
+  if (data.aiEnabled !== undefined) {
+    updates.aiEnabled = Boolean(data.aiEnabled);
+  }
+  if (data.aiDailyLimit !== undefined) {
+    updates.aiDailyLimit = data.aiDailyLimit;
+  }
+  if (data.aiChatStudentDailyLimit !== undefined) {
+    updates.aiChatStudentDailyLimit = data.aiChatStudentDailyLimit;
+  }
+  if (data.aiChatGlobalDailyLimit !== undefined) {
+    updates.aiChatGlobalDailyLimit = data.aiChatGlobalDailyLimit;
+  }
+  if (data.aiQuestionGenDailyLimit !== undefined) {
+    updates.aiQuestionGenDailyLimit = data.aiQuestionGenDailyLimit;
+  }
 
   const nextCap = updates.dailyEmailCap ?? before.dailyEmailCap;
   const nextReserve = updates.passwordResetEmailReserve ?? before.passwordResetEmailReserve;
@@ -82,6 +109,10 @@ export async function updateInstituteSettings({ actorId, data }) {
       dailyQuizDurationMin: before.dailyQuizDurationMin,
       dailyEmailCap: before.dailyEmailCap,
       passwordResetEmailReserve: before.passwordResetEmailReserve,
+      aiEnabled: before.aiEnabled,
+      aiChatStudentDailyLimit: before.aiChatStudentDailyLimit,
+      aiChatGlobalDailyLimit: before.aiChatGlobalDailyLimit,
+      aiQuestionGenDailyLimit: before.aiQuestionGenDailyLimit,
     },
     after: {
       lowAttendancePercent: updated.lowAttendancePercent,
@@ -89,6 +120,10 @@ export async function updateInstituteSettings({ actorId, data }) {
       dailyQuizDurationMin: updated.dailyQuizDurationMin ?? DEFAULT_DAILY_QUIZ_DURATION_MIN,
       dailyEmailCap: updated.dailyEmailCap ?? DEFAULT_DAILY_EMAIL_CAP,
       passwordResetEmailReserve: updated.passwordResetEmailReserve ?? DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
+      aiEnabled: Boolean(updated.aiEnabled ?? DEFAULT_AI_ENABLED),
+      aiChatStudentDailyLimit: updated.aiChatStudentDailyLimit ?? DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
+      aiChatGlobalDailyLimit: updated.aiChatGlobalDailyLimit ?? DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
+      aiQuestionGenDailyLimit: updated.aiQuestionGenDailyLimit ?? DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
     },
     requireDiff: true,
   });
@@ -101,6 +136,10 @@ export async function updateInstituteSettings({ actorId, data }) {
     dailyQuizDurationMin: updated.dailyQuizDurationMin ?? DEFAULT_DAILY_QUIZ_DURATION_MIN,
     dailyEmailCap: updated.dailyEmailCap ?? DEFAULT_DAILY_EMAIL_CAP,
     passwordResetEmailReserve: updated.passwordResetEmailReserve ?? DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
+    aiEnabled: Boolean(updated.aiEnabled ?? DEFAULT_AI_ENABLED),
     aiDailyLimit: updated.aiDailyLimit ?? 50,
+    aiChatStudentDailyLimit: updated.aiChatStudentDailyLimit ?? DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
+    aiChatGlobalDailyLimit: updated.aiChatGlobalDailyLimit ?? DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
+    aiQuestionGenDailyLimit: updated.aiQuestionGenDailyLimit ?? DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
   };
 }

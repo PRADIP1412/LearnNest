@@ -5,6 +5,8 @@ import {
   FileText,
   IndianRupee,
   LayoutDashboard,
+  LifeBuoy,
+  Megaphone,
   MessageSquare,
   UserCircle,
   Users,
@@ -20,6 +22,8 @@ const PARENT_NAV = [
   { to: '/parent/tests', label: 'Tests', icon: FileText },
   { to: '/parent/performance', label: 'Performance', icon: BarChart3 },
   { to: '/parent/messages', label: 'Messages', icon: MessageSquare },
+  { to: '/parent/announcements', label: 'Announcements', icon: Megaphone },
+  { to: '/tickets', label: 'Feedback & Help', icon: LifeBuoy },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];
 

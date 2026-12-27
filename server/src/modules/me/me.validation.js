@@ -31,6 +31,19 @@ export const updateMeSchema = z
       .object({
         email: z.boolean().optional(),
         inApp: z.boolean().optional(),
+        categories: z
+          .object({
+            announcements: z.boolean().optional(),
+            classes: z.boolean().optional(),
+            attendance: z.boolean().optional(),
+            study: z.boolean().optional(),
+            tests: z.boolean().optional(),
+            fees: z.boolean().optional(),
+            doubts: z.boolean().optional(),
+            chat: z.boolean().optional(),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .optional(),

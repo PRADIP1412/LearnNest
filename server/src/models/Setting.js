@@ -43,6 +43,18 @@ const settingSchema = new Schema(
       min: 1,
       max: 120,
     },
+    dailyEmailCap: {
+      type: Number,
+      default: 250,
+      min: 1,
+      max: 10000,
+    },
+    passwordResetEmailReserve: {
+      type: Number,
+      default: 30,
+      min: 0,
+      max: 1000,
+    },
   },
   {
     timestamps: true,

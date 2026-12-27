@@ -7,6 +7,8 @@ import {
   IndianRupee,
   Layers,
   LayoutDashboard,
+  LifeBuoy,
+  Megaphone,
   MessageSquare,
   RefreshCw,
   Trophy,
@@ -28,6 +30,8 @@ const STUDENT_NAV = [
   { to: '/student/performance', label: 'Performance', icon: Trophy },
   { to: '/student/doubts', label: 'Doubts', icon: MessageSquare },
   { to: '/student/messages', label: 'Messages', icon: MessageSquare },
+  { to: '/student/announcements', label: 'Announcements', icon: Megaphone },
+  { to: '/tickets', label: 'Feedback & Help', icon: LifeBuoy },
   { label: 'Revision Loop', icon: RefreshCw, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];

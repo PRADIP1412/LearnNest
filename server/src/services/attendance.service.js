@@ -9,7 +9,7 @@ import { User } from '../models/User.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { getNow } from '../utils/clock.js';
 import { recordActivity } from './activityLog.service.js';
-import { createNotification } from './notification.service.js';
+import { notifyUserWithPrefs } from './notification.service.js';
 import { getInstituteSettings } from './settings.service.js';
 import { computeCaughtUpLectureIds } from './recordings.service.js';
 
@@ -135,10 +135,7 @@ async function buildHistoricalRoster({ lecture, session = null }) {
 
 async function notifyStudentAndParentsInApp({ student, type, title, body, dedupeKey }) {
   if (!student) return;
-  const recipients = [];
-  if (student.notificationPrefs?.inApp !== false) {
-    recipients.push({ id: student._id, link: '/student/attendance' });
-  }
+  const recipients = [{ user: student, link: '/student/attendance' }];
   const parentIds = (student.studentProfile?.parentIds || []).map(String);
   if (parentIds.length > 0) {
     const parents = await User.find({
@@ -146,23 +143,22 @@ async function notifyStudentAndParentsInApp({ student, type, title, body, dedupe
       role: 'parent',
       status: 'active',
     })
-      .select('_id notificationPrefs')
+      .select('_id name email notificationPrefs')
       .lean();
     for (const p of parents) {
-      if (p.notificationPrefs?.inApp !== false) {
-        recipients.push({ id: p._id, link: '/parent/attendance' });
-      }
+      recipients.push({ user: p, link: '/parent/attendance' });
     }
   }
   for (const r of recipients) {
     try {
-      await createNotification({
-        userId: r.id,
+      await notifyUserWithPrefs({
+        user: r.user,
         type,
         title,
         body,
         link: r.link,
-        dedupeKey: dedupeKey ? `${dedupeKey}:u:${r.id}` : undefined,
+        dedupeKey: dedupeKey ? `${dedupeKey}:u:${r.user._id}` : undefined,
+        emailCategory: 'attendance',
       });
     } catch {
       // Never break attendance save for notification error.

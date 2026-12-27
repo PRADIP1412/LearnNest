@@ -4,7 +4,11 @@ import { User } from '../../models/User.js';
 import { getEnv } from '../../config/env.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { signAuthToken } from '../../middlewares/auth.js';
-import { escapeHtml, sendEmail } from '../../utils/email.js';
+import { escapeHtml } from '../../utils/email.js';
+import {
+  reservePasswordResetAccountSlot,
+  sendCentralEmail,
+} from '../../services/email.service.js';
 import { serializeSelfUser } from '../../utils/userSerializer.js';
 
 const BCRYPT_ROUNDS = 12;
@@ -106,6 +110,10 @@ async function processForgotPasswordInBackground(identifier) {
   for (const user of users) {
     if (!user.email) continue;
 
+    // Addition #2: Limit password reset emails per account as well as per IP so one person cannot drain the reserve.
+    const accountSlotOk = await reservePasswordResetAccountSlot(user._id);
+    if (!accountSlotOk) continue;
+
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = hashResetToken(rawToken);
     const resetExpiry = new Date(Date.now() + RESET_TTL_MS);
@@ -122,12 +130,13 @@ async function processForgotPasswordInBackground(identifier) {
       resetUrl,
     });
 
-    // sendEmail logs safely and never throws.
-    await sendEmail({
+    // Security mail always sends (ignores user email preferences and uses reserved pool).
+    await sendCentralEmail({
       to: user.email,
       subject: content.subject,
       html: content.html,
       text: content.text,
+      category: 'security',
     });
   }
 }

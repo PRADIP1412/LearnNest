@@ -70,3 +70,25 @@ export function createForgotPasswordRateLimiter({
       }),
   });
 }
+
+export function createPublicTicketRateLimiter({
+  windowMs = 15 * 60 * 1000,
+  max = 5,
+} = {}) {
+  return rateLimit({
+    windowMs,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+      return `pub_ticket:${ip}`;
+    },
+    handler: (_req, res) =>
+      sendError(res, {
+        statusCode: 429,
+        code: 'RATE_LIMITED',
+        message: 'Too many submissions from this network. Please try again later.',
+      }),
+  });
+}

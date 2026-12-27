@@ -18,6 +18,8 @@ const updateSettingsSchema = z
     lowAttendancePercent: z.coerce.number().min(1).max(100).optional(),
     lowAttendanceMinClasses: z.coerce.number().int().min(1).max(100).optional(),
     dailyQuizDurationMin: z.coerce.number().int().min(1).max(120).optional(),
+    dailyEmailCap: z.coerce.number().int().min(1).max(10000).optional(),
+    passwordResetEmailReserve: z.coerce.number().int().min(0).max(1000).optional(),
   })
   .strict();
 

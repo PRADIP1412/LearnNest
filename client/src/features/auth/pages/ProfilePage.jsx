@@ -45,6 +45,14 @@ const profileSchema = z.object({
   phone: z.string().trim().max(20, { error: 'Phone number is too long' }).optional(),
   emailNotifs: z.boolean(),
   inAppNotifs: z.boolean(),
+  catAnnouncements: z.boolean(),
+  catClasses: z.boolean(),
+  catAttendance: z.boolean(),
+  catStudy: z.boolean(),
+  catTests: z.boolean(),
+  catFees: z.boolean(),
+  catDoubts: z.boolean(),
+  catChat: z.boolean(),
 });
 
 export default function ProfilePage() {
@@ -72,17 +80,34 @@ export default function ProfilePage() {
       phone: '',
       emailNotifs: true,
       inAppNotifs: true,
+      catAnnouncements: true,
+      catClasses: true,
+      catAttendance: true,
+      catStudy: true,
+      catTests: true,
+      catFees: true,
+      catDoubts: true,
+      catChat: true,
     },
   });
 
   useEffect(() => {
     if (user) {
+      const cats = user.notificationPrefs?.categories || {};
       reset({
         name: user.name || '',
         email: user.email || '',
         phone: user.phone || '',
         emailNotifs: user.notificationPrefs?.email ?? true,
         inAppNotifs: user.notificationPrefs?.inApp ?? true,
+        catAnnouncements: cats.announcements ?? true,
+        catClasses: cats.classes ?? true,
+        catAttendance: cats.attendance ?? true,
+        catStudy: cats.study ?? true,
+        catTests: cats.tests ?? true,
+        catFees: cats.fees ?? true,
+        catDoubts: cats.doubts ?? true,
+        catChat: cats.chat ?? true,
       });
     }
   }, [user, reset]);
@@ -115,6 +140,16 @@ export default function ProfilePage() {
         notificationPrefs: {
           email: values.emailNotifs,
           inApp: values.inAppNotifs,
+          categories: {
+            announcements: values.catAnnouncements,
+            classes: values.catClasses,
+            attendance: values.catAttendance,
+            study: values.catStudy,
+            tests: values.catTests,
+            fees: values.catFees,
+            doubts: values.catDoubts,
+            chat: values.catChat,
+          },
         },
       });
       toast({
@@ -335,8 +370,32 @@ export default function ProfilePage() {
                 className="h-4 w-4 rounded border-border accent-primary"
                 {...register('emailNotifs')}
               />
-              <span>Email alerts (via Brevo)</span>
+              <span>Email alerts (master switch)</span>
             </label>
+            <div className="grid gap-2 pt-2 pl-6 sm:grid-cols-2">
+              {[
+                ['catAnnouncements', 'Announcements & Tickets'],
+                ['catClasses', 'Classes, Live & Cover'],
+                ['catAttendance', 'Attendance'],
+                ['catStudy', 'Materials & Assignments'],
+                ['catTests', 'Tests, Quizzes & Marks'],
+                ['catFees', 'Fees & Receipts'],
+                ['catDoubts', 'Doubts'],
+                ['catChat', 'Messages'],
+              ].map(([name, label]) => (
+                <label key={name} className="flex items-center gap-2 text-xs text-muted cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 rounded border-border accent-primary"
+                    {...register(name)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted pt-1">
+              Security emails (password resets and account credentials) are always sent.
+            </p>
           </fieldset>
 
           <div className="flex justify-end">

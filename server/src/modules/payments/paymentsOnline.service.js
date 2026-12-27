@@ -10,7 +10,7 @@ import { getNow, getTodayIST } from '../../utils/clock.js';
 import { toISTDateString } from '../../utils/date.js';
 import { formatINR } from '../../utils/money.js';
 import { recordActivity } from '../../services/activityLog.service.js';
-import { createNotification } from '../../services/notification.service.js';
+import { notifyUserWithPrefs } from '../../services/notification.service.js';
 import {
   assertStudentFeeAccess,
   computeInvoiceState,
@@ -45,17 +45,18 @@ function resolveCaptureDate(rzpPayment) {
 
 async function notifyAdminsUnallocated({ payment, studentName }) {
   const admins = await User.find({ role: 'admin', status: 'active' })
-    .select('_id')
+    .select('_id email name notificationPrefs')
     .lean();
   for (const admin of admins) {
     try {
-      await createNotification({
-        userId: admin._id,
+      await notifyUserWithPrefs({
+        user: admin,
         type: 'fee_unallocated',
         title: `Unallocated payment needs review (${payment.receiptNo})`,
         body: `${studentName}: ${formatINR(payment.unallocatedAmount)} excess captured online needs to be applied or marked refunded.`,
         link: '/admin/fees',
         dedupeKey: `fee_unallocated:${payment._id}:u:${admin._id}`,
+        emailCategory: 'fees',
       });
     } catch {
       // Never fail capture flow for notification errors.

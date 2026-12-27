@@ -24,14 +24,14 @@ Based on Final Functionality List v1.0 · MongoDB with Mongoose · 30 collection
 All four roles. (features A, B, C)
 - Identity: role* admin|teacher|student|parent, username*, name*, email, phone, avatar file, status active|inactive
 - Security: passwordHash*, mustChangePassword, tokenVersion, resetTokenHash, resetExpiry
-- notificationPrefs: {email, inApp}
+- notificationPrefs: {email, inApp, categories: {announcements, classes, attendance, study, tests, fees, doubts, chat}}
 - studentProfile: admissionNo, dob, gender, address, parentIds [users], documents [{label, file}], guardianConsent {byId, at}, remarks [{teacherId, text, visibleToParent, at}], leftOn, leftReason
 - teacherProfile: qualification, experience, joinDate, subjectIds [], availability [{day, startMin, endMin}]
 - Indexes: username unique; studentProfile.admissionNo unique (sparse); role + status; studentProfile.parentIds; name
 
 ### settings
 One document for the institute. (features K, E3)
-- Fields: instituteName*, logo file, address, contact, academicYear*, lowAttendancePercent (default 75), lowAttendanceMinClasses (default 5), dailyQuizDurationMin (default 10), aiDailyLimit, landingContent
+- Fields: instituteName*, logo file, address, contact, academicYear*, lowAttendancePercent (default 75), lowAttendanceMinClasses (default 5), dailyQuizDurationMin (default 10), dailyEmailCap (default 250), passwordResetEmailReserve (default 30), aiDailyLimit, landingContent
 - Indexes: key unique (single document)
 
 ### courses
@@ -161,8 +161,8 @@ Chat messages. (features H3, H5)
 
 ### announcements
 Notices. (features H4)
-- Fields: authorId*, title*, body*, batchIds [] (empty means all), roles []
-- Indexes: createdAt; batchIds
+- Fields: authorId*, title*, body*, batchIds [] (empty means all; intersected with roles when both set), roles [], pinned, pinnedAt, hidden, hiddenAt, hiddenBy
+- Indexes: hidden + pinned + createdAt; batchIds + createdAt; authorId + createdAt
 
 ### notifications
 In-app alerts. (features E3, H4, H6)
@@ -170,9 +170,9 @@ In-app alerts. (features E3, H4, H6)
 - Indexes: userId + createdAt; dedupeKey unique (sparse); auto-delete after 90 days
 
 ### tickets
-Inquiry, admission, complaint, feedback. (features A6, H7)
-- Fields: kind*, userId, name, email, phone, message*, admissionData, createdUserId, status open|in_progress|resolved|rejected, replies [{userId, text, at}]
-- Indexes: kind + status + createdAt
+Inquiry, online admission, complaint, feedback. (features A6, H7)
+- Fields: refNo* (unique atomic), kind* (inquiry|admission|complaint|feedback), userId, name*, email, phone, subject, message*, aboutCategory, admissionData {student, parent, courseId, consentGiven, consentAt}, createdUserId, createdParentId, createdEnrollmentId, status open|in_progress|resolved|rejected, decisionReason, decidedBy, decidedAt, replies [{userId, authorName, authorRole, text, at}]
+- Indexes: refNo unique; kind + status + createdAt; userId + createdAt; admissionData.courseId + status
 
 ## 6. Fees and System
 

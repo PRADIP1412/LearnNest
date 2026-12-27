@@ -11,6 +11,8 @@ import {
   IndianRupee,
   Layers,
   LayoutDashboard,
+  LifeBuoy,
+  Megaphone,
   MessageSquare,
   Settings,
   Trophy,
@@ -35,10 +37,12 @@ const ADMIN_NAV = [
   { to: '/admin/performance', label: 'Performance', icon: Trophy },
   { to: '/admin/doubts', label: 'Doubts', icon: MessageSquare },
   { to: '/admin/messages', label: 'Messages', icon: MessageSquare },
+  { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
+  { to: '/admin/tickets', label: 'Tickets', icon: LifeBuoy },
   { to: '/admin/fees', label: 'Fees', icon: IndianRupee },
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
   { label: 'Reports', icon: FileBarChart2, disabled: true },
-  { label: 'Settings', icon: Settings, disabled: true },
+  { to: '/admin/settings', label: 'Settings', icon: Settings },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];
 

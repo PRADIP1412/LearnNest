@@ -5,7 +5,7 @@ import { User } from '../models/User.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { addDaysIST, getTodayIST } from '../utils/clock.js';
 import { nextSequence } from './counter.service.js';
-import { createNotification } from './notification.service.js';
+import { notifyUserWithPrefs } from './notification.service.js';
 import { recordActivity } from './activityLog.service.js';
 
 /**
@@ -418,13 +418,14 @@ export async function notifyStudentAndParentsForFee({
 
   for (const r of recipients) {
     try {
-      await createNotification({
+      await notifyUserWithPrefs({
         userId: r.id,
         type,
         title,
         body,
         link: r.link,
         dedupeKey: dedupeKey ? `${dedupeKey}:u:${r.id}` : undefined,
+        emailCategory: 'fees',
       });
     } catch {
       // Never break a committed fee transaction due to notification failure.

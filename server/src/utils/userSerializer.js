@@ -22,6 +22,16 @@ export function serializeSelfUser(user) {
     notificationPrefs: {
       email: user.notificationPrefs?.email ?? true,
       inApp: user.notificationPrefs?.inApp ?? true,
+      categories: {
+        announcements: user.notificationPrefs?.categories?.announcements ?? true,
+        classes: user.notificationPrefs?.categories?.classes ?? true,
+        attendance: user.notificationPrefs?.categories?.attendance ?? true,
+        study: user.notificationPrefs?.categories?.study ?? true,
+        tests: user.notificationPrefs?.categories?.tests ?? true,
+        fees: user.notificationPrefs?.categories?.fees ?? true,
+        doubts: user.notificationPrefs?.categories?.doubts ?? true,
+        chat: user.notificationPrefs?.categories?.chat ?? true,
+      },
     },
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,

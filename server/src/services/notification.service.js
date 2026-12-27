@@ -1,10 +1,54 @@
 import { Notification } from '../models/Notification.js';
 import { User } from '../models/User.js';
-import { sendEmail } from '../utils/email.js';
+import { getNow } from '../utils/clock.js';
+import { getIO } from '../sockets/index.js';
+import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
+import {
+  mapNotificationTypeToCategory,
+  sendCentralEmail,
+  userAllowsEmailCategory,
+} from './email.service.js';
+
+function serializeNotification(n) {
+  return {
+    id: String(n._id),
+    type: n.type,
+    category: mapNotificationTypeToCategory(n.type),
+    title: n.title,
+    body: n.body || '',
+    link: n.link || '',
+    readAt: n.readAt || null,
+    emailedAt: n.emailedAt || null,
+    createdAt: n.createdAt,
+  };
+}
+
+export async function getUnreadNotificationCount(userId) {
+  return Notification.countDocuments({
+    userId,
+    readAt: null,
+    type: { $not: /^email_only:/ },
+  });
+}
+
+async function emitNotificationNew(userId, notificationDoc) {
+  try {
+    const io = getIO();
+    if (!io || !userId) return;
+    const unreadCount = await getUnreadNotificationCount(userId);
+    io.to(`user:${String(userId)}`).emit('notification:new', {
+      notification: serializeNotification(notificationDoc),
+      unreadCount,
+    });
+  } catch {
+    // Socket emit failure never breaks notification creation.
+  }
+}
 
 /**
  * Creates an in-app notification safely (idempotent when dedupeKey matches).
- * Respects user notificationPrefs (email / inApp). Failed emails never throw.
+ * Emits Socket.IO `notification:new` for real-time bell updates.
+ * Routes optional email through the single central email sender.
  */
 export async function createNotification({
   userId,
@@ -17,6 +61,8 @@ export async function createNotification({
   emailSubject,
   emailHtml,
   emailText,
+  emailCategory,
+  emailUser,
   session,
 }) {
   const doc = {
@@ -37,32 +83,56 @@ export async function createNotification({
     }
   } catch (err) {
     if (err?.code === 11000 && dedupeKey) {
-      return { created: false, duplicate: true, notification: null };
+      return { created: false, duplicate: true, emailed: false, emailSkipped: false, notification: null };
     }
     throw err;
   }
 
+  let emailed = false;
+  let emailSkipped = false;
+  let emailReason = null;
+
+  if (!session && !String(type || '').startsWith('email_only:')) {
+    await emitNotificationNew(userId, created);
+  }
+
   if (sendEmailTo && !session) {
-    const res = await sendEmail({
+    const res = await sendCentralEmail({
       to: sendEmailTo,
       subject: emailSubject || title,
       html: emailHtml || `<p>${body || title}</p>`,
       text: emailText || body || title,
+      category: emailCategory || mapNotificationTypeToCategory(type),
+      user: emailUser || undefined,
+      dedupeKey: dedupeKey ? `notif:${dedupeKey}` : null,
     });
-    if (res.sent) {
+    if (res?.sent) {
+      emailed = true;
       await Notification.updateOne(
         { _id: created._id },
-        { $set: { emailedAt: new Date() } }
+        { $set: { emailedAt: getNow() } }
       );
+    } else if (res?.skipped) {
+      emailSkipped = true;
+      emailReason = res.reason || 'skipped';
+    } else {
+      emailReason = res?.reason || 'failed';
     }
   }
 
-  return { created: true, duplicate: false, notification: created };
+  return {
+    created: true,
+    duplicate: false,
+    emailed,
+    emailSkipped,
+    emailReason,
+    notification: created,
+  };
 }
 
 /**
- * Sends a notification to a user respecting `notificationPrefs.inApp` and
- * `notificationPrefs.email`, with idempotent `dedupeKey`.
+ * Sends a notification to a user respecting `notificationPrefs.inApp`,
+ * `notificationPrefs.email`, and per-category preferences via central email sender.
  * Never throws on email failure and never duplicates on repeat calls.
  */
 export async function notifyUserWithPrefs({
@@ -73,23 +143,35 @@ export async function notifyUserWithPrefs({
   body = '',
   link = '',
   dedupeKey,
+  sendEmail = true,
+  emailCategory = null,
+  emailHtml = null,
 }) {
   const target =
     user ||
     (await User.findById(userId)
       .select('_id email name notificationPrefs')
       .lean());
-  if (!target) return { created: false, skipped: true };
+  if (!target) {
+    return { created: false, skipped: true, emailed: false, emailSkipped: true, emailReason: 'no_user' };
+  }
 
+  const category = emailCategory || mapNotificationTypeToCategory(type);
   const wantsInApp = target.notificationPrefs?.inApp !== false;
-  const wantsEmail = target.notificationPrefs?.email !== false && Boolean(target.email);
+  const wantsEmail = Boolean(sendEmail) && userAllowsEmailCategory(target, category);
 
   if (!wantsInApp && !wantsEmail) {
-    return { created: false, skipped: true };
+    return {
+      created: false,
+      skipped: true,
+      emailed: false,
+      emailSkipped: Boolean(sendEmail),
+      emailReason: 'preference_disabled',
+    };
   }
 
   if (wantsInApp) {
-    return createNotification({
+    const res = await createNotification({
       userId: target._id,
       type,
       title,
@@ -99,34 +181,99 @@ export async function notifyUserWithPrefs({
       sendEmailTo: wantsEmail ? target.email : undefined,
       emailSubject: title,
       emailText: body || title,
+      emailHtml: emailHtml || undefined,
+      emailCategory: category,
+      emailUser: target,
     });
+    if (sendEmail && !wantsEmail) {
+      return { ...res, emailSkipped: true, emailReason: target.email ? 'preference_disabled' : 'no_email' };
+    }
+    return res;
   }
 
-  // Email-only preference: still track dedupeKey in Notification with readAt pre-set?
-  // Better: skip creating visible in-app row, OR send email only if no dedupe marker exists.
-  // We store a lightweight dedupe record with `type: 'email_only:' + type` so running twice
-  // never emails twice without showing in the user's in-app inbox.
+  // Email-only preference: store a hidden dedupe marker so repeat calls never email twice.
   try {
     await Notification.create({
       userId: target._id,
       type: `email_only:${type}`,
       title,
       body: '',
-      readAt: new Date(),
+      readAt: getNow(),
       dedupeKey: dedupeKey || undefined,
     });
   } catch (err) {
     if (err?.code === 11000 && dedupeKey) {
-      return { created: false, duplicate: true, notification: null };
+      return { created: false, duplicate: true, emailed: false, emailSkipped: true, emailReason: 'duplicate', notification: null };
     }
     throw err;
   }
 
-  const res = await sendEmail({
+  const mailRes = await sendCentralEmail({
     to: target.email,
     subject: title,
     text: body || title,
-    html: `<p>${body || title}</p>`,
+    html: emailHtml || `<p>${body || title}</p>`,
+    category,
+    user: target,
+    dedupeKey: dedupeKey ? `notif:${dedupeKey}` : null,
   });
-  return { created: true, duplicate: false, emailed: Boolean(res?.sent) };
+
+  return {
+    created: true,
+    duplicate: false,
+    emailed: Boolean(mailRes?.sent),
+    emailSkipped: Boolean(mailRes?.skipped),
+    emailReason: mailRes?.reason || null,
+  };
+}
+
+export async function listUserNotifications({ userId, query = {} }) {
+  const { page, limit, skip } = parsePagination(query, { defaultLimit: 20, maxLimit: 50 });
+  const filter = {
+    userId,
+    type: { $not: /^email_only:/ },
+  };
+  if (query.unreadOnly === 'true' || query.unreadOnly === true) {
+    filter.readAt = null;
+  }
+
+  const [total, items, unreadCount] = await Promise.all([
+    Notification.countDocuments(filter),
+    Notification.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+    getUnreadNotificationCount(userId),
+  ]);
+
+  return {
+    items: items.map(serializeNotification),
+    meta: { ...buildPaginationMeta({ page, limit, total }), unreadCount },
+  };
+}
+
+export async function markNotificationRead({ userId, notificationId }) {
+  const now = getNow();
+  const updated = await Notification.findOneAndUpdate(
+    { _id: notificationId, userId, type: { $not: /^email_only:/ } },
+    { $set: { readAt: now } },
+    { returnDocument: 'after' }
+  ).lean();
+  const unreadCount = await getUnreadNotificationCount(userId);
+  return {
+    notification: updated ? serializeNotification(updated) : null,
+    unreadCount,
+  };
+}
+
+export async function markAllNotificationsRead({ userId, ids = [] }) {
+  const now = getNow();
+  const filter = {
+    userId,
+    readAt: null,
+    type: { $not: /^email_only:/ },
+  };
+  if (Array.isArray(ids) && ids.length > 0) {
+    filter._id = { $in: ids };
+  }
+  const res = await Notification.updateMany(filter, { $set: { readAt: now } });
+  const unreadCount = await getUnreadNotificationCount(userId);
+  return { markedCount: res.modifiedCount || 0, unreadCount };
 }

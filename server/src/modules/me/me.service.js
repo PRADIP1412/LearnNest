@@ -33,11 +33,23 @@ export async function updateMeProfile({ userId, data }) {
     updates.phone = data.phone;
   }
   if (data.notificationPrefs !== undefined) {
+    const prevCats = existing.notificationPrefs?.categories || {};
+    const nextCats = data.notificationPrefs.categories || {};
     updates.notificationPrefs = {
       email:
         data.notificationPrefs.email ?? existing.notificationPrefs?.email ?? true,
       inApp:
         data.notificationPrefs.inApp ?? existing.notificationPrefs?.inApp ?? true,
+      categories: {
+        announcements: nextCats.announcements ?? prevCats.announcements ?? true,
+        classes: nextCats.classes ?? prevCats.classes ?? true,
+        attendance: nextCats.attendance ?? prevCats.attendance ?? true,
+        study: nextCats.study ?? prevCats.study ?? true,
+        tests: nextCats.tests ?? prevCats.tests ?? true,
+        fees: nextCats.fees ?? prevCats.fees ?? true,
+        doubts: nextCats.doubts ?? prevCats.doubts ?? true,
+        chat: nextCats.chat ?? prevCats.chat ?? true,
+      },
     };
   }
 

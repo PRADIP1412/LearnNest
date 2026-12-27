@@ -50,12 +50,23 @@ export default function LoginPage() {
       title="Sign in to LearnNest"
       subtitle="Use the username and password provided by your institute."
       footer={
-        <Link
-          to="/forgot-password"
-          className="font-medium text-primary hover:underline"
-        >
-          Forgot your password?
-        </Link>
+        <div className="space-y-2">
+          <Link
+            to="/forgot-password"
+            className="font-medium text-primary hover:underline block"
+          >
+            Forgot your password?
+          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted">
+            <Link to="/inquiry" className="hover:text-text hover:underline">
+              General Inquiry
+            </Link>
+            <span>·</span>
+            <Link to="/admission" className="hover:text-text hover:underline">
+              Online Admission
+            </Link>
+          </div>
+        </div>
       }
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>

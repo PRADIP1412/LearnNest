@@ -439,7 +439,8 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
       .send({ identifier: `${TEST_PREFIX}to_delete` });
     expect(forgot.status).toBe(200);
     await waitForPendingPasswordResets();
-    expect(emailSpy).toHaveBeenCalledTimes(1);
+    // Central email sender retries once on transient HTTP 5xx failures.
+    expect(emailSpy).toHaveBeenCalledTimes(2);
 
     const rawToken = 'cafebabe'.repeat(8);
     await User.updateOne(

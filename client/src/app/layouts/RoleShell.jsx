@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Avatar, Badge, Drawer } from '../../components/ui/index.js';
 import { ThemeSwitch } from '../ThemeSwitch.jsx';
+import { NotificationBell } from '../../features/comms/components/NotificationBell.jsx';
 import { useAuth } from '../../features/auth/api/AuthContext.jsx';
 import { cn } from '../../lib/cn.js';
 
@@ -139,7 +140,8 @@ export function RoleShell({ roleLabel, badgeVariant = 'primary', navItems = [] }
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
+            <NotificationBell />
             <div className="hidden sm:block">
               <ThemeSwitch />
             </div>

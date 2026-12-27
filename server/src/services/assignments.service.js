@@ -1031,7 +1031,7 @@ export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
     Submission.find({}).select('files.publicId').lean(),
     Question.find({ 'image.publicId': { $exists: true } }).select('image.publicId').lean(),
     Doubt.find({}).select('images.publicId replies.file.publicId').lean(),
-    Message.find({}).select('+deletedFileBackup file.publicId deletedFileBackup.publicId').lean(),
+    Message.find({}).select('+deletedFileBackup file.publicId').lean(),
   ]);
   const referenced = new Set();
   for (const doc of [...mats, ...asgns, ...subs]) {

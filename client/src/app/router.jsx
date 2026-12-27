@@ -68,6 +68,13 @@ const PerformancePage = lazy(() => import('../features/tests/pages/PerformancePa
 const DoubtsPage = lazy(() => import('../features/doubts/pages/DoubtsPage.jsx'));
 const DoubtDetailPage = lazy(() => import('../features/doubts/pages/DoubtDetailPage.jsx'));
 const MessagesPage = lazy(() => import('../features/messages/pages/MessagesPage.jsx'));
+const AnnouncementsPage = lazy(() => import('../features/comms/pages/AnnouncementsPage.jsx'));
+const NotificationsPage = lazy(() => import('../features/comms/pages/NotificationsPage.jsx'));
+const PublicInquiryPage = lazy(() => import('../features/comms/pages/PublicInquiryPage.jsx'));
+const PublicAdmissionPage = lazy(() => import('../features/comms/pages/PublicAdmissionPage.jsx'));
+const MyTicketsPage = lazy(() => import('../features/comms/pages/MyTicketsPage.jsx'));
+const AdminTicketsPage = lazy(() => import('../features/comms/pages/AdminTicketsPage.jsx'));
+const AdminSettingsPage = lazy(() => import('../features/comms/pages/AdminSettingsPage.jsx'));
 
 const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
@@ -107,8 +114,10 @@ const router = createBrowserRouter([
     ],
   },
 
-  // Public reset link route (works regardless of session)
+  // Public reset link & public forms (work regardless of session)
   { path: '/reset-password', element: <LazyPage Component={ResetPasswordPage} /> },
+  { path: '/inquiry', element: <LazyPage Component={PublicInquiryPage} /> },
+  { path: '/admission', element: <LazyPage Component={PublicAdmissionPage} /> },
 
   // Temporary UI preview route
   {
@@ -148,6 +157,9 @@ const router = createBrowserRouter([
           { path: '/tests/:id/results', element: <LazyPage Component={TestResultsPage} /> },
           { path: '/doubts/:id', element: <LazyPage Component={DoubtDetailPage} /> },
           { path: '/messages', element: <LazyPage Component={MessagesPage} /> },
+          { path: '/announcements', element: <LazyPage Component={AnnouncementsPage} /> },
+          { path: '/notifications', element: <LazyPage Component={NotificationsPage} /> },
+          { path: '/tickets', element: <LazyPage Component={MyTicketsPage} /> },
         ],
       },
       {
@@ -176,6 +188,9 @@ const router = createBrowserRouter([
               { path: 'performance', element: <LazyPage Component={PerformancePage} /> },
               { path: 'doubts', element: <LazyPage Component={DoubtsPage} /> },
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
+              { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
+              { path: 'tickets', element: <LazyPage Component={AdminTicketsPage} /> },
+              { path: 'settings', element: <LazyPage Component={AdminSettingsPage} /> },
               { path: 'fees', element: <LazyPage Component={AdminFeesPage} /> },
               { path: 'fees/students/:id', element: <LazyPage Component={AdminStudentLedgerPage} /> },
               { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },
@@ -204,6 +219,7 @@ const router = createBrowserRouter([
               { path: 'performance', element: <LazyPage Component={PerformancePage} /> },
               { path: 'doubts', element: <LazyPage Component={DoubtsPage} /> },
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
+              { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
               { path: 'students', element: <LazyPage Component={TeacherStudentsPage} /> },
               { path: 'students/:id', element: <LazyPage Component={TeacherStudentDetailPage} /> },
             ],
@@ -228,6 +244,7 @@ const router = createBrowserRouter([
               { path: 'performance', element: <LazyPage Component={PerformancePage} /> },
               { path: 'doubts', element: <LazyPage Component={DoubtsPage} /> },
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
+              { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
               { path: 'fees', element: <LazyPage Component={StudentFeesPage} /> },
             ],
           },
@@ -247,6 +264,7 @@ const router = createBrowserRouter([
               { path: 'tests', element: <LazyPage Component={TestsListPage} /> },
               { path: 'performance', element: <LazyPage Component={PerformancePage} /> },
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
+              { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
               { path: 'fees', element: <LazyPage Component={ParentFeesPage} /> },
             ],
           },

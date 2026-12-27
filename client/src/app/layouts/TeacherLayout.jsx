@@ -6,6 +6,8 @@ import {
   FileQuestion,
   FileText,
   LayoutDashboard,
+  LifeBuoy,
+  Megaphone,
   MessageSquare,
   Trophy,
   UserCircle,
@@ -29,6 +31,8 @@ const TEACHER_NAV = [
   { to: '/teacher/performance', label: 'Performance', icon: Trophy },
   { to: '/teacher/doubts', label: 'Doubts', icon: MessageSquare },
   { to: '/teacher/messages', label: 'Messages', icon: MessageSquare },
+  { to: '/teacher/announcements', label: 'Announcements', icon: Megaphone },
+  { to: '/tickets', label: 'Feedback & Help', icon: LifeBuoy },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];
 

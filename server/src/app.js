@@ -29,6 +29,10 @@ import attemptsRoutes from './modules/attempts/attempts.routes.js';
 import performanceRoutes from './modules/performance/performance.routes.js';
 import doubtsRoutes from './modules/doubts/doubts.routes.js';
 import conversationsRoutes from './modules/conversations/conversations.routes.js';
+import announcementsRoutes from './modules/announcements/announcements.routes.js';
+import notificationsRoutes from './modules/notifications/notifications.routes.js';
+import { createTicketsRouter } from './modules/tickets/tickets.routes.js';
+import publicRoutes from './modules/public/public.routes.js';
 import leavesRoutes from './modules/leaves/leaves.routes.js';
 import teachersRoutes from './modules/teachers/teachers.routes.js';
 import feePlansRoutes from './modules/feePlans/feePlans.routes.js';
@@ -77,8 +81,10 @@ export function createApp({
   clientUrl,
   enableRateLimit = true,
   enableAuthRateLimit = true,
+  enablePublicRateLimit = true,
   loginRateLimitOptions,
   forgotPasswordRateLimitOptions,
+  publicRateLimitOptions,
 } = {}) {
   const app = express();
 
@@ -165,6 +171,13 @@ export function createApp({
   app.use('/api/v1/performance', performanceRoutes);
   app.use('/api/v1/doubts', doubtsRoutes);
   app.use('/api/v1/conversations', conversationsRoutes);
+  app.use('/api/v1/announcements', announcementsRoutes);
+  app.use('/api/v1/notifications', notificationsRoutes);
+  app.use('/api/v1/public', publicRoutes);
+  app.use(
+    '/api/v1/tickets',
+    createTicketsRouter({ enablePublicRateLimit, publicRateLimitOptions })
+  );
   app.use('/api/v1/leaves', leavesRoutes);
   app.use('/api/v1/teachers', teachersRoutes);
   app.use('/api/v1/fee-plans', feePlansRoutes);

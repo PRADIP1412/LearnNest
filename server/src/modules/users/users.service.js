@@ -13,7 +13,8 @@ import {
   buildPaginationMeta,
   parsePagination,
 } from '../../utils/pagination.js';
-import { escapeHtml, sendEmail } from '../../utils/email.js';
+import { escapeHtml } from '../../utils/email.js';
+import { sendCentralEmail } from '../../services/email.service.js';
 import {
   deleteCloudinaryAsset,
   getExpiringDocumentUrl,
@@ -28,7 +29,7 @@ function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function generateTempPassword(length = 12) {
+export function generateTempPassword(length = 12) {
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const lower = 'abcdefghijkmnpqrstuvwxyz';
   const digits = '23456789';
@@ -51,35 +52,43 @@ function generateTempPassword(length = 12) {
   return chars.join('');
 }
 
-function sendWelcomeEmailAsync({ to, name, username, role, temporaryPassword }) {
+export function sendWelcomeEmailAsync({ to, name, username, role, temporaryPassword, isForChild = false }) {
   if (!to) return;
   const safeName = escapeHtml(name);
   const safeUser = escapeHtml(username);
   const safeRole = escapeHtml(role);
   const safeTemp = escapeHtml(temporaryPassword);
 
-  const subject = `Your LearnNest ${role} account is ready`;
+  const subject = isForChild
+    ? `LearnNest student account ready for ${name} (@${username})`
+    : `Your LearnNest ${role} account is ready`;
   const text = [
-    `Hello ${name},`,
+    isForChild ? `Hello,` : `Hello ${name},`,
     '',
-    `Your LearnNest ${role} account has been created.`,
+    isForChild
+      ? `The LearnNest student account for ${name} has been created (no student email was provided, so credentials are sent to the guardian email).`
+      : `Your LearnNest ${role} account has been created.`,
     `Username: ${username}`,
     `Temporary password: ${temporaryPassword}`,
     '',
-    'You will be required to change this password on first login.',
+    'This temporary password must be changed on first login.',
   ].join('\n');
   const html = `
     <div style="font-family:Inter,Arial,sans-serif;color:#1F2A30;max-width:520px;margin:0 auto;padding:20px;">
       <h2 style="margin:0 0 12px;color:#0F766E;">Welcome to LearnNest</h2>
-      <p>Hello ${safeName},</p>
-      <p>Your LearnNest <strong>${safeRole}</strong> account has been created.</p>
+      <p>${isForChild ? 'Hello,' : `Hello ${safeName},`}</p>
+      <p>${
+        isForChild
+          ? `The LearnNest <strong>student</strong> account for <strong>${safeName}</strong> is ready. Since no student email was provided, these credentials are being sent to the parent/guardian.`
+          : `Your LearnNest <strong>${safeRole}</strong> account has been created.`
+      }</p>
       <p><strong>Username:</strong> ${safeUser}<br/><strong>Temporary password:</strong> ${safeTemp}</p>
-      <p style="font-size:13px;color:#5B6770;">Please sign in and change your temporary password immediately.</p>
+      <p style="font-size:13px;color:#5B6770;">Please sign in and change this temporary password immediately.</p>
     </div>
   `;
 
   setImmediate(() => {
-    sendEmail({ to, subject, text, html }).catch(() => {});
+    sendCentralEmail({ to, subject, text, html, category: 'security' }).catch(() => {});
   });
 }
 
@@ -109,8 +118,55 @@ function sendTempResetEmailAsync({ to, name, username, temporaryPassword }) {
   `;
 
   setImmediate(() => {
-    sendEmail({ to, subject, text, html }).catch(() => {});
+    sendCentralEmail({ to, subject, text, html, category: 'security' }).catch(() => {});
   });
+}
+
+export async function findDuplicateStudents({ name, dob, session }) {
+  if (!name || !dob) return [];
+  const nameRx = new RegExp(`^${escapeRegex(name)}$`, 'i');
+  const q = User.find({
+    role: 'student',
+    name: nameRx,
+    'studentProfile.dob': dob,
+  })
+    .select('name username status studentProfile.admissionNo studentProfile.dob')
+    .limit(10)
+    .lean();
+  if (session) q.session(session);
+  const matches = await q;
+  return matches.map((m) => ({
+    id: String(m._id),
+    name: m.name,
+    username: m.username,
+    admissionNo: m.studentProfile?.admissionNo || '',
+    dob: m.studentProfile?.dob || '',
+    status: m.status,
+  }));
+}
+
+export async function findMatchingParents({ email, phone, session }) {
+  const orConditions = [];
+  if (email) orConditions.push({ email: String(email).trim().toLowerCase() });
+  if (phone) orConditions.push({ phone: String(phone).trim() });
+  if (!orConditions.length) return [];
+  const q = User.find({
+    role: 'parent',
+    $or: orConditions,
+  })
+    .select('name username email phone status')
+    .limit(10)
+    .lean();
+  if (session) q.session(session);
+  const matches = await q;
+  return matches.map((p) => ({
+    id: String(p._id),
+    name: p.name,
+    username: p.username,
+    email: p.email || '',
+    phone: p.phone || '',
+    status: p.status,
+  }));
 }
 
 function validateNoOverlappingAvailability(slots = []) {

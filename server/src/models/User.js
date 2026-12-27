@@ -156,6 +156,16 @@ const userSchema = new Schema(
     notificationPrefs: {
       email: { type: Boolean, default: true },
       inApp: { type: Boolean, default: true },
+      categories: {
+        announcements: { type: Boolean, default: true },
+        classes: { type: Boolean, default: true },
+        attendance: { type: Boolean, default: true },
+        study: { type: Boolean, default: true },
+        tests: { type: Boolean, default: true },
+        fees: { type: Boolean, default: true },
+        doubts: { type: Boolean, default: true },
+        chat: { type: Boolean, default: true },
+      },
     },
 
     studentProfile: {

@@ -4,7 +4,7 @@ import { User } from '../models/User.js';
 import { Counter } from '../models/Counter.js';
 import { addDaysIST, getNow, getTodayIST } from '../utils/clock.js';
 import { formatINR } from '../utils/money.js';
-import { sendEmail } from '../utils/email.js';
+import { sendCentralEmail, userAllowsEmailCategory } from './email.service.js';
 import { computeInvoiceState } from './fee.service.js';
 
 export const DEFAULT_DAILY_REMINDER_EMAIL_CAP = 50;
@@ -145,7 +145,7 @@ export async function runFeeReminders({
         }
 
         const wantsInApp = user.notificationPrefs?.inApp !== false;
-        const wantsEmail = user.notificationPrefs?.email !== false;
+        const wantsEmail = userAllowsEmailCategory(user, 'fees');
 
         if (!wantsInApp && !wantsEmail) {
           report.skippedPreference += 1;
@@ -195,20 +195,27 @@ export async function runFeeReminders({
           continue;
         }
 
-        const mailRes = await sendEmail({
+        const mailRes = await sendCentralEmail({
           to: user.email,
           subject: title,
           text: body,
           html: `<p>${body}</p>`,
+          category: 'fees',
+          user,
+          dedupeKey: `fee_rem:${reminderStage}:${inv._id}:${user._id}:${todayIST}`,
         });
         if (mailRes?.sent) {
           report.sentEmail += 1;
           if (createdNotifId) {
             await Notification.updateOne(
               { _id: createdNotifId },
-              { $set: { emailedAt: new Date() } }
+              { $set: { emailedAt: getNow() } }
             );
           }
+        } else if (mailRes?.reason === 'daily_cap_reached') {
+          report.skippedDailyCap += 1;
+        } else if (mailRes?.reason === 'preference_disabled') {
+          report.skippedPreference += 1;
         } else {
           report.failed += 1;
         }

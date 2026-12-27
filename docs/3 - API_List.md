@@ -133,10 +133,12 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | GET POST /conversations/:id/messages, POST /:id/read, DELETE .../:messageId, GET .../file | Members (A/batch T delete) | Plain text + private JPG/PNG/PDF <=5 MB; `?before`/`?after` cursor paging & dedupe; 5/10s rate limit; 1 unread notice per conv; no teacher delete in direct chats; deleted/reported kept in `deletedTextBackup` for admin | H3,F1 |
 | POST /conversations/:id/settings, POST /:id/mute | Batch T, A | Toggle `teachersOnly`, mute/unmute student in batch chat | H3 |
 | POST /conversations/:id/messages/:messageId/report, GET/PATCH /conversations/reports | Any member reports; A ONLY reviews | Reporter identity admin-only; teachers get 403 on reports; limited +-2-message context | H3 |
-| GET POST /announcements, DELETE /announcements/:id | A, T write; All read | Teacher limited to own batches | H4 |
-| GET /notifications, POST /notifications/read | All | Own only | H4,E3 |
-| POST /tickets | Public, All | Inquiry, admission, complaint; rate limited | A6,H7 |
-| GET /tickets, PATCH /tickets/:id | A; users see own | Reply, resolve, approve admission | A6,H7 |
+| GET POST /announcements, GET PATCH DELETE /announcements/:id | A, T write; All read | Teacher own active batches only (blocked from edit/delete after reassign); roles×batches intersection; edit sends no repeat notice; email opt-in off by default; soft-delete; new members see from joining date; sibling parent gets 1 notice | H4 |
+| GET /notifications, GET /notifications/unread-count, POST /notifications/:id/read, POST /notifications/read | All | Own only; hides `email_only:*` dedupe markers; real-time Socket.IO `notification:new`; central email sender with category prefs, daily cap + security reserve, per-account pw-reset cap, dedupe & 1 transient retry | H4,H6,E3 |
+| POST /tickets | Public (inquiry/admission), All (complaint/feedback) | Rate limit (5/15m) + honeypot; never reveals account existence; public ack email 1/addr/day never echoing message; complaints strictly sender & admin | A6,H7 |
+| GET /tickets, GET /tickets/:id, POST /tickets/:id/replies, PATCH /tickets/:id | A; users see own | Teachers never see others' complaints (incl. about teachers); admin sees duplicate-pending & existing student/parent flags | A6,H7 |
+| POST /tickets/:id/approve, POST /tickets/:id/reject | A | Single tx: conditional claim (409 double approve), refuses archived course, reuses duplicate-student & existing-parent checks, records consent, optional batch enrol w/ atomic capacity rollback, student-no-email sends creds to parent, temp passwords never logged | A6 |
+| GET /public/courses | Public | Active course `{id, name, stream}` list for online admission form | A6 |
 
 ## 8. Fees
 

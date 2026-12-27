@@ -15,7 +15,7 @@ import { useAttendanceReportQuery } from '../api/useAttendance.js';
 import { MissedTopicsCard } from '../components/MissedTopicsCard.jsx';
 
 export default function ParentAttendancePage() {
-  const batchesQuery = useBatchesQuery({ limit: 50 });
+  const batchesQuery = useBatchesQuery({ limit: 500 });
   const firstBatchId = batchesQuery.data?.batches?.[0]?.id || '';
   const detailQuery = useBatchQuery(firstBatchId, { enabled: Boolean(firstBatchId) });
   const [selectedChildId, setSelectedChildId] = useState('');

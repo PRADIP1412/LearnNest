@@ -6,7 +6,9 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BookOpen,
   CheckCircle2,
+  Download,
   ExternalLink,
   FileText,
   GitMerge,
@@ -35,8 +37,13 @@ import {
 } from '../../../components/ui/index.js';
 import { apiClient } from '../../../lib/axios.js';
 import {
+  fetchBookFileUrl,
+  fetchUnitFileUrl,
+  formatCourseLabel,
+  useAddSubjectBookMutation,
   useCompareSyllabusQuery,
   useConfirmSyllabusMutation,
+  useDeleteSubjectBookMutation,
   useDiscardSyllabusDraftMutation,
   useExtractSyllabusMutation,
   useSaveSyllabusDraftMutation,
@@ -119,10 +126,105 @@ export default function SubjectSyllabusPage() {
   const [splitTopicModal, setSplitTopicModal] = useState(null); // { unitIdx, topicIdx }
   const [splitTopicLines, setSplitTopicLines] = useState('');
 
+  // Subject books & unit PDF state
+  const [openingFileKey, setOpeningFileKey] = useState('');
+  const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [bookTitle, setBookTitle] = useState('');
+  const [bookFile, setBookFile] = useState(null);
+  const [bookUploadProgress, setBookUploadProgress] = useState(0);
+  const [bookUploading, setBookUploading] = useState(false);
+  const [deleteBookTarget, setDeleteBookTarget] = useState(null);
+
   const extractMutation = useExtractSyllabusMutation(id);
   const saveDraftMutation = useSaveSyllabusDraftMutation(id);
   const confirmMutation = useConfirmSyllabusMutation(id);
   const discardMutation = useDiscardSyllabusDraftMutation(id);
+  const addBookMutation = useAddSubjectBookMutation(id);
+  const deleteBookMutation = useDeleteSubjectBookMutation(id);
+
+  const handleOpenUnitPdf = async (unitId) => {
+    setOpeningFileKey(`unit:${unitId}`);
+    try {
+      const data = await fetchUnitFileUrl(id, unitId);
+      if (data?.url) window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast({ tone: 'error', title: 'Could not open unit PDF', message: err?.message });
+    } finally {
+      setOpeningFileKey('');
+    }
+  };
+
+  const handleOpenBookPdf = async (bookId) => {
+    setOpeningFileKey(`book:${bookId}`);
+    try {
+      const data = await fetchBookFileUrl(id, bookId);
+      if (data?.url) window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast({ tone: 'error', title: 'Could not open book PDF', message: err?.message });
+    } finally {
+      setOpeningFileKey('');
+    }
+  };
+
+  const handleAddBook = async (e) => {
+    e.preventDefault();
+    if (!bookFile || !bookTitle.trim()) return;
+    if (bookFile.size > MAX_PDF_BYTES) {
+      toast({ tone: 'error', title: 'Book PDF must be 10 MB or smaller.' });
+      return;
+    }
+    setBookUploading(true);
+    setBookUploadProgress(5);
+    try {
+      const signRes = await apiClient.post('/uploads/sign', {
+        purpose: 'subject_book',
+        subjectId: id,
+        mimeType: 'application/pdf',
+        size: bookFile.size,
+      });
+      const sign = signRes.data;
+      const formData = new FormData();
+      formData.append('file', bookFile);
+      formData.append('api_key', sign.apiKey);
+      formData.append('timestamp', String(sign.timestamp));
+      formData.append('signature', sign.signature);
+      formData.append('folder', sign.folder);
+      formData.append('public_id', sign.publicId);
+      formData.append('type', sign.type);
+
+      const uploadRes = await axios.post(sign.uploadUrl, formData, {
+        onUploadProgress: (evt) => {
+          if (evt.total) setBookUploadProgress(Math.min(95, Math.round((evt.loaded / evt.total) * 100)));
+        },
+      });
+      const uploadedPublicId = uploadRes.data?.public_id || sign.fullPublicId;
+      await addBookMutation.mutateAsync({
+        title: bookTitle.trim(),
+        publicId: uploadedPublicId,
+        fileName: bookFile.name,
+      });
+      toast({ tone: 'success', title: 'Book added' });
+      setBookModalOpen(false);
+      setBookTitle('');
+      setBookFile(null);
+      setBookUploadProgress(0);
+    } catch (err) {
+      toast({ tone: 'error', title: 'Could not add book', message: err?.message });
+    } finally {
+      setBookUploading(false);
+    }
+  };
+
+  const handleDeleteBook = async () => {
+    if (!deleteBookTarget) return;
+    try {
+      await deleteBookMutation.mutateAsync(deleteBookTarget.id);
+      toast({ tone: 'success', title: 'Book removed' });
+      setDeleteBookTarget(null);
+    } catch (err) {
+      toast({ tone: 'error', title: 'Could not remove book', message: err?.message });
+    }
+  };
 
   const hasDraft = Boolean(subject?.draft);
   const compareQuery = useCompareSyllabusQuery(id, {
@@ -582,11 +684,7 @@ export default function SubjectSyllabusPage() {
     <div className="space-y-6">
       <PageHeader
         title={`${subject.name} — Syllabus`}
-        description={
-          subject.course
-            ? `${subject.course.name}${subject.course.stream ? ` · ${subject.course.stream}` : ''}`
-            : ''
-        }
+        description={subject.course ? formatCourseLabel(subject.course) : ''}
         badge={
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="primary">v{subject.syllabus?.version ?? 0}</Badge>
@@ -603,6 +701,18 @@ export default function SubjectSyllabusPage() {
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Academics</span>
             </Link>
+            <Button
+              variant="secondary"
+              leftIcon={BookOpen}
+              onClick={() => {
+                setBookTitle('');
+                setBookFile(null);
+                setBookUploadProgress(0);
+                setBookModalOpen(true);
+              }}
+            >
+              Add Book PDF
+            </Button>
             {subject.syllabus?.file?.downloadUrl && (
               <a
                 href={subject.syllabus.file.downloadUrl}
@@ -630,6 +740,71 @@ export default function SubjectSyllabusPage() {
           </Button>
         </div>
       )}
+
+      {/* Subject Books section */}
+      <Card
+        title={`Subject Books (${subject.books?.length || 0})`}
+        description="Full-subject textbooks and reference PDFs shared with authorized students, parents, and teachers."
+        actions={
+          <Button
+            size="sm"
+            variant="secondary"
+            leftIcon={Plus}
+            onClick={() => {
+              setBookTitle('');
+              setBookFile(null);
+              setBookUploadProgress(0);
+              setBookModalOpen(true);
+            }}
+          >
+            Add Book
+          </Button>
+        }
+      >
+        {(subject.books || []).length === 0 ? (
+          <p className="text-sm text-muted">No subject books attached yet.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {(subject.books || []).map((book) => (
+              <li
+                key={book.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BookOpen className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-text break-words">{book.title}</p>
+                    <p className="text-xs text-muted">
+                      {book.fileName}
+                      {book.size > 0 ? ` · ${(book.size / (1024 * 1024)).toFixed(2)} MB` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={Download}
+                    loading={openingFileKey === `book:${book.id}`}
+                    onClick={() => handleOpenBookPdf(book.id)}
+                  >
+                    Open PDF
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-danger hover:bg-danger/10"
+                    leftIcon={Trash2}
+                    onClick={() => setDeleteBookTarget(book)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       {/* Upload & AI extraction card */}
       <Card
@@ -1182,9 +1357,22 @@ export default function SubjectSyllabusPage() {
               <div className="space-y-4">
                 {activePublishedUnits.map((unit, uIdx) => (
                   <div key={unit._id} className="rounded-input border border-border bg-bg/50 p-3.5 space-y-2">
-                    <p className="font-heading text-sm font-semibold text-text">
-                      Unit {uIdx + 1}: {unit.title}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-heading text-sm font-semibold text-text">
+                        Unit {uIdx + 1}: {unit.title}
+                      </p>
+                      {unit.hasFile && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          leftIcon={FileText}
+                          loading={openingFileKey === `unit:${unit._id}`}
+                          onClick={() => handleOpenUnitPdf(unit._id)}
+                        >
+                          Unit PDF
+                        </Button>
+                      )}
+                    </div>
                     <ul className="space-y-1.5">
                       {(unit.topics || []).map((t, tIdx) => (
                         <li key={t._id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -1354,6 +1542,82 @@ export default function SubjectSyllabusPage() {
           onChange={(e) => setSplitTopicLines(e.target.value)}
           className="w-full rounded-input border border-border bg-bg px-3 py-2 text-sm text-text focus:border-primary focus:outline-none"
         />
+      </Modal>
+
+      <Modal
+        open={bookModalOpen}
+        onClose={() => !bookUploading && setBookModalOpen(false)}
+        title="Add Subject Book PDF"
+        description="Upload a private PDF textbook (max 10 MB) linked to this subject."
+        footer={
+          <>
+            <Button variant="secondary" disabled={bookUploading} onClick={() => setBookModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="add-book-form"
+              loading={bookUploading || addBookMutation.isPending}
+              disabled={!bookTitle.trim() || !bookFile}
+            >
+              Upload Book
+            </Button>
+          </>
+        }
+      >
+        <form id="add-book-form" onSubmit={handleAddBook} className="space-y-4">
+          <Input
+            label="Book title"
+            required
+            placeholder="e.g. Mathematics Textbook"
+            value={bookTitle}
+            onChange={(e) => setBookTitle(e.target.value)}
+          />
+          <div className="space-y-1.5">
+            <label htmlFor="book-pdf-file" className="block text-sm font-medium text-text">
+              PDF File (max 10 MB)
+            </label>
+            <input
+              id="book-pdf-file"
+              type="file"
+              accept="application/pdf,.pdf"
+              required
+              disabled={bookUploading}
+              onChange={(e) => setBookFile(e.target.files?.[0] || null)}
+              className="block w-full text-sm text-text file:mr-3 file:rounded-input file:border file:border-border file:bg-bg file:px-3 file:py-2 file:text-sm file:font-medium file:text-text hover:file:border-primary/50"
+            />
+          </div>
+          {bookUploading && (
+            <div className="space-y-1">
+              <div className="flex justify-between text-xs text-muted">
+                <span>Uploading PDF...</span>
+                <span>{bookUploadProgress}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full border border-border bg-bg">
+                <div className="h-full bg-primary transition-all" style={{ width: `${bookUploadProgress}%` }} />
+              </div>
+            </div>
+          )}
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(deleteBookTarget)}
+        onClose={() => setDeleteBookTarget(null)}
+        title="Remove subject book?"
+        description="The book will be detached from this subject and its PDF deleted."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeleteBookTarget(null)}>Cancel</Button>
+            <Button variant="danger" loading={deleteBookMutation.isPending} onClick={handleDeleteBook}>
+              Remove
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted">
+          Book: <strong className="text-text">{deleteBookTarget?.title}</strong>
+        </p>
       </Modal>
     </div>
   );

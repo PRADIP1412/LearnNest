@@ -68,7 +68,7 @@ export default function AdminFeesPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const batchesQuery = useBatchesQuery({ status: 'active', limit: 100 });
+  const batchesQuery = useBatchesQuery({ status: 'active', limit: 500 });
   const batches = batchesQuery.data?.batches || [];
 
   const plansQuery = useFeePlansQuery(

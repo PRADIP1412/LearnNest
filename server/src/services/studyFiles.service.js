@@ -1,6 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { getEnv } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
+import { getDbFolderPrefix } from '../utils/cloudinary.js';
 import {
   detectRealStudyFileType,
   sanitizeDownloadFilename,
@@ -56,19 +57,31 @@ function ensureConfigured() {
   return env;
 }
 
-export function getStudyFolder(ownerId, scope = 'study') {
-  if (scope === 'submission') return `learnnest/submissions/${String(ownerId)}`;
-  if (scope === 'question') return `learnnest/questions/${String(ownerId)}`;
-  if (scope === 'doubt') return `learnnest/doubts/${String(ownerId)}`;
-  if (scope === 'chat') return `learnnest/chat/${String(ownerId)}`;
-  return `learnnest/study/${String(ownerId)}`;
+function getScopeSegment(scope = 'study') {
+  if (scope === 'submission') return 'submissions';
+  if (scope === 'question') return 'questions';
+  if (scope === 'doubt') return 'doubts';
+  if (scope === 'chat') return 'chat';
+  if (scope === 'book') return 'books';
+  if (scope === 'syllabus-unit') return 'syllabus-units';
+  return 'study';
+}
+
+export function getStudyFolder(ownerId, scope = 'study', dbName) {
+  return `${getDbFolderPrefix(dbName)}/${getScopeSegment(scope)}/${String(ownerId)}`;
 }
 
 export function isStudyFileOwnedByUser(publicId, userId, scope = 'study') {
   if (typeof publicId !== 'string' || !publicId.trim()) return false;
-  const prefix = `${getStudyFolder(userId, scope)}/`;
   const trimmed = publicId.trim();
-  return trimmed.startsWith(prefix) && !trimmed.includes('..') && trimmed.length > prefix.length;
+  if (trimmed.includes('..')) return false;
+  const currentPrefix = `${getStudyFolder(userId, scope)}/`;
+  // Keep legacy unprefixed `learnnest/<scope>/<userId>/` files working safely!
+  const legacyPrefix = `learnnest/${getScopeSegment(scope)}/${String(userId)}/`;
+  return (
+    (trimmed.startsWith(currentPrefix) && trimmed.length > currentPrefix.length) ||
+    (trimmed.startsWith(legacyPrefix) && trimmed.length > legacyPrefix.length)
+  );
 }
 
 export function signStudyFileUpload({ userId, mimeType, scope = 'study' }) {
@@ -345,16 +358,19 @@ export async function verifyStudyFileList({
 }
 
 /**
- * Deletes orphaned Cloudinary uploads under `learnnest/study/` and `learnnest/submissions/`
- * older than `maxAgeMs` (default 24h) that are not referenced by any Material, Assignment, or Submission.
+ * Deletes orphaned Cloudinary uploads STRICTLY inside THIS database's folder prefix
+ * (`learnnest/<dbName>/...`) older than `maxAgeMs` (default 24h) that are not referenced.
+ * Never deletes files belonging to another database or legacy unprefixed folders!
  */
 export async function cleanupOrphanedStudyUploads({
   referencedPublicIds,
   maxAgeMs = ORPHAN_MAX_AGE_MS,
   nowMs = Date.now(),
+  dbName,
 }) {
   let deletedCount = 0;
   let checkedCount = 0;
+  const dbRoot = getDbFolderPrefix(dbName);
 
   const listPrefix = async (prefix, resourceType) => {
     if (overrideAdapter?.listResources) {
@@ -370,7 +386,9 @@ export async function cleanupOrphanedStudyUploads({
     return res?.resources || [];
   };
 
-  for (const prefix of ['learnnest/study/', 'learnnest/submissions/', 'learnnest/questions/', 'learnnest/doubts/', 'learnnest/chat/']) {
+  const segments = ['study', 'submissions', 'questions', 'doubts', 'chat', 'syllabus-units', 'books'];
+  for (const seg of segments) {
+    const prefix = `${dbRoot}/${seg}/`;
     for (const resourceType of ['raw', 'image']) {
       let resources = [];
       try {
@@ -379,6 +397,8 @@ export async function cleanupOrphanedStudyUploads({
         continue;
       }
       for (const r of resources) {
+        // Double-guard: strictly refuse deleting anything outside this database's folder prefix!
+        if (!String(r.public_id || '').startsWith(prefix)) continue;
         checkedCount += 1;
         const createdMs = r.created_at ? new Date(r.created_at).getTime() : 0;
         if (!createdMs || nowMs - createdMs < maxAgeMs) continue;
@@ -392,5 +412,5 @@ export async function cleanupOrphanedStudyUploads({
     }
   }
 
-  return { checkedCount, deletedCount };
+  return { checkedCount, deletedCount, dbRoot };
 }

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 export const ACADEMIC_YEAR_RE = /^(\d{4})-(\d{2})$/;
-export const HAS_LETTER_RE = /\p{L}/u;
+// Matches letters plus Gujarati/Hindi/Unicode combining vowel marks (matras).
+export const HAS_LETTER_RE = /[\p{L}\p{M}]/u;
 
 export function isValidAcademicYear(value) {
   const match = String(value || '').trim().match(ACADEMIC_YEAR_RE);
@@ -26,6 +27,7 @@ export function escapeRegex(str) {
  */
 export function normalizeDisplayName(value) {
   return String(value ?? '')
+    .normalize('NFC')
     .trim()
     .replace(/\s+/g, ' ');
 }
@@ -38,7 +40,8 @@ export function normalizeKey(value) {
 }
 
 export function hasLetter(value) {
-  return HAS_LETTER_RE.test(String(value ?? ''));
+  // Require at least one base Unicode letter (supports Latin, Gujarati, Devanagari with vowel marks).
+  return /\p{L}/u.test(String(value ?? '').normalize('NFC'));
 }
 
 export function makeAcademicEntityNameSchema(label = 'Name') {

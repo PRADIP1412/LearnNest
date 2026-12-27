@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from 'cloudinary';
+import mongoose from 'mongoose';
 import { getEnv } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 
@@ -45,49 +46,81 @@ function ensureConfigured() {
   return env;
 }
 
-export function getAvatarFolder(userId) {
-  return `learnnest/avatars/${String(userId)}`;
+/**
+ * Returns the database-scoped Cloudinary root prefix: `learnnest/<dbName>`.
+ * Prevents test cleanups or one DB environment from ever deleting another DB's files.
+ */
+export function getDbFolderPrefix(dbNameOverride) {
+  let raw = dbNameOverride || mongoose.connection?.name || '';
+  if (!raw) {
+    try {
+      const uri = process.env.MONGODB_URI || '';
+      raw = uri.split('?')[0].split('/').pop() || '';
+    } catch {
+      raw = '';
+    }
+  }
+  const safe = String(raw || 'default')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `learnnest/${safe || 'default'}`;
 }
 
-export function getStudentDocFolder(studentId) {
-  return `learnnest/documents/${String(studentId)}`;
+export function getAvatarFolder(userId, dbName) {
+  return `${getDbFolderPrefix(dbName)}/avatars/${String(userId)}`;
 }
 
-export function getSyllabusFolder(subjectId) {
-  return `learnnest/syllabus/${String(subjectId)}`;
+export function getStudentDocFolder(studentId, dbName) {
+  return `${getDbFolderPrefix(dbName)}/documents/${String(studentId)}`;
 }
 
-export function isSyllabusPdfOwnedBySubject(publicId, subjectId) {
+export function getSyllabusFolder(subjectId, dbName) {
+  return `${getDbFolderPrefix(dbName)}/syllabus/${String(subjectId)}`;
+}
+
+export function getSyllabusUnitFolder(subjectId, dbName) {
+  return `${getDbFolderPrefix(dbName)}/syllabus-units/${String(subjectId)}`;
+}
+
+export function getSubjectBookFolder(subjectId, dbName) {
+  return `${getDbFolderPrefix(dbName)}/books/${String(subjectId)}`;
+}
+
+function matchesOwnedPrefixes(publicId, prefixes = []) {
   if (typeof publicId !== 'string' || !publicId.trim()) return false;
-  const prefix = `${getSyllabusFolder(subjectId)}/`;
   const trimmed = publicId.trim();
-  return (
-    trimmed.startsWith(prefix) &&
-    !trimmed.includes('..') &&
-    trimmed.length > prefix.length
-  );
+  if (trimmed.includes('..')) return false;
+  return prefixes.some((p) => {
+    const withSlash = p.endsWith('/') ? p : `${p}/`;
+    return trimmed.startsWith(withSlash) && trimmed.length > withSlash.length;
+  });
+}
+
+// Accept both current DB-scoped folders AND legacy unprefixed `learnnest/<kind>/<id>/` so existing files stay working!
+export function isSyllabusPdfOwnedBySubject(publicId, subjectId) {
+  const sid = String(subjectId);
+  return matchesOwnedPrefixes(publicId, [
+    getSyllabusFolder(sid),
+    getSyllabusUnitFolder(sid),
+    getSubjectBookFolder(sid),
+    `learnnest/syllabus/${sid}`,
+  ]);
 }
 
 export function isAvatarOwnedByUser(publicId, userId) {
-  if (typeof publicId !== 'string' || !publicId.trim()) return false;
-  const prefix = `${getAvatarFolder(userId)}/`;
-  const trimmed = publicId.trim();
-  return (
-    trimmed.startsWith(prefix) &&
-    !trimmed.includes('..') &&
-    trimmed.length > prefix.length
-  );
+  const uid = String(userId);
+  return matchesOwnedPrefixes(publicId, [
+    getAvatarFolder(uid),
+    `learnnest/avatars/${uid}`,
+  ]);
 }
 
 export function isStudentDocOwnedByStudent(publicId, studentId) {
-  if (typeof publicId !== 'string' || !publicId.trim()) return false;
-  const prefix = `${getStudentDocFolder(studentId)}/`;
-  const trimmed = publicId.trim();
-  return (
-    trimmed.startsWith(prefix) &&
-    !trimmed.includes('..') &&
-    trimmed.length > prefix.length
-  );
+  const sid = String(studentId);
+  return matchesOwnedPrefixes(publicId, [
+    getStudentDocFolder(sid),
+    `learnnest/documents/${sid}`,
+  ]);
 }
 
 /**

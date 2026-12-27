@@ -20,7 +20,7 @@ import { UpcomingClassesCompact } from '../../schedule/components/UpcomingClasse
 import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
 
 export default function ParentChildrenPage() {
-  const batchesQuery = useBatchesQuery({ limit: 50 });
+  const batchesQuery = useBatchesQuery({ limit: 500 });
   const [selectedChildId, setSelectedChildId] = useState('');
 
   // Extract unique linked children from active batch summaries? Better: useBatchQuery isn't needed if parent queries batches first.

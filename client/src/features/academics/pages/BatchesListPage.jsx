@@ -25,16 +25,23 @@ import {
   useToast,
 } from '../../../components/ui/index.js';
 import {
+  formatCourseLabel,
   useBatchesQuery,
   useCoursesQuery,
   useCreateBatchMutation,
 } from '../api/useAcademics.js';
+
+const MEDIUM_OPTIONS = [
+  { value: 'English', label: 'English' },
+  { value: 'Gujarati', label: 'Gujarati' },
+];
 
 export default function BatchesListPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [mediumFilter, setMediumFilter] = useState('');
   const [courseFilter, setCourseFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -55,10 +62,11 @@ export default function BatchesListPage() {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const coursesQuery = useCoursesQuery({ limit: 100 });
+  const coursesQuery = useCoursesQuery({ limit: 500 });
   const batchesQuery = useBatchesQuery({
     page,
     limit: 20,
+    medium: courseFilter ? undefined : mediumFilter || undefined,
     courseId: courseFilter || undefined,
     status: statusFilter || undefined,
     search: debouncedSearch || undefined,
@@ -66,6 +74,9 @@ export default function BatchesListPage() {
   const createMutation = useCreateBatchMutation();
 
   const allCourses = coursesQuery.data?.courses || [];
+  const filteredCourseOptions = allCourses.filter(
+    (c) => !mediumFilter || (c.medium || 'English') === mediumFilter
+  );
   const activeCourses = allCourses.filter((c) => c.status === 'active');
   const batches = batchesQuery.data?.batches || [];
   const meta = batchesQuery.data?.meta;
@@ -107,7 +118,7 @@ export default function BatchesListPage() {
         <div>
           <p className="font-semibold text-text">{b.name}</p>
           <p className="text-xs text-muted">
-            {b.course ? `${b.course.name}${b.course.stream ? ` · ${b.course.stream}` : ''}` : '—'}
+            {formatCourseLabel(b.course)}
           </p>
         </div>
       ),
@@ -172,13 +183,26 @@ export default function BatchesListPage() {
       />
 
       <Card padding="none">
-        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-[1fr_200px_170px] sm:px-5">
+        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 lg:grid-cols-[1fr_160px_220px_160px] sm:px-5">
           <Input
             aria-label="Search batches"
             placeholder="Search batch name..."
             leftIcon={Search}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+          />
+          <Select
+            aria-label="Filter by medium"
+            value={mediumFilter}
+            onChange={(e) => {
+              setMediumFilter(e.target.value);
+              setCourseFilter('');
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'All mediums' },
+              ...MEDIUM_OPTIONS,
+            ]}
           />
           <Select
             aria-label="Filter by course"
@@ -188,10 +212,10 @@ export default function BatchesListPage() {
               setPage(1);
             }}
             options={[
-              { value: '', label: 'All courses' },
-              ...allCourses.map((c) => ({
+              { value: '', label: `All courses (${filteredCourseOptions.length})` },
+              ...filteredCourseOptions.map((c) => ({
                 value: c.id,
-                label: `${c.name}${c.stream ? ` · ${c.stream}` : ''}`,
+                label: formatCourseLabel(c),
               })),
             ]}
           />
@@ -272,7 +296,7 @@ export default function BatchesListPage() {
             onChange={(e) => setCourseId(e.target.value)}
             options={activeCourses.map((c) => ({
               value: c.id,
-              label: `${c.name}${c.stream ? ` · ${c.stream}` : ''}`,
+              label: formatCourseLabel(c),
             }))}
           />
           <Input

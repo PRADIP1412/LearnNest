@@ -10,6 +10,7 @@ function serializeCourse(course) {
     id: String(course._id),
     name: course.name,
     stream: course.stream || '',
+    medium: course.medium || 'English',
     status: course.status,
     createdAt: course.createdAt,
     updatedAt: course.updatedAt,
@@ -17,7 +18,7 @@ function serializeCourse(course) {
 }
 
 export async function listCourses({ query, user }) {
-  const { page, limit, skip } = parsePagination(query);
+  const { page, limit, skip } = parsePagination(query, { maxLimit: 500 });
   const filter = {};
 
   if (user.role === 'admin') {
@@ -25,15 +26,16 @@ export async function listCourses({ query, user }) {
   } else {
     filter.status = 'active';
   }
+  if (query.medium) filter.medium = query.medium;
 
   if (query.search) {
     const rx = new RegExp(escapeRegex(query.search), 'i');
-    filter.$or = [{ name: rx }, { stream: rx }];
+    filter.$or = [{ name: rx }, { stream: rx }, { medium: rx }];
   }
 
   const [courses, total] = await Promise.all([
     Course.find(filter)
-      .sort({ name: 1, stream: 1 })
+      .sort({ medium: 1, name: 1, stream: 1 })
       .skip(skip)
       .limit(limit)
       .lean(),
@@ -50,6 +52,7 @@ export async function createCourse({ actorId, data }) {
   const course = await Course.create({
     name: data.name,
     stream: data.stream || '',
+    medium: data.medium || 'English',
     status: 'active',
   });
 
@@ -58,7 +61,7 @@ export async function createCourse({ actorId, data }) {
     action: 'course.create',
     entity: 'courses',
     entityId: course._id,
-    after: { name: course.name, stream: course.stream, status: course.status },
+    after: { name: course.name, stream: course.stream, medium: course.medium, status: course.status },
   });
 
   return serializeCourse(course);
@@ -86,6 +89,7 @@ export async function updateCourse({ actorId, courseId, data }) {
   const updates = {};
   if (data.name !== undefined) updates.name = data.name;
   if (data.stream !== undefined) updates.stream = data.stream;
+  if (data.medium !== undefined) updates.medium = data.medium;
   if (data.status !== undefined) updates.status = data.status;
 
   if (!Object.keys(updates).length) {
@@ -110,8 +114,8 @@ export async function updateCourse({ actorId, courseId, data }) {
     action,
     entity: 'courses',
     entityId: existing._id,
-    before: { name: existing.name, stream: existing.stream || '', status: existing.status },
-    after: { name: updated.name, stream: updated.stream || '', status: updated.status },
+    before: { name: existing.name, stream: existing.stream || '', medium: existing.medium || 'English', status: existing.status },
+    after: { name: updated.name, stream: updated.stream || '', medium: updated.medium || 'English', status: updated.status },
     requireDiff: true,
   });
 

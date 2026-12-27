@@ -9,6 +9,7 @@ import {
   useToast,
 } from '../../../components/ui/index.js';
 import {
+  formatCourseLabel,
   useAddRemarkMutation,
   useSubjectsQuery,
 } from '../../academics/api/useAcademics.js';
@@ -37,9 +38,11 @@ function timeToMin(str = '00:00') {
 
 export function TeacherAcademicCard({ user, updateMutation }) {
   const { toast } = useToast();
-  const subjectsQuery = useSubjectsQuery({ limit: 100 });
+  const subjectsQuery = useSubjectsQuery({ limit: 500 });
   const [subjectIds, setSubjectIds] = useState([]);
   const [availability, setAvailability] = useState([]);
+  const [mediumFilter, setMediumFilter] = useState('');
+  const [standardFilter, setStandardFilter] = useState('');
 
   useEffect(() => {
     setSubjectIds(user.teacherProfile?.subjectIds || []);
@@ -47,9 +50,15 @@ export function TeacherAcademicCard({ user, updateMutation }) {
   }, [user]);
 
   const allSubjects = subjectsQuery.data?.subjects || [];
-  const selectableSubjects = allSubjects.filter(
-    (s) => s.status === 'active' || subjectIds.includes(s.id)
-  );
+  const standardOptions = Array.from(
+    new Set(allSubjects.map((s) => s.course?.name).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const selectableSubjects = allSubjects.filter((s) => {
+    if (s.status !== 'active' && !subjectIds.includes(s.id)) return false;
+    if (mediumFilter && (s.course?.medium || 'English') !== mediumFilter) return false;
+    if (standardFilter && s.course?.name !== standardFilter) return false;
+    return true;
+  });
 
   const handleSave = async () => {
     try {
@@ -75,12 +84,35 @@ export function TeacherAcademicCard({ user, updateMutation }) {
       description="Teachers can only be assigned to batch subjects listed here. Availability helps prevent clashes in Section 2.2."
     >
       <div className="space-y-5">
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-text">Qualified Subjects</legend>
+        <fieldset className="space-y-2.5">
+          <legend className="text-sm font-medium text-text">
+            Qualified Subjects ({subjectIds.length} selected)
+          </legend>
+          <div className="grid gap-2 sm:grid-cols-2 max-w-md">
+            <Select
+              aria-label="Filter subjects by medium"
+              value={mediumFilter}
+              onChange={(e) => setMediumFilter(e.target.value)}
+              options={[
+                { value: '', label: 'All mediums' },
+                { value: 'English', label: 'English' },
+                { value: 'Gujarati', label: 'Gujarati' },
+              ]}
+            />
+            <Select
+              aria-label="Filter subjects by standard"
+              value={standardFilter}
+              onChange={(e) => setStandardFilter(e.target.value)}
+              options={[
+                { value: '', label: 'All standards' },
+                ...standardOptions.map((st) => ({ value: st, label: st })),
+              ]}
+            />
+          </div>
           {selectableSubjects.length === 0 ? (
-            <p className="text-sm text-muted">No subjects created yet. Add subjects in Academics first.</p>
+            <p className="text-sm text-muted">No matching subjects. Adjust the filters or add subjects in Academics first.</p>
           ) : (
-            <div className="flex flex-wrap gap-3 pt-1">
+            <div className="flex flex-wrap gap-2.5 pt-1 max-h-64 overflow-y-auto">
               {selectableSubjects.map((s) => (
                 <label
                   key={s.id}
@@ -98,7 +130,7 @@ export function TeacherAcademicCard({ user, updateMutation }) {
                   />
                   <span>
                     {s.name}
-                    {s.course ? ` (${s.course.name})` : ''}
+                    {s.course ? ` (${formatCourseLabel(s.course)})` : ''}
                   </span>
                 </label>
               ))}

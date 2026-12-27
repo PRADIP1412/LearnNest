@@ -13,6 +13,7 @@ node_modules/
 # Uploads and temp files
 uploads/
 **/uploads/
+content/
 tmp/
 *.tmp
 

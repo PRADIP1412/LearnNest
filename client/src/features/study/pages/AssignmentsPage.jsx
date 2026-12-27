@@ -56,8 +56,8 @@ export default function AssignmentsPage() {
   const [files, setFiles] = useState([]);
   const [formErr, setFormErr] = useState('');
 
-  const subjectsQuery = useSubjectsQuery({ limit: 100 }, { enabled: isStaff });
-  const batchesQuery = useBatchesQuery({ status: 'active', limit: 100 }, { enabled: isStaff });
+  const subjectsQuery = useSubjectsQuery({ limit: 500 }, { enabled: isStaff });
+  const batchesQuery = useBatchesQuery({ status: 'active', limit: 500 }, { enabled: isStaff });
   const query = useAssignmentsQuery({ status: isStaff ? statusFilter : undefined, page, limit: 20 });
   const createMut = useCreateAssignments();
 

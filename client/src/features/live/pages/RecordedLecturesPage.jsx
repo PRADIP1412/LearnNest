@@ -44,8 +44,8 @@ export default function RecordedLecturesPage() {
   const [vParts, setVParts] = useState([{ title: 'Part 1', url: '' }]);
   const [formErr, setFormErr] = useState('');
 
-  const subjectsQuery = useSubjectsQuery({ limit: 100 });
-  const batchesQuery = useBatchesQuery({ status: 'active', limit: 100 }, { enabled: isStaff });
+  const subjectsQuery = useSubjectsQuery({ limit: 500 });
+  const batchesQuery = useBatchesQuery({ status: 'active', limit: 500 }, { enabled: isStaff });
 
   const recordingsQuery = useRecordedLectures({
     subjectId,

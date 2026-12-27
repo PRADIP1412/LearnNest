@@ -10,8 +10,8 @@ router.get(
   '/courses',
   asyncHandler(async (_req, res) => {
     const courses = await Course.find({ status: 'active' })
-      .select('name stream')
-      .sort({ name: 1, stream: 1 })
+      .select('name stream medium')
+      .sort({ medium: 1, name: 1, stream: 1 })
       .lean();
     return sendSuccess(
       res,
@@ -19,6 +19,7 @@ router.get(
         id: String(c._id),
         name: c.name,
         stream: c.stream || '',
+        medium: c.medium || 'English',
       }))
     );
   })

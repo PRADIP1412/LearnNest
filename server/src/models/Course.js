@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const { Schema } = mongoose;
 
 export const ARCHIVABLE_STATUSES = ['active', 'archived'];
+export const COURSE_MEDIUMS = ['English', 'Gujarati'];
 
 const courseSchema = new Schema(
   {
@@ -15,6 +16,12 @@ const courseSchema = new Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    medium: {
+      type: String,
+      enum: COURSE_MEDIUMS,
+      default: 'English',
+      required: true,
     },
     status: {
       type: String,
@@ -29,7 +36,7 @@ const courseSchema = new Schema(
 );
 
 courseSchema.index(
-  { name: 1, stream: 1 },
+  { name: 1, stream: 1, medium: 1 },
   { unique: true, collation: { locale: 'en', strength: 2 } }
 );
 

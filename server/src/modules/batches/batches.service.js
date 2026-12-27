@@ -142,6 +142,7 @@ function serializeBatchSummary(batch, { courseMap, subjectMap, teacherMap }) {
           id: String(course._id),
           name: course.name,
           stream: course.stream || '',
+          medium: course.medium || 'English',
           status: course.status,
         }
       : null,
@@ -185,7 +186,7 @@ async function hydrateBatchesMeta(batches = []) {
 
   const [courses, subjects, teachers] = await Promise.all([
     courseIds.length
-      ? Course.find({ _id: { $in: courseIds } }).select('name stream status').lean()
+      ? Course.find({ _id: { $in: courseIds } }).select('name stream medium status').lean()
       : [],
     subjectIds.length
       ? Subject.find({ _id: { $in: subjectIds } }).select('name status courseId').lean()
@@ -203,10 +204,18 @@ async function hydrateBatchesMeta(batches = []) {
 }
 
 export async function listBatches({ query, user }) {
-  const { page, limit, skip } = parsePagination(query);
+  const { page, limit, skip } = parsePagination(query, { maxLimit: 500 });
   const filter = {};
 
-  if (query.courseId) filter.courseId = new mongoose.Types.ObjectId(query.courseId);
+  if (query.courseId) {
+    filter.courseId = new mongoose.Types.ObjectId(query.courseId);
+  } else if (query.medium || query.standard) {
+    const cf = {};
+    if (query.medium) cf.medium = query.medium;
+    if (query.standard) cf.name = new RegExp(`^${escapeRegex(query.standard)}$`, 'i');
+    const cIds = (await Course.find(cf).select('_id').lean()).map((c) => c._id);
+    filter.courseId = { $in: cIds };
+  }
   if (query.academicYear) filter.academicYear = query.academicYear;
   if (query.search) {
     filter.name = new RegExp(escapeRegex(query.search), 'i');

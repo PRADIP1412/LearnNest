@@ -17,6 +17,11 @@ import {
   SYLLABUS_PDF_MAX_BYTES,
   verifyUploadedSyllabusPdf,
 } from '../../utils/cloudinary.js';
+import {
+  deleteStudyFile,
+  getExpiringStudyDownloadUrl,
+  verifyUploadedStudyFile,
+} from '../../services/studyFiles.service.js';
 import { extractSyllabusFromPdfBuffer } from '../../services/syllabusAi.service.js';
 import { assertAiEnabled } from '../../services/ai.service.js';
 import { checkSyllabusItemInUse } from '../../services/syllabusUsage.service.js';
@@ -80,6 +85,7 @@ function serializeCourseRef(courseObj) {
       id: String(courseObj._id),
       name: courseObj.name,
       stream: courseObj.stream || '',
+      medium: courseObj.medium || 'English',
       status: courseObj.status,
     };
   }
@@ -95,6 +101,9 @@ function serializePublishedUnits(units = [], { includeRetired = false } = {}) {
       title: u.title,
       order: u.order ?? 0,
       status: u.status || 'active',
+      hasFile: Boolean(u.file?.publicId),
+      fileName: u.file?.name || '',
+      fileSize: u.file?.size ?? 0,
       topics: [...(u.topics || [])]
         .filter((t) => includeRetired || t.status !== 'retired')
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -106,6 +115,16 @@ function serializePublishedUnits(units = [], { includeRetired = false } = {}) {
           status: t.status || 'active',
         })),
     }));
+}
+
+function serializeSubjectBooks(books = []) {
+  return (books || []).map((b) => ({
+    id: String(b._id),
+    title: b.title,
+    fileName: b.file?.name || 'book.pdf',
+    size: b.file?.size ?? 0,
+    uploadedAt: b.uploadedAt || null,
+  }));
 }
 
 function serializeDraft(draft) {
@@ -171,6 +190,7 @@ function serializeSubjectSummary(subject, { isAdmin = false, canViewSyllabus = f
     version: subject.syllabus?.version ?? 0,
     unitCount: activeUnits.length,
     topicCount: activeTopicCount,
+    bookCount: (subject.books || []).length,
     totalEstimatedClasses,
     canViewSyllabus: Boolean(canViewSyllabus),
     createdAt: subject.createdAt,
@@ -530,10 +550,18 @@ async function computeDiffReport({ subjectId, liveUnits = [], draftUnits = [], s
 }
 
 export async function listSubjects({ query, user }) {
-  const { page, limit, skip } = parsePagination(query);
+  const { page, limit, skip } = parsePagination(query, { maxLimit: 500 });
   const filter = {};
 
-  if (query.courseId) filter.courseId = new mongoose.Types.ObjectId(query.courseId);
+  if (query.courseId) {
+    filter.courseId = new mongoose.Types.ObjectId(query.courseId);
+  } else if (query.medium || query.standard) {
+    const courseFilter = {};
+    if (query.medium) courseFilter.medium = query.medium;
+    if (query.standard) courseFilter.name = new RegExp(`^${escapeRegex(query.standard)}$`, 'i');
+    const matchingCourses = await Course.find(courseFilter).select('_id').lean();
+    filter.courseId = { $in: matchingCourses.map((c) => c._id) };
+  }
   if (user.role === 'admin') {
     if (query.status) filter.status = query.status;
   } else {
@@ -545,13 +573,13 @@ export async function listSubjects({ query, user }) {
 
   const isAdmin = user.role === 'admin';
   const selectFields = isAdmin
-    ? 'courseId name units status syllabus.version revision draft.updatedAt createdAt updatedAt'
-    : 'courseId name units status syllabus.version createdAt updatedAt';
+    ? 'courseId name units books._id status syllabus.version revision draft.updatedAt createdAt updatedAt'
+    : 'courseId name units books._id status syllabus.version createdAt updatedAt';
 
   const [subjects, total, allowedIds] = await Promise.all([
     Subject.find(filter)
       .select(selectFields)
-      .populate('courseId', 'name stream status')
+      .populate('courseId', 'name stream medium status')
       .sort({ name: 1 })
       .skip(skip)
       .limit(limit)
@@ -574,7 +602,7 @@ export async function listSubjects({ query, user }) {
 
 export async function getSubjectById({ subjectId, user }) {
   const isAdmin = user.role === 'admin';
-  const query = Subject.findById(subjectId).populate('courseId', 'name stream status');
+  const query = Subject.findById(subjectId).populate('courseId', 'name stream medium status');
   if (isAdmin) {
     query.select('+draft');
   }
@@ -593,6 +621,7 @@ export async function getSubjectById({ subjectId, user }) {
     name: subject.name,
     status: subject.status,
     units: serializePublishedUnits(subject.units || [], { includeRetired: isAdmin }),
+    books: serializeSubjectBooks(subject.books || []),
     syllabus: {
       version: subject.syllabus?.version ?? 0,
       uploadedAt: subject.syllabus?.uploadedAt || null,
@@ -670,7 +699,7 @@ export async function createSubject({ actorId, data }) {
   });
 
   const populated = await Subject.findById(created._id)
-    .populate('courseId', 'name stream status')
+    .populate('courseId', 'name stream medium status')
     .lean();
   return serializeSubjectSummary(populated, {
     isAdmin: true,
@@ -731,7 +760,7 @@ export async function updateSubject({ actorId, subjectId, data }) {
     { $set: updates },
     { returnDocument: 'after', runValidators: true }
   )
-    .populate('courseId', 'name stream status')
+    .populate('courseId', 'name stream medium status')
     .lean();
 
   const action =
@@ -799,7 +828,7 @@ export async function extractSyllabusDraft({
 
   const subject = await Subject.findById(subjectId)
     .select('+draft')
-    .populate('courseId', 'name stream status')
+    .populate('courseId', 'name stream medium status')
     .lean();
   if (!subject) {
     throw new AppError('Subject not found.', { statusCode: 404, code: 'NOT_FOUND' });
@@ -940,24 +969,39 @@ export async function saveSyllabusDraft({ actorId, subjectId, expectedRevision, 
     throw new AppError('Subject not found.', { statusCode: 404, code: 'NOT_FOUND' });
   }
 
-  const normalizedDraftUnits = units.map((u, uIdx) => ({
-    _id: u._id ? new mongoose.Types.ObjectId(u._id) : new mongoose.Types.ObjectId(),
-    mappedFromId: u.mappedFromId ? new mongoose.Types.ObjectId(u.mappedFromId) : null,
-    title: u.title,
-    order: u.order ?? uIdx,
-    printedHours: u.printedHours ?? null,
-    status: 'active',
-    topics: (u.topics || []).map((t, tIdx) => ({
-      _id: t._id ? new mongoose.Types.ObjectId(t._id) : new mongoose.Types.ObjectId(),
-      mappedFromId: t.mappedFromId ? new mongoose.Types.ObjectId(t.mappedFromId) : null,
-      name: t.name,
-      order: t.order ?? tIdx,
-      estimatedClasses: t.estimatedClasses ?? 1,
-      printedHours: t.printedHours ?? null,
-      isSuggestion: Boolean(t.isSuggestion),
+  const prevDraftUnitsById = new Map((existing.draft?.units || []).map((du) => [String(du._id), du]));
+  const liveUnitsById = new Map((existing.units || []).map((lu) => [String(lu._id), lu]));
+
+  const normalizedDraftUnits = units.map((u, uIdx) => {
+    const uid = u._id ? String(u._id) : null;
+    const mappedId = u.mappedFromId ? String(u.mappedFromId) : null;
+    // Addition #2: Preserve unit PDFs across draft edits, merges, and splits!
+    const preservedFile =
+      (uid && prevDraftUnitsById.get(uid)?.file) ||
+      (mappedId && prevDraftUnitsById.get(mappedId)?.file) ||
+      (mappedId && liveUnitsById.get(mappedId)?.file) ||
+      (uid && liveUnitsById.get(uid)?.file) ||
+      null;
+    return {
+      _id: u._id ? new mongoose.Types.ObjectId(u._id) : new mongoose.Types.ObjectId(),
+      mappedFromId: u.mappedFromId ? new mongoose.Types.ObjectId(u.mappedFromId) : null,
+      title: u.title,
+      order: u.order ?? uIdx,
+      printedHours: u.printedHours ?? null,
+      file: preservedFile,
       status: 'active',
-    })),
-  }));
+      topics: (u.topics || []).map((t, tIdx) => ({
+        _id: t._id ? new mongoose.Types.ObjectId(t._id) : new mongoose.Types.ObjectId(),
+        mappedFromId: t.mappedFromId ? new mongoose.Types.ObjectId(t.mappedFromId) : null,
+        name: t.name,
+        order: t.order ?? tIdx,
+        estimatedClasses: t.estimatedClasses ?? 1,
+        printedHours: t.printedHours ?? null,
+        isSuggestion: Boolean(t.isSuggestion),
+        status: 'active',
+      })),
+    };
+  });
 
   const prevDraft = existing.draft || {};
   const nextDraft = {
@@ -1096,6 +1140,8 @@ export async function confirmSyllabusDraft({
       _id: unitId,
       title: normalizeDisplayName(ru.draftUnit.title),
       order: ru.order,
+      // Addition #2: NEVER lose a unit PDF on publish, merge, split, or re-upload!
+      file: ru.draftUnit.file || ru.matchedLiveUnit?.file || null,
       status: 'active', // Returning retired units are reactivated with the SAME _id!
       topics: nextTopics,
     });
@@ -1143,11 +1189,13 @@ export async function confirmSyllabusDraft({
         subjectId: subject._id,
         unitId: lu._id,
       });
-      if (unitUsage.inUse || unmatchedTopicsToRetire.length > 0) {
+      const hasUnitFile = Boolean(lu.file?.publicId);
+      if (unitUsage.inUse || unmatchedTopicsToRetire.length > 0 || hasUnitFile) {
         nextUnits.push({
           _id: lu._id,
           title: lu.title,
           order: nextUnits.length,
+          file: lu.file || null,
           status: 'retired',
           topics: unmatchedTopicsToRetire,
         });
@@ -1179,7 +1227,7 @@ export async function confirmSyllabusDraft({
     },
     { returnDocument: 'after' }
   )
-    .populate('courseId', 'name stream status')
+    .populate('courseId', 'name stream medium status')
     .lean();
 
   if (!updated) {
@@ -1247,4 +1295,92 @@ export async function discardSyllabusDraft({ actorId, subjectId, deps = {} }) {
   });
 
   return { discarded: true, revision: updated.revision };
+}
+
+/**
+ * Returns a short-lived signed download URL for a specific unit's private PDF.
+ * Same access rules as published syllabus: admin, subject teachers, taking students, their parents.
+ */
+export async function getSubjectUnitFileUrl({ subjectId, unitId, user }) {
+  const subject = await Subject.findById(subjectId)
+    .populate('courseId', 'name stream medium status')
+    .lean();
+  if (!subject) throw new AppError('Subject not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  await assertCanViewSubjectSyllabus({ subject, user });
+
+  const unit = (subject.units || []).find((u) => String(u._id) === String(unitId));
+  if (!unit || !unit.file?.publicId) {
+    throw new AppError('Unit PDF not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  return getExpiringStudyDownloadUrl(unit.file, { attachment: true, ttlSec: 120 });
+}
+
+/**
+ * Returns a short-lived signed download URL for a subject book PDF.
+ * Same access rules as published syllabus: admin, subject teachers, taking students, their parents.
+ */
+export async function getSubjectBookFileUrl({ subjectId, bookId, user }) {
+  const subject = await Subject.findById(subjectId)
+    .populate('courseId', 'name stream medium status')
+    .lean();
+  if (!subject) throw new AppError('Subject not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  await assertCanViewSubjectSyllabus({ subject, user });
+
+  const book = (subject.books || []).find((b) => String(b._id) === String(bookId));
+  if (!book || !book.file?.publicId) {
+    throw new AppError('Subject book not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  return getExpiringStudyDownloadUrl(book.file, { attachment: true, ttlSec: 120 });
+}
+
+export async function addSubjectBook({ actorId, subjectId, title, publicId, fileName }) {
+  const subject = await Subject.findById(subjectId).lean();
+  if (!subject) throw new AppError('Subject not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  const verifiedFile = await verifyUploadedStudyFile({
+    publicId,
+    userId: subjectId,
+    scope: 'book',
+    originalName: fileName || `${title}.pdf`,
+  });
+  const bookDoc = {
+    _id: new mongoose.Types.ObjectId(),
+    title: normalizeDisplayName(title),
+    file: verifiedFile,
+    uploadedBy: actorId,
+    uploadedAt: new Date(),
+  };
+  await Subject.updateOne({ _id: subject._id }, { $push: { books: bookDoc } });
+  await recordActivity({
+    actorId,
+    action: 'subject.book_add',
+    entity: 'subjects',
+    entityId: subject._id,
+    after: { bookTitle: bookDoc.title },
+  });
+  return {
+    id: String(bookDoc._id),
+    title: bookDoc.title,
+    fileName: verifiedFile.name,
+    size: verifiedFile.size,
+    uploadedAt: bookDoc.uploadedAt,
+  };
+}
+
+export async function deleteSubjectBook({ actorId, subjectId, bookId }) {
+  const subject = await Subject.findById(subjectId).lean();
+  if (!subject) throw new AppError('Subject not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  const book = (subject.books || []).find((b) => String(b._id) === String(bookId));
+  if (!book) throw new AppError('Subject book not found.', { statusCode: 404, code: 'NOT_FOUND' });
+
+  await Subject.updateOne({ _id: subject._id }, { $pull: { books: { _id: book._id } } });
+  // Delete file ONLY after DB update succeeds!
+  await deleteStudyFile(book.file);
+  await recordActivity({
+    actorId,
+    action: 'subject.book_delete',
+    entity: 'subjects',
+    entityId: subject._id,
+    before: { bookTitle: book.title },
+  });
+  return { id: String(book._id), deleted: true };
 }

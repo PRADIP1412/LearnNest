@@ -36,7 +36,7 @@ export default function CalendarPage() {
   const [kindFilter, setKindFilter] = useState('');
 
   const eventsQuery = useEventsQuery({ limit: 100, kind: kindFilter || undefined });
-  const batchesQuery = useBatchesQuery({ limit: 100, status: 'active' });
+  const batchesQuery = useBatchesQuery({ limit: 500, status: 'active' });
   const createEvent = useCreateEventMutation();
   const updateEvent = useUpdateEventMutation();
   const deleteEvent = useDeleteEventMutation();

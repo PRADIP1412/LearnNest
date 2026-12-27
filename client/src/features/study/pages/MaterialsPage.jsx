@@ -45,8 +45,8 @@ export default function MaterialsPage() {
   const [mFiles, setMFiles] = useState([]);
   const [formErr, setFormErr] = useState('');
 
-  const subjectsQuery = useSubjectsQuery({ limit: 100 });
-  const batchesQuery = useBatchesQuery({ status: 'active', limit: 100 }, { enabled: isStaff });
+  const subjectsQuery = useSubjectsQuery({ limit: 500 });
+  const batchesQuery = useBatchesQuery({ status: 'active', limit: 500 }, { enabled: isStaff });
   const materialsQuery = useMaterialsQuery({ search, subjectId, kind, page, limit: 20 });
 
   const createMut = useCreateMaterial();

@@ -35,17 +35,19 @@ One document for the institute. (features K, E3)
 - Indexes: key unique (single document)
 
 ### courses
-Standard with stream. (features D1)
-- Fields: name* (Class 11, 2-60 chars), stream (Science, 2-60 chars or empty), status active|archived
-- Indexes: name + stream unique (case-insensitive collation en/strength 2)
+Standard with stream and medium. (features D1)
+- Fields: name* (Class 11, 2-60 chars), stream (Science, 2-60 chars or empty), medium* (`English` | `Gujarati`, default `English`), status active|archived
+- Indexes: name + stream + medium unique (case-insensitive collation en/strength 2)
 
 ### subjects
-Subjects and structured smart syllabus. (features D1, I)
-- Fields: courseId*, name* (2-60 chars), status active|archived, revision (optimistic concurrency)
-- units: [{_id, title (2-200 chars), order, status active|retired, topics [{_id, name (2-200 chars), order, estimatedClasses 1-100, status active|retired}]}]
+Subjects, structured smart syllabus, per-unit PDFs, and subject books. (features D1, I)
+- Fields: courseId*, name* (2-60 chars, supports Unicode letters + combining vowel marks/matras for Gujarati/Hindi), status active|archived, revision (optimistic concurrency)
+- units: [{_id, title (2-200 chars), order, status active|retired, file (optional private PDF), topics [{_id, name (2-200 chars), order, estimatedClasses 1-100, status active|retired}]}]
+- books: [{_id, title, file (private PDF), uploadedBy, uploadedAt}]
 - syllabus: {file, version, uploadedAt, uploadedBy}
-- draft (admin only, select:false): {units, sourceFile, extractionMeta, baseRevision, updatedBy, updatedAt}
+- draft (admin only, select:false): {units (preserving unit `file`), sourceFile, extractionMeta, baseRevision, updatedBy, updatedAt}
 - Indexes: courseId + name unique (case-insensitive collation en/strength 2)
+- Cloudinary storage prefix: `learnnest/<dbName>/...` (legacy unprefixed `learnnest/...` stays readable; orphan cleanup deletes strictly inside own DB prefix and treats `syllabus.file`, `draft.sourceFile`, `units[].file`, `draft.units[].file`, and `books[].file` as referenced)
 
 ### batches
 Batch, teachers, effective-dated timetable, backfill coverage and target dates. (features C, D)

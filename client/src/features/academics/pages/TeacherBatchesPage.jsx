@@ -12,7 +12,7 @@ import {
 import { useBatchesQuery } from '../api/useAcademics.js';
 
 export default function TeacherBatchesPage() {
-  const query = useBatchesQuery({ limit: 50 });
+  const query = useBatchesQuery({ limit: 500 });
   const batches = query.data?.batches || [];
 
   const columns = [

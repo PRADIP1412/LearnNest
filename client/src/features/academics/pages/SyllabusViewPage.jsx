@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Download,
   ExternalLink,
   FileText,
 } from 'lucide-react';
@@ -17,14 +18,46 @@ import {
   ErrorState,
   PageHeader,
   Skeleton,
+  useToast,
 } from '../../../components/ui/index.js';
-import { useSubjectQuery } from '../api/useAcademics.js';
+import {
+  fetchBookFileUrl,
+  fetchUnitFileUrl,
+  formatCourseLabel,
+  useSubjectQuery,
+} from '../api/useAcademics.js';
 
 export default function SyllabusViewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { toast } = useToast();
   const query = useSubjectQuery(id);
   const [collapsed, setCollapsed] = useState({});
+  const [openingId, setOpeningId] = useState('');
+
+  const handleOpenUnitPdf = async (unitId) => {
+    setOpeningId(`unit:${unitId}`);
+    try {
+      const data = await fetchUnitFileUrl(id, unitId);
+      if (data?.url) window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast({ tone: 'error', title: 'Could not open unit PDF', message: err?.message });
+    } finally {
+      setOpeningId('');
+    }
+  };
+
+  const handleOpenBookPdf = async (bookId) => {
+    setOpeningId(`book:${bookId}`);
+    try {
+      const data = await fetchBookFileUrl(id, bookId);
+      if (data?.url) window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast({ tone: 'error', title: 'Could not open book PDF', message: err?.message });
+    } finally {
+      setOpeningId('');
+    }
+  };
 
   if (query.isPending) {
     return (
@@ -48,6 +81,7 @@ export default function SyllabusViewPage() {
 
   const subject = query.data;
   const units = (subject.units || []).filter((u) => u.status !== 'retired');
+  const books = subject.books || [];
   const totalTopics = units.reduce(
     (sum, u) => sum + (u.topics || []).filter((t) => t.status !== 'retired').length,
     0
@@ -70,9 +104,7 @@ export default function SyllabusViewPage() {
       <PageHeader
         title={`${subject.name} Syllabus`}
         description={
-          subject.course
-            ? `${subject.course.name}${subject.course.stream ? ` · ${subject.course.stream}` : ''}`
-            : 'Published curriculum'
+          subject.course ? formatCourseLabel(subject.course) : 'Published curriculum'
         }
         badge={
           <Badge variant="primary">
@@ -120,6 +152,43 @@ export default function SyllabusViewPage() {
         </Card>
       </div>
 
+      {books.length > 0 && (
+        <Card
+          title="Subject Books"
+          description="Reference textbooks and full-subject PDFs."
+        >
+          <ul className="divide-y divide-border">
+            {books.map((book) => (
+              <li
+                key={book.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BookOpen className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-text break-words">{book.title}</p>
+                    {book.size > 0 && (
+                      <p className="text-xs text-muted">
+                        {(book.size / (1024 * 1024)).toFixed(2)} MB PDF
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={Download}
+                  loading={openingId === `book:${book.id}`}
+                  onClick={() => handleOpenBookPdf(book.id)}
+                >
+                  Open Book PDF
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {units.length === 0 ? (
         <Card>
           <EmptyState
@@ -140,13 +209,13 @@ export default function SyllabusViewPage() {
 
             return (
               <Card key={unit._id} padding="none">
-                <button
-                  type="button"
-                  onClick={() => toggleUnit(unit._id)}
-                  aria-expanded={isOpen}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-bg/70 transition-colors cursor-pointer sm:px-5"
-                >
-                  <div className="flex items-start gap-2.5 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
+                  <button
+                    type="button"
+                    onClick={() => toggleUnit(unit._id)}
+                    aria-expanded={isOpen}
+                    className="flex flex-1 min-w-0 items-start gap-2.5 text-left hover:opacity-80 transition-opacity cursor-pointer"
+                  >
                     {isOpen ? (
                       <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                     ) : (
@@ -160,8 +229,19 @@ export default function SyllabusViewPage() {
                         {activeTopics.length} {activeTopics.length === 1 ? 'topic' : 'topics'} · {unitClasses} est. classes
                       </p>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                  {unit.hasFile && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      leftIcon={FileText}
+                      loading={openingId === `unit:${unit._id}`}
+                      onClick={() => handleOpenUnitPdf(unit._id)}
+                    >
+                      Unit PDF
+                    </Button>
+                  )}
+                </div>
 
                 {isOpen && (
                   <ul className="divide-y divide-border border-t border-border">

@@ -22,6 +22,14 @@ function clean(params = {}) {
   );
 }
 
+export function formatCourseLabel(course) {
+  if (!course) return '—';
+  const parts = [course.name];
+  if (course.stream) parts.push(course.stream);
+  if (course.medium) parts.push(course.medium);
+  return parts.join(' · ');
+}
+
 export function useCoursesQuery(params = {}, { enabled = true } = {}) {
   return useQuery({
     queryKey: academicsKeys.courseList(params),
@@ -288,6 +296,40 @@ export function useDiscardSyllabusDraftMutation(id) {
       );
       qc.removeQueries({ queryKey: academicsKeys.syllabusCompare(id) });
       qc.invalidateQueries({ queryKey: academicsKeys.subjectDetail(id) });
+      qc.invalidateQueries({ queryKey: academicsKeys.subjects });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+export async function fetchUnitFileUrl(subjectId, unitId) {
+  return (await apiClient.get(`/subjects/${subjectId}/units/${unitId}/file`)).data;
+}
+
+export async function fetchBookFileUrl(subjectId, bookId) {
+  return (await apiClient.get(`/subjects/${subjectId}/books/${bookId}/file`)).data;
+}
+
+export function useAddSubjectBookMutation(subjectId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) =>
+      (await apiClient.post(`/subjects/${subjectId}/books`, payload)).data.book,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: academicsKeys.subjectDetail(subjectId) });
+      qc.invalidateQueries({ queryKey: academicsKeys.subjects });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+export function useDeleteSubjectBookMutation(subjectId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (bookId) =>
+      (await apiClient.delete(`/subjects/${subjectId}/books/${bookId}`)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: academicsKeys.subjectDetail(subjectId) });
       qc.invalidateQueries({ queryKey: academicsKeys.subjects });
       qc.invalidateQueries({ queryKey: activityLogsKeys.all });
     },

@@ -44,6 +44,10 @@ const unitSchema = new Schema(
       default: 0,
       min: 0,
     },
+    file: {
+      type: fileSubSchema,
+      default: null,
+    },
     status: {
       type: String,
       enum: SYLLABUS_ITEM_STATUSES,
@@ -53,6 +57,16 @@ const unitSchema = new Schema(
       type: [topicSchema],
       default: [],
     },
+  },
+  { _id: true }
+);
+
+const subjectBookSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 200 },
+    file: { type: fileSubSchema, required: true },
+    uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    uploadedAt: { type: Date, default: Date.now },
   },
   { _id: true }
 );
@@ -78,6 +92,7 @@ const draftUnitSchema = new Schema(
     title: { type: String, required: true, trim: true },
     order: { type: Number, default: 0, min: 0 },
     printedHours: { type: Number, min: 0, default: null },
+    file: { type: fileSubSchema, default: null },
     status: { type: String, enum: SYLLABUS_ITEM_STATUSES, default: 'active' },
     topics: { type: [draftTopicSchema], default: [] },
   },
@@ -135,6 +150,10 @@ const subjectSchema = new Schema(
     },
     units: {
       type: [unitSchema],
+      default: [],
+    },
+    books: {
+      type: [subjectBookSchema],
       default: [],
     },
     syllabus: {

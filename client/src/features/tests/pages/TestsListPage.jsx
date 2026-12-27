@@ -83,8 +83,8 @@ export default function TestsListPage() {
   const [page, setPage] = useState(1);
 
   const testsQ = useTests({ page, limit: 20, kind: kindFilter });
-  const subjectsQ = useSubjectsQuery({ limit: 100 }, { enabled: isStaff });
-  const batchesQ = useBatchesQuery({ limit: 100, status: 'active' }, { enabled: isStaff });
+  const subjectsQ = useSubjectsQuery({ limit: 500 }, { enabled: isStaff });
+  const batchesQ = useBatchesQuery({ limit: 500, status: 'active' }, { enabled: isStaff });
 
   const subjects = subjectsQ.data?.subjects || [];
   const batches = batchesQ.data?.batches || [];

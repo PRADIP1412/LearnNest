@@ -81,7 +81,7 @@ export default function PerformancePage() {
   const [batchId, setBatchId] = useState('');
   const [downloading, setDownloading] = useState(false);
 
-  const batchesQ = useBatchesQuery({ status: 'active', limit: 100 }, { enabled: isStaff });
+  const batchesQ = useBatchesQuery({ status: 'active', limit: 500 }, { enabled: isStaff });
   const batches = batchesQ.data?.batches || [];
 
   const perfQ = usePerformance({

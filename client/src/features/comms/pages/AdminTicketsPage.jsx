@@ -52,7 +52,7 @@ export default function AdminTicketsPage() {
     status,
     duplicateOnly: kind === 'admission' && duplicateOnly,
   });
-  const batchesQuery = useBatchesQuery();
+  const batchesQuery = useBatchesQuery({ limit: 500 });
   const batches = batchesQuery.data?.batches || [];
 
   const replyMut = useReplyTicketMutation();

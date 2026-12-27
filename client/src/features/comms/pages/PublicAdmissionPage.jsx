@@ -147,7 +147,7 @@ export default function PublicAdmissionPage() {
                 { value: '', label: loadingCourses ? 'Loading courses...' : 'Choose a course' },
                 ...courses.map((c) => ({
                   value: c.id,
-                  label: `${c.name}${c.stream ? ` (${c.stream})` : ''}`,
+                  label: [c.name, c.stream, c.medium].filter(Boolean).join(' · '),
                 })),
               ]}
             />

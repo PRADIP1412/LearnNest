@@ -60,7 +60,7 @@ export default function AnnouncementsPage() {
     search,
   });
   const detailQuery = useAnnouncementDetailQuery(highlightId);
-  const batchesQuery = useBatchesQuery({}, { enabled: isStaff });
+  const batchesQuery = useBatchesQuery({ limit: 500 }, { enabled: isStaff });
   const batches = batchesQuery.data?.batches || [];
 
   const createMut = useCreateAnnouncementMutation();

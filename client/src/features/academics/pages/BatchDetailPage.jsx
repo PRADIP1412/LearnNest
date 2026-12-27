@@ -65,7 +65,7 @@ export default function BatchDetailPage() {
 
   const teachersQuery = useUsersQuery({ role: 'teacher', status: 'active', limit: 100 });
   const studentsListQuery = useUsersQuery({ role: 'student', status: 'active', limit: 100 });
-  const allBatchesQuery = useBatchesQuery({ status: 'active', limit: 100 });
+  const allBatchesQuery = useBatchesQuery({ status: 'active', limit: 500 });
   const historyQuery = useEnrollmentsQuery(
     { batchId: id, limit: 50 },
     { enabled: activeTab === 'history' }

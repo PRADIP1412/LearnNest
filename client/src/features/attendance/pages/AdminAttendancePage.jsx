@@ -30,7 +30,7 @@ export default function AdminAttendancePage() {
   const [activeTab, setActiveTab] = useState('classes');
   const [batchId, setBatchId] = useState('');
 
-  const batchesQuery = useBatchesQuery({ limit: 100 });
+  const batchesQuery = useBatchesQuery({ limit: 500 });
   const lecturesQuery = useLecturesQuery(
     { batchId, toDate: todayIST, limit: 50 },
     { enabled: activeTab === 'classes' }

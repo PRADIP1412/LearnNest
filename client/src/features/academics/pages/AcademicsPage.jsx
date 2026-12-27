@@ -25,6 +25,7 @@ import {
   useToast,
 } from '../../../components/ui/index.js';
 import {
+  formatCourseLabel,
   useCoursesQuery,
   useCreateCourseMutation,
   useCreateSubjectMutation,
@@ -32,6 +33,11 @@ import {
   useUpdateCourseMutation,
   useUpdateSubjectMutation,
 } from '../api/useAcademics.js';
+
+const MEDIUM_OPTIONS = [
+  { value: 'English', label: 'English' },
+  { value: 'Gujarati', label: 'Gujarati' },
+];
 
 const TABS = [
   { value: 'courses', label: 'Courses' },
@@ -42,12 +48,16 @@ export default function AcademicsPage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('courses');
   const [statusFilter, setStatusFilter] = useState('');
+  const [mediumFilter, setMediumFilter] = useState('');
+  const [standardFilter, setStandardFilter] = useState('');
   const [courseFilter, setCourseFilter] = useState('');
 
-  const coursesQuery = useCoursesQuery({ limit: 100 });
+  const coursesQuery = useCoursesQuery({ limit: 500 });
   const subjectsQuery = useSubjectsQuery({
-    limit: 100,
+    limit: 500,
     courseId: courseFilter || undefined,
+    medium: courseFilter ? undefined : mediumFilter || undefined,
+    standard: courseFilter ? undefined : standardFilter || undefined,
     status: statusFilter || undefined,
   });
 
@@ -60,6 +70,7 @@ export default function AcademicsPage() {
   const [courseModal, setCourseModal] = useState(null);
   const [courseName, setCourseName] = useState('');
   const [courseStream, setCourseStream] = useState('');
+  const [courseMedium, setCourseMedium] = useState('English');
 
   // Subject modal state
   const [subjectModal, setSubjectModal] = useState(null);
@@ -71,20 +82,33 @@ export default function AcademicsPage() {
 
   const allCourses = coursesQuery.data?.courses || [];
   const activeCourses = allCourses.filter((c) => c.status === 'active');
-  const filteredCourses = statusFilter
-    ? allCourses.filter((c) => c.status === statusFilter)
-    : allCourses;
+  const standardOptions = Array.from(new Set(allCourses.map((c) => c.name))).sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true })
+  );
+  const filteredCourseOptions = allCourses.filter((c) => {
+    if (mediumFilter && (c.medium || 'English') !== mediumFilter) return false;
+    if (standardFilter && c.name !== standardFilter) return false;
+    return true;
+  });
+  const filteredCourses = allCourses.filter((c) => {
+    if (statusFilter && c.status !== statusFilter) return false;
+    if (mediumFilter && (c.medium || 'English') !== mediumFilter) return false;
+    if (standardFilter && c.name !== standardFilter) return false;
+    return true;
+  });
   const subjects = subjectsQuery.data?.subjects || [];
 
   const openCreateCourse = () => {
     setCourseName('');
     setCourseStream('');
+    setCourseMedium(mediumFilter || 'English');
     setCourseModal({ mode: 'create' });
   };
 
   const openEditCourse = (item) => {
     setCourseName(item.name);
     setCourseStream(item.stream || '');
+    setCourseMedium(item.medium || 'English');
     setCourseModal({ mode: 'edit', item });
   };
 
@@ -92,13 +116,18 @@ export default function AcademicsPage() {
     e.preventDefault();
     try {
       if (courseModal.mode === 'create') {
-        await createCourse.mutateAsync({ name: courseName.trim(), stream: courseStream.trim() });
+        await createCourse.mutateAsync({
+          name: courseName.trim(),
+          stream: courseStream.trim(),
+          medium: courseMedium,
+        });
         toast({ tone: 'success', title: 'Course created' });
       } else {
         await updateCourse.mutateAsync({
           id: courseModal.item.id,
           name: courseName.trim(),
           stream: courseStream.trim(),
+          medium: courseMedium,
         });
         toast({ tone: 'success', title: 'Course updated' });
       }
@@ -165,6 +194,15 @@ export default function AcademicsPage() {
     { key: 'name', label: 'Course' },
     { key: 'stream', label: 'Stream', render: (c) => c.stream || '—' },
     {
+      key: 'medium',
+      label: 'Medium',
+      render: (c) => (
+        <Badge variant={(c.medium || 'English') === 'Gujarati' ? 'accent' : 'primary'}>
+          {c.medium || 'English'}
+        </Badge>
+      ),
+    },
+    {
       key: 'status',
       label: 'Status',
       render: (c) => (
@@ -215,8 +253,7 @@ export default function AcademicsPage() {
     {
       key: 'course',
       label: 'Course',
-      render: (s) =>
-        s.course ? `${s.course.name}${s.course.stream ? ` · ${s.course.stream}` : ''}` : '—',
+      render: (s) => formatCourseLabel(s.course),
     },
     {
       key: 'syllabus',
@@ -224,6 +261,7 @@ export default function AcademicsPage() {
       render: (s) => (
         <span className="text-sm text-muted">
           {s.unitCount ?? 0} units · {s.topicCount ?? 0} topics
+          {s.bookCount > 0 ? ` · ${s.bookCount} book${s.bookCount === 1 ? '' : 's'}` : ''}
           {s.version > 0 ? ` · v${s.version}` : ''}
         </span>
       ),
@@ -302,7 +340,31 @@ export default function AcademicsPage() {
           />
         </div>
 
-        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-[200px_220px] sm:px-5">
+        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 lg:grid-cols-4 sm:px-5">
+          <Select
+            aria-label="Filter by medium"
+            value={mediumFilter}
+            onChange={(e) => {
+              setMediumFilter(e.target.value);
+              setCourseFilter('');
+            }}
+            options={[
+              { value: '', label: 'All mediums' },
+              ...MEDIUM_OPTIONS,
+            ]}
+          />
+          <Select
+            aria-label="Filter by standard"
+            value={standardFilter}
+            onChange={(e) => {
+              setStandardFilter(e.target.value);
+              setCourseFilter('');
+            }}
+            options={[
+              { value: '', label: 'All standards' },
+              ...standardOptions.map((st) => ({ value: st, label: st })),
+            ]}
+          />
           <Select
             aria-label="Filter by status"
             value={statusFilter}
@@ -319,10 +381,10 @@ export default function AcademicsPage() {
               value={courseFilter}
               onChange={(e) => setCourseFilter(e.target.value)}
               options={[
-                { value: '', label: 'All courses' },
-                ...allCourses.map((c) => ({
+                { value: '', label: `All courses (${filteredCourseOptions.length})` },
+                ...filteredCourseOptions.map((c) => ({
                   value: c.id,
-                  label: `${c.name}${c.stream ? ` · ${c.stream}` : ''}`,
+                  label: formatCourseLabel(c),
                 })),
               ]}
             />
@@ -407,6 +469,13 @@ export default function AcademicsPage() {
             value={courseStream}
             onChange={(e) => setCourseStream(e.target.value)}
           />
+          <Select
+            label="Medium"
+            required
+            value={courseMedium}
+            onChange={(e) => setCourseMedium(e.target.value)}
+            options={MEDIUM_OPTIONS}
+          />
         </form>
       </Modal>
 
@@ -439,7 +508,7 @@ export default function AcademicsPage() {
               onChange={(e) => setSubjectCourseId(e.target.value)}
               options={activeCourses.map((c) => ({
                 value: c.id,
-                label: `${c.name}${c.stream ? ` · ${c.stream}` : ''}`,
+                label: formatCourseLabel(c),
               }))}
             />
           )}

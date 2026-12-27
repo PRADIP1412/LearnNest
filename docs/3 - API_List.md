@@ -43,8 +43,10 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
-| GET POST /courses, PATCH /courses/:id | A writes; All read | Archive blocked while batches are active | D1 |
-| GET POST /subjects, GET PATCH /subjects/:id | A writes; GET /:id scoped to A, teachers of subject, taking students, their parents | Summary list never leaks draft/units; syllabus read requires access; published PDF short-lived link allowed for authorised viewers | D1 |
+| GET POST /courses, PATCH /courses/:id | A writes; All read | Supports `medium` filter & `limit` up to 500; unique by `name + stream + medium`; archive blocked while batches are active | D1 |
+| GET POST /subjects, GET PATCH /subjects/:id | A writes; GET /:id scoped to A, teachers of subject, taking students, their parents | Supports `medium`, `standard`, and `limit` up to 500; summary list never leaks draft/units; syllabus read requires access; published PDF, unit PDFs, and books use short-lived links | D1 |
+| GET /subjects/:id/units/:unitId/file | A, teachers of subject, taking students, their parents | Short-lived signed URL for a unit's private PDF | D1 |
+| GET /subjects/:id/books/:bookId/file, POST /subjects/:id/books, DELETE /subjects/:id/books/:bookId | GET: same syllabus viewers; POST/DELETE: A | Subject-level reference books (private PDFs, max 10 MB; delete removes DB ref before asset cleanup) | D1 |
 | POST /subjects/:id/syllabus/extract | A | PDF only, max 10 MB, Gemini extraction saved as draft only; handles timeout, 503 retry, daily limit, unreadable | D1,I |
 | PUT /subjects/:id/syllabus/draft | A | Saves draft edits (add/edit/delete/reorder/merge/split/rename-map); optimistic `revision` (`409` if stale) | D1 |
 | GET /subjects/:id/syllabus/compare | A | Diffs draft vs live (added/changed/removed, `inUse`, affected batches) | D1 |
@@ -141,7 +143,7 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | POST /tickets | Public (inquiry/admission), All (complaint/feedback) | Rate limit (5/15m) + honeypot; never reveals account existence; public ack email 1/addr/day never echoing message; complaints strictly sender & admin | A6,H7 |
 | GET /tickets, GET /tickets/:id, POST /tickets/:id/replies, PATCH /tickets/:id | A; users see own | Teachers never see others' complaints (incl. about teachers); admin sees duplicate-pending & existing student/parent flags | A6,H7 |
 | POST /tickets/:id/approve, POST /tickets/:id/reject | A | Single tx: conditional claim (409 double approve), refuses archived course, reuses duplicate-student & existing-parent checks, records consent, optional batch enrol w/ atomic capacity rollback, student-no-email sends creds to parent, temp passwords never logged | A6 |
-| GET /public/courses | Public | Active course `{id, name, stream}` list for online admission form | A6 |
+| GET /public/courses | Public | Active course `{id, name, stream, medium}` list for online admission form | A6 |
 
 ## 8. Fees
 

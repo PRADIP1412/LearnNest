@@ -48,7 +48,7 @@ export default function DoubtsPage() {
   const [progress, setProgress] = useState(0);
   const [sourceRef, setSourceRef] = useState(null);
 
-  const subjectsQ = useSubjectsQuery({ limit: 100 });
+  const subjectsQ = useSubjectsQuery({ limit: 500 });
   const subjects = subjectsQ.data?.subjects || [];
   const subjDetailQ = useSubjectQuery(subjectId, { enabled: Boolean(subjectId && askOpen) });
 

@@ -54,7 +54,7 @@ export default function QuestionBankPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const subjectsQ = useSubjectsQuery({ limit: 100 });
+  const subjectsQ = useSubjectsQuery({ limit: 500 });
   const subjects = subjectsQ.data?.subjects || [];
 
   const { data: aiStatus } = useAiStatusQuery();

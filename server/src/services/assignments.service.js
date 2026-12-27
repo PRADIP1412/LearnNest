@@ -1025,13 +1025,14 @@ export async function runAssignmentReminderSweep(now = getNow()) {
  * Cleans up orphaned private study/submission uploads older than 24 hours.
  */
 export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
-  const [mats, asgns, subs, questions, doubts, messages] = await Promise.all([
+  const [mats, asgns, subs, questions, doubts, messages, subjects] = await Promise.all([
     Material.find({}).select('files.publicId').lean(),
     Assignment.find({}).select('files.publicId').lean(),
     Submission.find({}).select('files.publicId').lean(),
     Question.find({ 'image.publicId': { $exists: true } }).select('image.publicId').lean(),
     Doubt.find({}).select('images.publicId replies.file.publicId').lean(),
     Message.find({}).select('+deletedFileBackup file.publicId').lean(),
+    Subject.find({}).select('+draft syllabus.file.publicId units.file.publicId books.file.publicId').lean(),
   ]);
   const referenced = new Set();
   for (const doc of [...mats, ...asgns, ...subs]) {
@@ -1053,6 +1054,20 @@ export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
   for (const m of messages) {
     if (m?.file?.publicId) referenced.add(m.file.publicId);
     if (m?.deletedFileBackup?.publicId) referenced.add(m.deletedFileBackup.publicId);
+  }
+  // Addition #2: ALWAYS treat syllabus files, unit files, draft unit files, draft sourceFile, and subject books as referenced!
+  for (const s of subjects) {
+    if (s?.syllabus?.file?.publicId) referenced.add(s.syllabus.file.publicId);
+    if (s?.draft?.sourceFile?.publicId) referenced.add(s.draft.sourceFile.publicId);
+    for (const u of s.units || []) {
+      if (u?.file?.publicId) referenced.add(u.file.publicId);
+    }
+    for (const du of s.draft?.units || []) {
+      if (du?.file?.publicId) referenced.add(du.file.publicId);
+    }
+    for (const b of s.books || []) {
+      if (b?.file?.publicId) referenced.add(b.file.publicId);
+    }
   }
   return cleanupOrphanedStudyUploads({ referencedPublicIds: referenced, nowMs });
 }

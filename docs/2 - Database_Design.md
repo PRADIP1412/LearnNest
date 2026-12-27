@@ -143,21 +143,21 @@ Weak topics of each student. (features I1, I2)
 
 ### doubts
 Doubt and its replies. (features H1, H2)
-- Fields: studentId*, batchId*, subjectId*, topicId, title*, text, image file, assignedTo, status pending|assigned|answered|resolved
+- Fields: studentId*, batchId*, subjectId*, topicId, title*, text, images [file] (max 3 private JPG/PNG <=5 MB), assignedTo, status pending|assigned|answered|resolved, sourceRef {kind missed_topic|recording|test_question, refId, label}, assignedAt, lastAnsweredAt, resolvedAt, autoResolved
 - replies: [{_id, userId, text, file, helpful, at}]
-- Indexes: batchId + status; assignedTo + status; studentId
+- Indexes: batchId + status; assignedTo + status + assignedAt; studentId + createdAt; status + lastAnsweredAt
 
 ## 5. Communication
 
 ### conversations
 Batch, direct and live class chats. (features F1, H3, H5)
-- Fields: kind batch|direct|lecture, batchId, lectureId, memberIds [] (direct), studentId (parent chat), directKey, lastMessageAt, reads [{userId, at}]
+- Fields: kind batch|direct|lecture, batchId, lectureId, memberIds [] (direct), studentId (parent chat), directKey, teachersOnly, mutedStudentIds [], lastMessageAt, reads [{userId, at, seq}]
 - Indexes: directKey unique (sparse); batchId unique for batch; lectureId unique for lecture; memberIds
 
 ### messages
 Chat messages. (features H3, H5)
-- Fields: conversationId*, senderId*, text, file, deleted
-- Indexes: conversationId + createdAt
+- Fields: conversationId*, senderId*, text, file (private JPG/PNG/PDF <=5 MB), deleted, deletedTextBackup (select:false), deletedFileBackup (select:false), deletedBy, deletedAt, reports [{reporterId, reason, at}] (select:false), reportStatus none|open|dismissed|actioned, reviewedBy, reviewedAt
+- Indexes: conversationId + createdAt; reportStatus + createdAt (partial open)
 
 ### announcements
 Notices. (features H4)

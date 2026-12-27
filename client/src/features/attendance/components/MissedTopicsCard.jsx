@@ -60,6 +60,14 @@ export function MissedTopicsCard({ studentId }) {
                       ) : canWatchRecording ? (
                         <span className="text-xs text-muted">Recording not available yet</span>
                       ) : null}
+                      {canWatchRecording && m.subjectId && m.lectureId && (
+                        <Link
+                          to={`/student/doubts?ask=1&subjectId=${encodeURIComponent(m.subjectId)}&topicId=${encodeURIComponent(m.topicId || '')}&title=${encodeURIComponent(`Doubt: ${m.topicName}`)}&sourceKind=missed_topic&sourceRefId=${encodeURIComponent(m.lectureId)}&sourceLabel=${encodeURIComponent(`${m.topicName} (${m.classDate})`)}`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-xs font-medium text-primary hover:bg-bg"
+                        >
+                          <span>Ask about this</span>
+                        </Link>
+                      )}
                       <Badge variant="danger">
                         {m.reason === 'joined_later' ? 'Before joining' : 'Absent'}
                       </Badge>

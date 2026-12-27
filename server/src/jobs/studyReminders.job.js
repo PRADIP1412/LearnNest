@@ -5,12 +5,14 @@ import {
 } from '../services/assignments.service.js';
 import { runAutoSubmitAttemptsSweep } from '../services/tests.service.js';
 import { ensureAutoDailyQuizzesForDate } from '../services/quizzesAndOffline.service.js';
+import { runAutoResolveDoubtsSweep } from '../services/doubts.service.js';
 import { getTodayIST } from '../utils/clock.js';
 
 let reminderTask = null;
 let orphanTask = null;
 let autoSubmitTask = null;
 let dailyQuizTask = null;
+let doubtResolveTask = null;
 
 export function startStudyJobs() {
   if (process.env.NODE_ENV === 'test') return;
@@ -42,6 +44,13 @@ export function startStudyJobs() {
       });
     }, { timezone: 'Asia/Kolkata' });
   }
+  if (!doubtResolveTask) {
+    doubtResolveTask = cron.schedule('45 2 * * *', () => {
+      runAutoResolveDoubtsSweep().catch((err) => {
+        console.error('[doubtAutoResolve.job] failed:', err?.message || err);
+      });
+    }, { timezone: 'Asia/Kolkata' });
+  }
 }
 
 export function stopStudyJobs() {
@@ -60,5 +69,9 @@ export function stopStudyJobs() {
   if (dailyQuizTask) {
     dailyQuizTask.stop();
     dailyQuizTask = null;
+  }
+  if (doubtResolveTask) {
+    doubtResolveTask.stop();
+    doubtResolveTask = null;
   }
 }

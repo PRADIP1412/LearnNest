@@ -14,6 +14,9 @@ export const QUESTION_IMAGE_LINK_TTL_SEC = 15 * 60; // 15 minutes (refreshed aut
 export const ORPHAN_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export const QUESTION_IMAGE_ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png'];
+export const CHAT_FILE_ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
+export const CHAT_FILE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+export const DOUBT_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export const STUDY_ALLOWED_MIME_TYPES = [
   'application/pdf',
@@ -56,6 +59,8 @@ function ensureConfigured() {
 export function getStudyFolder(ownerId, scope = 'study') {
   if (scope === 'submission') return `learnnest/submissions/${String(ownerId)}`;
   if (scope === 'question') return `learnnest/questions/${String(ownerId)}`;
+  if (scope === 'doubt') return `learnnest/doubts/${String(ownerId)}`;
+  if (scope === 'chat') return `learnnest/chat/${String(ownerId)}`;
   return `learnnest/study/${String(ownerId)}`;
 }
 
@@ -76,9 +81,16 @@ export function signStudyFileUpload({ userId, mimeType, scope = 'study' }) {
     });
   }
 
-  const isQuestionImage = scope === 'question';
-  if (isQuestionImage && !QUESTION_IMAGE_ALLOWED_MIME_TYPES.includes(mimeType)) {
-    throw new AppError('Question images must be JPG or PNG.', {
+  const isImageOnly = scope === 'question' || scope === 'doubt';
+  const isChatFile = scope === 'chat';
+  if (isImageOnly && !QUESTION_IMAGE_ALLOWED_MIME_TYPES.includes(mimeType)) {
+    throw new AppError('Only JPG and PNG images are allowed.', {
+      statusCode: 400,
+      code: 'INVALID_FILE_TYPE',
+    });
+  }
+  if (isChatFile && !CHAT_FILE_ALLOWED_MIME_TYPES.includes(mimeType)) {
+    throw new AppError('Only JPG, PNG, and PDF files are allowed in chat.', {
       statusCode: 400,
       code: 'INVALID_FILE_TYPE',
     });
@@ -107,7 +119,7 @@ export function signStudyFileUpload({ userId, mimeType, scope = 'study' }) {
     fullPublicId: `${folder}/${publicId}`,
     resourceType,
     type,
-    maxFileSize: isQuestionImage ? QUESTION_IMAGE_MAX_BYTES : STUDY_FILE_MAX_BYTES,
+    maxFileSize: isImageOnly || isChatFile ? DOUBT_IMAGE_MAX_BYTES : STUDY_FILE_MAX_BYTES,
     uploadUrl: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
   };
 }
@@ -225,10 +237,11 @@ export async function verifyUploadedStudyFile({
   }
 
   const bytes = Number(asset?.bytes || 0);
-  const maxBytes = scope === 'question' ? QUESTION_IMAGE_MAX_BYTES : STUDY_FILE_MAX_BYTES;
+  const is5MbScope = scope === 'question' || scope === 'doubt' || scope === 'chat';
+  const maxBytes = is5MbScope ? QUESTION_IMAGE_MAX_BYTES : STUDY_FILE_MAX_BYTES;
   if (!Number.isFinite(bytes) || bytes <= 0 || bytes > maxBytes) {
     await deleteStudyFile({ publicId: asset.public_id, url: `authenticated://${resourceType}/${asset.public_id}` });
-    throw new AppError(scope === 'question' ? 'Question image must be 5 MB or smaller.' : 'File must be 10 MB or smaller.', {
+    throw new AppError(is5MbScope ? 'File must be 5 MB or smaller.' : 'File must be 10 MB or smaller.', {
       statusCode: 400,
       code: 'FILE_TOO_LARGE',
     });
@@ -258,9 +271,16 @@ export async function verifyUploadedStudyFile({
       code: 'INVALID_FILE_TYPE',
     });
   }
-  if (scope === 'question' && !QUESTION_IMAGE_ALLOWED_MIME_TYPES.includes(detected.mimeType)) {
+  if ((scope === 'question' || scope === 'doubt') && !QUESTION_IMAGE_ALLOWED_MIME_TYPES.includes(detected.mimeType)) {
     await deleteStudyFile({ publicId: asset.public_id, url: `authenticated://${resourceType}/${asset.public_id}` });
-    throw new AppError('Question images must be JPG or PNG.', {
+    throw new AppError('Only JPG and PNG images are allowed.', {
+      statusCode: 400,
+      code: 'INVALID_FILE_TYPE',
+    });
+  }
+  if (scope === 'chat' && !CHAT_FILE_ALLOWED_MIME_TYPES.includes(detected.mimeType)) {
+    await deleteStudyFile({ publicId: asset.public_id, url: `authenticated://${resourceType}/${asset.public_id}` });
+    throw new AppError('Only JPG, PNG, and PDF files are allowed in chat.', {
       statusCode: 400,
       code: 'INVALID_FILE_TYPE',
     });
@@ -350,7 +370,7 @@ export async function cleanupOrphanedStudyUploads({
     return res?.resources || [];
   };
 
-  for (const prefix of ['learnnest/study/', 'learnnest/submissions/', 'learnnest/questions/']) {
+  for (const prefix of ['learnnest/study/', 'learnnest/submissions/', 'learnnest/questions/', 'learnnest/doubts/', 'learnnest/chat/']) {
     for (const resourceType of ['raw', 'image']) {
       let resources = [];
       try {

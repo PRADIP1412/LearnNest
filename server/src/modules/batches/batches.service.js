@@ -22,6 +22,7 @@ import {
   lockTeachersForSchedule,
 } from '../../services/schedule.service.js';
 import { notifyUserWithPrefs } from '../../services/notification.service.js';
+import { reassignDoubtsOnTeacherChange } from '../../services/doubts.service.js';
 import { computeBatchProgress } from '../../services/progress.service.js';
 
 async function validateTeachingAssignments({ courseId, teaching = [], existingTeaching = [] }) {
@@ -797,6 +798,13 @@ export async function updateBatch({ actorId, batchId, data }) {
           attendanceMarked: { $ne: true },
           startAt: { $gt: now },
         });
+        for (const removedSid of removedSubjects) {
+          await reassignDoubtsOnTeacherChange({
+            batchId: existing._id,
+            subjectId: new mongoose.Types.ObjectId(removedSid),
+            newTeacherId: null,
+          });
+        }
       }
 
       // Move strictly future unlogged lectures (startAt > nowUTC) to the new teacher.
@@ -842,6 +850,12 @@ export async function updateBatch({ actorId, batchId, data }) {
             dedupeKey: `reassign_clear:${sl._id}:v${(sl.coverVersion || 0) + 1}:sub:${sl.substituteTeacherId}`,
           });
         }
+        // Correction #2: move pending, assigned, AND answered doubts to the new teacher!
+        await reassignDoubtsOnTeacherChange({
+          batchId: existing._id,
+          subjectId: new mongoose.Types.ObjectId(item.subjectId),
+          newTeacherId: new mongoose.Types.ObjectId(item.newTeacherId),
+        });
       }
     }
   }

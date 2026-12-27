@@ -116,22 +116,35 @@ export default function TestReviewPage() {
                 </div>
 
                 {user?.role === 'student' && !q.answerWithheldReason && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={saveMut.isPending || removeMut.isPending}
-                    onClick={() => toggleSave(q.questionId)}
-                  >
-                    {isSaved ? (
-                      <>
-                        <BookmarkCheck className="h-4 w-4 text-primary" /> Saved
-                      </>
-                    ) : (
-                      <>
-                        <Bookmark className="h-4 w-4" /> Save
-                      </>
-                    )}
-                  </Button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        navigate(
+                          `/student/doubts?ask=1&subjectId=${encodeURIComponent(testQ.data?.subjectId || '')}&title=${encodeURIComponent(`Doubt: Q${idx + 1} in ${att.testTitle}`)}&sourceKind=test_question&sourceRefId=${encodeURIComponent(q.questionId)}&sourceLabel=${encodeURIComponent(`${att.testTitle} · Q${idx + 1}`)}`
+                        )
+                      }
+                    >
+                      Ask about this
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={saveMut.isPending || removeMut.isPending}
+                      onClick={() => toggleSave(q.questionId)}
+                    >
+                      {isSaved ? (
+                        <>
+                          <BookmarkCheck className="h-4 w-4 text-primary" /> Saved
+                        </>
+                      ) : (
+                        <>
+                          <Bookmark className="h-4 w-4" /> Save
+                        </>
+                      )}
+                    </Button>
+                  </div>
                 )}
               </div>
 

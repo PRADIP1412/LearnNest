@@ -123,14 +123,16 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
-| GET POST /doubts, GET PATCH /doubts/:id | S creates; T, A manage | Assign and status changes | H1,H2 |
-| POST /doubts/:id/replies, PATCH .../:replyId | S, T | Members only; mark helpful | H1,H2 |
+| GET POST /doubts, GET PATCH /doubts/:id, GET /doubts/:id/images/:index | S creates (max 3 private JPG/PNG <=5 MB); T (assigned, oldest first), A (P: 403) | Auto-assigns to subject teacher; editable only before first reply; blocks "Ask about this" on open-test questions; 48h unanswered & teacher-on-leave flags; teacher change moves pending/assigned/answered doubts | H1,H2 |
+| POST /doubts/:id/replies, PATCH .../:replyId, POST /doubts/:id/resolve, GET .../replies/:replyId/file | S, assigned T, A | Teacher reply -> answered; student follow-up (even on resolved) reopens to assigned; ONLY owner marks helpful; owner or admin resolves; auto-resolve ONLY answered after 7 quiet days | H1,H2 |
 | GET /revision | S own; T batch view | Weak topics and due revision | I1,I2 |
 | POST /revision/quiz | S | Too few questions; one open quiz at a time | I1 |
 | POST /ai/chat | S | Daily limit; AI service unavailable | I3 |
 | POST /ai/questions | T | Saved as unapproved drafts | I4 |
-| GET POST /conversations | S, T, P | Only allowed pairs and batches | H3,H5 |
-| GET POST /conversations/:id/messages, DELETE .../:messageId | Members (A/T delete) | Paginated; rate-limited (5/10s); soft-delete; closed when lecture ended | H3,F1 |
+| GET /conversations, GET /conversations/contacts, POST /conversations | S, T, P, A | Batch group (current members; student sees from joining date), ST/PT only with active teaching relationship; NO student-to-student DM; relationship-end matrix enforced | H3,H5 |
+| GET POST /conversations/:id/messages, POST /:id/read, DELETE .../:messageId, GET .../file | Members (A/batch T delete) | Plain text + private JPG/PNG/PDF <=5 MB; `?before`/`?after` cursor paging & dedupe; 5/10s rate limit; 1 unread notice per conv; no teacher delete in direct chats; deleted/reported kept in `deletedTextBackup` for admin | H3,F1 |
+| POST /conversations/:id/settings, POST /:id/mute | Batch T, A | Toggle `teachersOnly`, mute/unmute student in batch chat | H3 |
+| POST /conversations/:id/messages/:messageId/report, GET/PATCH /conversations/reports | Any member reports; A ONLY reviews | Reporter identity admin-only; teachers get 403 on reports; limited +-2-message context | H3 |
 | GET POST /announcements, DELETE /announcements/:id | A, T write; All read | Teacher limited to own batches | H4 |
 | GET /notifications, POST /notifications/read | All | Own only | H4,E3 |
 | POST /tickets | Public, All | Inquiry, admission, complaint; rate limited | A6,H7 |

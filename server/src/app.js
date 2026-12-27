@@ -27,6 +27,7 @@ import questionsRoutes from './modules/questions/questions.routes.js';
 import testsRoutes from './modules/tests/tests.routes.js';
 import attemptsRoutes from './modules/attempts/attempts.routes.js';
 import performanceRoutes from './modules/performance/performance.routes.js';
+import doubtsRoutes from './modules/doubts/doubts.routes.js';
 import conversationsRoutes from './modules/conversations/conversations.routes.js';
 import leavesRoutes from './modules/leaves/leaves.routes.js';
 import teachersRoutes from './modules/teachers/teachers.routes.js';
@@ -41,6 +42,7 @@ import settingsRoutes from './modules/settings/settings.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
 import { Question } from './models/Question.js';
+import { Doubt } from './models/Doubt.js';
 import { registerSyllabusUsageChecker } from './services/syllabusUsage.service.js';
 
 registerSyllabusUsageChecker('lectures', async ({ topicId, session }) => {
@@ -60,6 +62,13 @@ registerSyllabusUsageChecker('batch_previously_covered', async ({ topicId, sessi
 registerSyllabusUsageChecker('questions', async ({ topicId, session }) => {
   if (!topicId) return false;
   const q = Question.exists({ topicId });
+  if (session) q.session(session);
+  return Boolean(await q);
+});
+
+registerSyllabusUsageChecker('doubts', async ({ topicId, session }) => {
+  if (!topicId) return false;
+  const q = Doubt.exists({ topicId });
   if (session) q.session(session);
   return Boolean(await q);
 });
@@ -154,6 +163,7 @@ export function createApp({
   app.use('/api/v1/tests', testsRoutes);
   app.use('/api/v1/attempts', attemptsRoutes);
   app.use('/api/v1/performance', performanceRoutes);
+  app.use('/api/v1/doubts', doubtsRoutes);
   app.use('/api/v1/conversations', conversationsRoutes);
   app.use('/api/v1/leaves', leavesRoutes);
   app.use('/api/v1/teachers', teachersRoutes);

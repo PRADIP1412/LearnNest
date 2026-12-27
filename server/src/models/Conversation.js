@@ -8,6 +8,7 @@ const readReceiptSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     at: { type: Date, default: Date.now },
+    seq: { type: Number, default: 0 },
   },
   { _id: false }
 );
@@ -20,6 +21,8 @@ const conversationSchema = new Schema(
     memberIds: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     studentId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     directKey: { type: String, trim: true, default: undefined },
+    teachersOnly: { type: Boolean, default: false },
+    mutedStudentIds: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     lastMessageAt: { type: Date, default: null },
     reads: { type: [readReceiptSchema], default: [] },
   },

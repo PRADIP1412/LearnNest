@@ -4,6 +4,8 @@ import { Batch } from '../models/Batch.js';
 import { Enrollment } from '../models/Enrollment.js';
 import { Material } from '../models/Material.js';
 import { Question } from '../models/Question.js';
+import { Doubt } from '../models/Doubt.js';
+import { Message } from '../models/Message.js';
 import { Subject } from '../models/Subject.js';
 import { Submission } from '../models/Submission.js';
 import { User } from '../models/User.js';
@@ -1023,11 +1025,13 @@ export async function runAssignmentReminderSweep(now = getNow()) {
  * Cleans up orphaned private study/submission uploads older than 24 hours.
  */
 export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
-  const [mats, asgns, subs, questions] = await Promise.all([
+  const [mats, asgns, subs, questions, doubts, messages] = await Promise.all([
     Material.find({}).select('files.publicId').lean(),
     Assignment.find({}).select('files.publicId').lean(),
     Submission.find({}).select('files.publicId').lean(),
     Question.find({ 'image.publicId': { $exists: true } }).select('image.publicId').lean(),
+    Doubt.find({}).select('images.publicId replies.file.publicId').lean(),
+    Message.find({}).select('+deletedFileBackup file.publicId deletedFileBackup.publicId').lean(),
   ]);
   const referenced = new Set();
   for (const doc of [...mats, ...asgns, ...subs]) {
@@ -1037,6 +1041,18 @@ export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
   }
   for (const q of questions) {
     if (q?.image?.publicId) referenced.add(q.image.publicId);
+  }
+  for (const d of doubts) {
+    for (const img of d.images || []) {
+      if (img?.publicId) referenced.add(img.publicId);
+    }
+    for (const r of d.replies || []) {
+      if (r?.file?.publicId) referenced.add(r.file.publicId);
+    }
+  }
+  for (const m of messages) {
+    if (m?.file?.publicId) referenced.add(m.file.publicId);
+    if (m?.deletedFileBackup?.publicId) referenced.add(m.deletedFileBackup.publicId);
   }
   return cleanupOrphanedStudyUploads({ referencedPublicIds: referenced, nowMs });
 }

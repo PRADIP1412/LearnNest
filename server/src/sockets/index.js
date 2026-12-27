@@ -76,6 +76,26 @@ export function initSocket(httpServer, { clientUrl }) {
       }
     });
 
+    socket.on('chat:join', async ({ conversationId } = {}, ack) => {
+      try {
+        if (!conversationId || !/^[0-9a-fA-F]{24}$/.test(String(conversationId))) {
+          return ack?.({ ok: false, error: 'INVALID_CONVERSATION_ID' });
+        }
+        const { resolveConversationAccess } = await import('../services/chat.service.js');
+        await resolveConversationAccess(conversationId, user, { allowEnded: true });
+        await socket.join(`conv:${String(conversationId)}`);
+        return ack?.({ ok: true, conversationId: String(conversationId) });
+      } catch (err) {
+        return ack?.({ ok: false, error: err?.code || 'FORBIDDEN', message: err?.message || 'Access denied' });
+      }
+    });
+
+    socket.on('chat:leave', async ({ conversationId } = {}) => {
+      if (conversationId) {
+        await socket.leave(`conv:${String(conversationId)}`);
+      }
+    });
+
     socket.on('chat:send', async ({ conversationId, text } = {}, ack) => {
       try {
         const { sendConversationMessage } = await import('../services/chat.service.js');

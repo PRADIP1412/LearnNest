@@ -26,8 +26,9 @@ const STUDENT_NAV = [
   { to: '/student/tests', label: 'Tests', icon: FileText },
   { to: '/student/saved-questions', label: 'Saved Questions', icon: Bookmark },
   { to: '/student/performance', label: 'Performance', icon: Trophy },
+  { to: '/student/doubts', label: 'Doubts', icon: MessageSquare },
+  { to: '/student/messages', label: 'Messages', icon: MessageSquare },
   { label: 'Revision Loop', icon: RefreshCw, disabled: true },
-  { label: 'Doubts', icon: MessageSquare, disabled: true },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];
 

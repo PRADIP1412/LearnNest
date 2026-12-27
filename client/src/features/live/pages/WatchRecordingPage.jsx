@@ -316,6 +316,19 @@ export default function WatchRecordingPage() {
             </p>
           </div>
         </div>
+        {isStudent && data.subjectId && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              navigate(
+                `/student/doubts?ask=1&subjectId=${encodeURIComponent(data.subjectId)}&title=${encodeURIComponent(`Doubt: ${data.title}`)}&sourceKind=recording&sourceRefId=${encodeURIComponent(lectureId)}&sourceLabel=${encodeURIComponent(data.title)}`
+              )
+            }
+          >
+            Ask about this
+          </Button>
+        )}
         {(data.batchArchived || data.subjectArchived) && <Badge variant="neutral">Archived</Badge>}
       </div>
 

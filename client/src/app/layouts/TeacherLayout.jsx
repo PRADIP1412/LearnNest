@@ -27,7 +27,8 @@ const TEACHER_NAV = [
   { to: '/teacher/questions', label: 'Question Bank', icon: FileQuestion },
   { to: '/teacher/tests', label: 'Tests', icon: FileText },
   { to: '/teacher/performance', label: 'Performance', icon: Trophy },
-  { label: 'Doubts', icon: MessageSquare, disabled: true },
+  { to: '/teacher/doubts', label: 'Doubts', icon: MessageSquare },
+  { to: '/teacher/messages', label: 'Messages', icon: MessageSquare },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];
 

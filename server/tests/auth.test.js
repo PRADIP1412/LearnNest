@@ -512,7 +512,7 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ purpose: 'avatar', mimeType: 'image/png', size: 20000 });
     expect(signRes.status).toBe(200);
-    expect(signRes.body.data.folder).toBe(`learnnest/avatars/${user._id}`);
+    expect(signRes.body.data.folder).toBe(`learnnest/learnnest_test/avatars/${user._id}`);
     expect(signRes.body.data.signature).toBeTruthy();
 
     // Reject avatar owned by another user.

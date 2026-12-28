@@ -1,7 +1,7 @@
 # Part 6.4 Summary — Content Library Import, Course Medium, Unit PDFs, Subject Books & DB-Scoped Cloudinary
 
-**Date:** 2026-12-27  
-**Status:** Done (code + Std 10 pilot import for English & Gujarati mediums complete; awaiting approval to import the remaining standards)
+**Date:** 2026-12-28  
+**Status:** Done (code, full 1,268-PDF library import into `learnnest`, and full 22/22 server test suite complete)
 
 ## What Was Built
 
@@ -60,6 +60,38 @@
 - **Cloudinary prefix:** `learnnest/learnnest/...`
 - **State file:** `tmp/import-state-learnnest.json` (gitignored, separate per database)
 
+## Full Library Import Results (`learnnest`)
+- **Std 10 pilot (previous step):** `2` courses, `16` subjects, `82` unit PDFs, `16` subject books = `98` PDFs uploaded (`0` failed); idempotency rerun skipped `49/49` English files.
+- **Remaining library import (`node server/scripts/importLibrary.js --db=main --concurrency=3`):** `10m42s`, exit `0`:
+  - `rowsMatched`: `1,268`
+  - `coursesSeen`: `32`, `coursesCreated`: `30` (reused 2 pilot courses)
+  - `subjectsSeen`: `212`, `subjectsCreated`: `196` (reused 16 pilot subjects)
+  - `unitsCreated`: `974`, `unitsSkippedExisting`: `0`
+  - `booksCreated`: `196`, `booksSkippedExisting`: `0`
+  - `uploaded`: `1,170`, `skippedUnchanged`: `98`, `failed`: `[]` (**0 failures, no retries needed**)
+- **MongoDB `learnnest` vs `content/FILE_INDEX.csv`:**
+  | Item | `FILE_INDEX.csv` | MongoDB `learnnest` | With PDF file |
+  |---|---:|---:|---:|
+  | Courses | `32` | `32` | — |
+  | Subjects | `212` | `212` (`0` empty) | — |
+  | Units | `1,056` | `1,056` | `1,056` |
+  | Books | `212` | `212` | `212` |
+  | Total PDFs | `1,268` | `1,268` | `1,268` |
+- **Import state file:** `tmp/import-state-learnnest.json` (gitignored) tracks `1,268` files.
+- **Cloudinary usage:**
+  - Live Admin Search (`resource_type:raw AND folder:learnnest/learnnest*`): **`1,268` live raw assets**.
+  - Daily usage API snapshot (`plan: Free`, `last_updated: 2026-12-27` — lags asynchronous ingestion of today's uploads): `credits: 0.2 / 25` (`0.8%`), `storage: 188,976,281 bytes` (`0.18` credits), `bandwidth: 9,155 bytes` (`0` credits), `transformations: 18` (`0.02` credits), `objects/resources: 155` (pre-import daily snapshot).
+  - Media limits reported by API: `raw_max_size_bytes: 10,485,760` (`10 MB`), `image_max_size_bytes: 10,485,760` (`10 MB`), `video_max_size_bytes: 104,857,600` (`100 MB`).
+  - Note: on-disk library totals `201.47 MB` (~`0.20` storage credits out of `25` monthly credits).
+
+## Full Server Test Suite Verification (Post-6.4)
+- **First full run (`npm --prefix server test`):** `19/22` files, `106/109` tests passed (`578.05s`). The **3 failures** were pre-6.4 assertions expecting unprefixed Cloudinary folders instead of DB-scoped `learnnest/learnnest_test/...`:
+  - [auth.test.js](file:///c:/Users/Rohit%20Balani/Desktop/LUFFY/Pradip%20College/Sem%208/Mern%20Project/LearnNest/server/tests/auth.test.js): updated expected avatar folder to `learnnest/learnnest_test/avatars/${user._id}`.
+  - [users.test.js](file:///c:/Users/Rohit%20Balani/Desktop/LUFFY/Pradip%20College/Sem%208/Mern%20Project/LearnNest/server/tests/users.test.js): updated expected document folder to `learnnest/learnnest_test/documents/${student._id}`.
+  - [studyAndAssignments.test.js](file:///c:/Users/Rohit%20Balani/Desktop/LUFFY/Pradip%20College/Sem%208/Mern%20Project/LearnNest/server/tests/studyAndAssignments.test.js): updated orphan cleanup test to verify DB-scoped `learnnest/learnnest_test/study/.../orphan_old.pdf` is deleted while legacy unprefixed `learnnest/study/.../legacy_orphan.pdf` is kept safe.
+- **Final full single run (`npm --prefix server test`):** **PASS — `22/22` files, `109/109` tests** (`589.30s`).
+
 ## Open / Next
-- Waiting for user confirmation before importing the remaining standards (`Std 1–9` and `Std 11–12`, `1,170` remaining PDFs) into `learnnest`.
+- Ready for Section 7 when approved (not started).
 - Deleted `docs/sample-syllabus.pdf` was left untouched per user confirmation.
+- Reminder: MongoDB Atlas network access is temporarily open to `0.0.0.0/0` — tighten before production deploy (Section 8).

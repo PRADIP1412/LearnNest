@@ -370,16 +370,17 @@ describe('Section 5.1 — Study materials, assignments, submissions & safe file 
       files: [{ publicId: `learnnest/submissions/${sReq._id}/s3.pdf`, name: 'blocked.pdf' }],
     })).status).toBe(403);
 
-    // Orphan cleanup deletes unreferenced files > 24h old ONLY (#5)!
+    // Orphan cleanup deletes unreferenced DB-scoped files > 24h old ONLY (#5 + 6.4 #1)!
     deletedIds = [];
     const realNowIso = new Date().toISOString();
     cloudResources = [
       { public_id: `learnnest/submissions/${sReq._id}/s2.pdf`, created_at: '2026-06-01T00:00:00Z' }, // referenced -> KEEP
-      { public_id: `learnnest/study/${tOld._id}/orphan_old.pdf`, created_at: '2026-06-01T00:00:00Z' }, // unref > 24h -> DELETE
-      { public_id: `learnnest/study/${tOld._id}/orphan_new.pdf`, created_at: realNowIso }, // unref < 24h -> KEEP
+      { public_id: `learnnest/study/${tOld._id}/legacy_orphan.pdf`, created_at: '2026-06-01T00:00:00Z' }, // outside DB prefix -> KEEP
+      { public_id: `learnnest/learnnest_test/study/${tOld._id}/orphan_old.pdf`, created_at: '2026-06-01T00:00:00Z' }, // DB-scoped unref > 24h -> DELETE
+      { public_id: `learnnest/learnnest_test/study/${tOld._id}/orphan_new.pdf`, created_at: realNowIso }, // DB-scoped unref < 24h -> KEEP
     ];
     const cleanRes = await runOrphanUploadCleanupSweep(new Date(realNowIso).getTime());
     expect(cleanRes.deletedCount).toBe(1);
-    expect(deletedIds).toEqual([`learnnest/study/${tOld._id}/orphan_old.pdf`]);
+    expect(deletedIds).toEqual([`learnnest/learnnest_test/study/${tOld._id}/orphan_old.pdf`]);
   });
 });

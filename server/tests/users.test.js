@@ -482,7 +482,7 @@ describe('Section 1.3 — Users, student IDs, docs, consent, activityLogs (integ
       });
     expect(signRes.status).toBe(200);
     expect(signRes.body.data.type).toBe('authenticated');
-    expect(signRes.body.data.folder).toBe(`learnnest/documents/${student._id}`);
+    expect(signRes.body.data.folder).toBe(`learnnest/learnnest_test/documents/${student._id}`);
 
     // Verify private doc via mocked Cloudinary Admin API & confirm expiring URL returned
     const docPublicId = `learnnest/documents/${student._id}/doc_123.pdf`;

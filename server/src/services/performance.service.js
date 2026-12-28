@@ -237,14 +237,22 @@ function computeAccuracyBreakdown({ closedTests, attempts, subjectsMap }) {
  * Resolves accessible target batch & optional student for GET /performance.
  * ZERO N+1 queries (Addition #6)!
  */
-export async function getPerformance({ actor, query = {} }) {
+export async function getPerformance({
+  actor,
+  query = {},
+  skipAutoGenerate = false,
+  preloadedStudentId = null,
+  preloadedBatchId = null,
+}) {
   const now = getNow();
   const todayIST = getTodayIST();
-  // Lazy daily quiz catch-up if server slept!
-  await ensureAutoDailyQuizzesForDate(todayIST).catch(() => {});
+  // Lazy daily quiz catch-up if server slept (skipped only when caller already ran watermark catch-up).
+  if (!skipAutoGenerate) {
+    await ensureAutoDailyQuizzesForDate(todayIST).catch(() => {});
+  }
 
-  let targetStudentId = null;
-  let targetBatchId = query.batchId || null;
+  let targetStudentId = preloadedStudentId ? String(preloadedStudentId) : null;
+  let targetBatchId = preloadedBatchId ? String(preloadedBatchId) : query.batchId || null;
 
   if (actor.role === 'student') {
     targetStudentId = String(actor._id);
@@ -255,17 +263,19 @@ export async function getPerformance({ actor, query = {} }) {
       targetBatchId = enr ? String(enr.batchId) : null;
     }
   } else if (actor.role === 'parent') {
-    const kids = await User.find({ role: 'student', 'studentProfile.parentIds': actor._id })
-      .select('_id name')
-      .lean();
-    if (!kids.length) return { empty: true, assessmentBoard: { top: [] }, quizBoard: { top: [] } };
-    const chosen = query.studentId
-      ? kids.find((k) => String(k._id) === String(query.studentId))
-      : kids[0];
-    if (!chosen) throw new AppError('Child not found.', { statusCode: 403, code: 'FORBIDDEN' });
-    targetStudentId = String(chosen._id);
+    if (!targetStudentId) {
+      const kids = await User.find({ role: 'student', 'studentProfile.parentIds': actor._id })
+        .select('_id name')
+        .lean();
+      if (!kids.length) return { empty: true, assessmentBoard: { top: [] }, quizBoard: { top: [] } };
+      const chosen = query.studentId
+        ? kids.find((k) => String(k._id) === String(query.studentId))
+        : kids[0];
+      if (!chosen) throw new AppError('Child not found.', { statusCode: 403, code: 'FORBIDDEN' });
+      targetStudentId = String(chosen._id);
+    }
     if (!targetBatchId) {
-      const enr = await Enrollment.findOne({ studentId: chosen._id, status: 'active' })
+      const enr = await Enrollment.findOne({ studentId: targetStudentId, status: 'active' })
         .select('batchId')
         .lean();
       targetBatchId = enr ? String(enr.batchId) : null;
@@ -299,7 +309,7 @@ export async function getPerformance({ actor, query = {} }) {
   if (!batch) throw new AppError('Batch not found.', { statusCode: 404, code: 'NOT_FOUND' });
 
   // BULK FETCH everything in parallel — ZERO per-student queries (Addition #6)!
-  const [activeEnrollments, batchTests, subjects] = await Promise.all([
+  const [activeEnrollments, batchTests] = await Promise.all([
     Enrollment.find({ batchId: batch._id, status: 'active' })
       .select('studentId from subjectIds')
       .lean(),
@@ -308,8 +318,12 @@ export async function getPerformance({ actor, query = {} }) {
       published: true,
       kind: { $in: ['test', 'offline', 'daily', 'dpp'] },
     }).lean(),
-    Subject.find({}).select('_id name units').lean(),
   ]);
+
+  const subjectIdsNeeded = [...new Set(batchTests.map((t) => String(t.subjectId)).filter(Boolean))];
+  const subjects = subjectIdsNeeded.length
+    ? await Subject.find({ _id: { $in: subjectIdsNeeded } }).select('_id name units').lean()
+    : [];
 
   const memberIds = activeEnrollments.map((e) => e.studentId);
   const [users, rawAttempts] = await Promise.all([

@@ -170,7 +170,8 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
-| GET /dashboard | All | One call, content by role | K1,K2,K3,J5 |
+| GET /dashboard | All | One call, content by role (`?childId=` for parent strictly via `studentProfile.parentIds`); watermark-bounded catch-up to today for lectures/auto-quizzes/revision; per-section `Promise.allSettled` boundary with generic error message only; teacher receives zero fee data; attendance chart Present & Absent only | K1,K2,K3,J5 |
+| GET /users/:id/history | A, T, S (`me`/own), P (`studentProfile.parentIds`) | Cross-year batches, attendance, closed/published tests & exams only; teacher scoped strictly to subjects currently taught to that active student; remarks never to student, `visibleToParent` only to parent | B3 |
 | GET /search | A, T | Results limited by role | K4 |
 | GET /public | Public | Landing page content | K7 |
 | GET PATCH /settings | A | Institute settings (`lowAttendancePercent`, default 75; changing threshold does not trigger immediate alert burst) | K7,E3 |

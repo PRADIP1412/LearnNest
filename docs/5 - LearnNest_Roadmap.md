@@ -12,7 +12,7 @@ Read with the project rules, database design (v2.2), API list and final function
 | 4 | Classes and attendance (live, recording) | E1-E4, F1-F7 | 4.1, 4.2, 4.3 | Done (4.1, 4.2, 4.3 done) |
 | 5 | Study and tests | G1-G9 | 5.1, 5.2, 5.3 | Done (5.1, 5.2, 5.3 done) |
 | 6 | Doubts, communication and AI | A6, H1-H7, I1-I4 | 6.1, 6.2, 6.3, 6.4 | Done (6.1, 6.2, 6.3, 6.4 done) |
-| 7 | Dashboards, reports and website | B3, K1-K5, K7 | 7.1, 7.2 | Not started |
+| 7 | Dashboards, reports and website | B3, K1-K5, K7 | 7.1, 7.2 | In progress (7.1 done; 7.2 not started) |
 | 8 | Final testing and deployment | All | 8.1, 8.2 | Not started |
 
 ### Section 2 breakdown

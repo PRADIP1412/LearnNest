@@ -18,6 +18,9 @@ import {
   updateUserSchema,
   userIdParamsSchema,
 } from './users.validation.js';
+import { getStudentAcademicHistory } from '../../services/academicHistory.service.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import { sendSuccess } from '../../utils/response.js';
 
 const router = Router();
 
@@ -36,6 +39,19 @@ router.post(
   requireRole('admin'),
   validate({ body: createUserSchema }),
   createUserController
+);
+
+// Academic history (B3): admin, teacher (current taught subjects only), student (own/'me'), parent (studentProfile.parentIds only).
+router.get(
+  '/:id/history',
+  requireRole('admin', 'teacher', 'student', 'parent'),
+  asyncHandler(async (req, res) => {
+    const history = await getStudentAcademicHistory({
+      actor: req.user,
+      targetUserId: req.params.id,
+    });
+    return sendSuccess(res, history);
+  })
 );
 
 // Admin full; Teacher limited own students; Parent limited linked children (visible remarks only).

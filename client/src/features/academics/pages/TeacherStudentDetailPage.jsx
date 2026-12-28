@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, MessageSquarePlus } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, History, MessageSquarePlus } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -60,13 +60,22 @@ export default function TeacherStudentDetailPage() {
         description={`Student ID: ${student.studentProfile?.admissionNo || student.username}`}
         badge={<Badge variant={student.status === 'active' ? 'success' : 'danger'}>{student.status}</Badge>}
         actions={
-          <Link
-            to="/teacher/batches"
-            className="inline-flex h-9 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-sm font-medium text-text hover:bg-bg"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Back</span>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={`/teacher/students/${id}/history`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-input border border-primary/40 bg-primary/10 px-3 text-sm font-medium text-primary hover:bg-primary/15 whitespace-nowrap"
+            >
+              <History className="h-4 w-4" aria-hidden="true" />
+              <span>Academic History</span>
+            </Link>
+            <Link
+              to="/teacher/batches"
+              className="inline-flex h-9 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-sm font-medium text-text hover:bg-bg"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Back</span>
+            </Link>
+          </div>
         }
       />
 

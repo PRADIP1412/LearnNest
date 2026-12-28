@@ -253,12 +253,20 @@ export async function sendCentralEmail({
       }
     }
 
+    const inst = await Setting.findOne({ key: 'institute' })
+      .select('instituteName address contactPhone contactEmail academicYear')
+      .lean();
+    const instName = inst?.instituteName || 'LearnNest Tuition';
+    const instMeta = [inst?.address, inst?.contactPhone, inst?.contactEmail].filter(Boolean).join(' · ');
+    const safeHtmlFooter = `<hr style="border:none;border-top:1px solid #e3e0d8;margin:20px 0 12px;" /><p style="font-size:12px;color:#5b6770;margin:0;">${String(instName).replace(/[<>&]/g, '')}${instMeta ? ` — ${String(instMeta).replace(/[<>&]/g, '')}` : ''}</p>`;
+    const safeTextFooter = `\n\n-- \n${instName}${instMeta ? ` — ${instMeta}` : ''}`;
+
     const transport = _emailTransportOverride || sendEmail;
     let res = await transport({
       to,
       subject,
-      html: html || `<p>${text || subject}</p>`,
-      text: text || subject,
+      html: `${html || `<p>${text || subject}</p>`}${safeHtmlFooter}`,
+      text: `${text || subject}${safeTextFooter}`,
     });
 
     if (isTransientFailure(res)) {
@@ -266,8 +274,8 @@ export async function sendCentralEmail({
       res = await transport({
         to,
         subject,
-        html: html || `<p>${text || subject}</p>`,
-        text: text || subject,
+        html: `${html || `<p>${text || subject}</p>`}${safeHtmlFooter}`,
+        text: `${text || subject}${safeTextFooter}`,
       });
       if (res?.sent) return { ...res, retried: true };
       return { ...res, retried: true };

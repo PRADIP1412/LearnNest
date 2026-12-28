@@ -45,6 +45,7 @@ import feesRoutes from './modules/fees/fees.routes.js';
 import reportsRoutes from './modules/reports/reports.routes.js';
 import attendanceRoutes from './modules/attendance/attendance.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
+import searchRoutes from './modules/search/search.routes.js';
 import settingsRoutes from './modules/settings/settings.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
@@ -192,6 +193,7 @@ export function createApp({
   app.use('/api/v1/reports', reportsRoutes);
   app.use('/api/v1/attendance', attendanceRoutes);
   app.use('/api/v1/dashboard', dashboardRoutes);
+  app.use('/api/v1/search', searchRoutes);
   app.use('/api/v1/settings', settingsRoutes);
 
   app.use(notFoundHandler);

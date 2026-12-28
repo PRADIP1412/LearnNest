@@ -31,7 +31,7 @@ All four roles. (features A, B, C)
 
 ### settings
 One document for the institute. (features K, E3)
-- Fields: instituteName*, logo file, address, contact, academicYear*, lowAttendancePercent (default 75), lowAttendanceMinClasses (default 5), dailyQuizDurationMin (default 10), dailyEmailCap (default 250), passwordResetEmailReserve (default 30), aiEnabled (default false — off by default; Std 1-12 institute, AI not for school students under Google's terms), aiDailyLimit (default 50), aiChatStudentDailyLimit (default 20), aiChatGlobalDailyLimit (default 200), aiQuestionGenDailyLimit (default 20), landingContent
+- Fields: instituteName*, logo (`{publicId, url}`, PNG/JPG only <= 2 MB, DB-scoped `learnnest/<dbName>/branding/logo/...`, referenced by orphan cleanup), address, contactPhone, contactEmail, websiteTagline, aboutText, timingsText, academicYear*, lowAttendancePercent (default 75), lowAttendanceMinClasses (default 5), dailyQuizDurationMin (default 10), dailyEmailCap (default 250), passwordResetEmailReserve (default 30), aiEnabled (default false — off by default; Std 1-12 institute, AI not for school students under Google's terms), aiDailyLimit (default 50), aiChatStudentDailyLimit (default 20), aiChatGlobalDailyLimit (default 200), aiQuestionGenDailyLimit (default 20)
 - Indexes: key unique (single document)
 
 ### courses

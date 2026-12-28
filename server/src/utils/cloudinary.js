@@ -11,6 +11,11 @@ export const AVATAR_ALLOWED_MIME_TYPES = [
   'image/webp',
 ];
 
+// Correction #4: Institute logo is strictly PNG or JPG only (no WebP).
+export const LOGO_MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+export const LOGO_ALLOWED_FORMATS = ['jpg', 'jpeg', 'png'];
+export const LOGO_ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png'];
+
 export const DOC_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 export const DOC_ALLOWED_FORMATS = ['pdf', 'jpg', 'jpeg', 'png'];
 export const DOC_ALLOWED_MIME_TYPES = [
@@ -84,6 +89,76 @@ export function getSyllabusUnitFolder(subjectId, dbName) {
 
 export function getSubjectBookFolder(subjectId, dbName) {
   return `${getDbFolderPrefix(dbName)}/books/${String(subjectId)}`;
+}
+
+export function getLogoFolder(dbName) {
+  return `${getDbFolderPrefix(dbName)}/branding/logo`;
+}
+
+export function isLogoOwnedByInstitute(publicId) {
+  return matchesOwnedPrefixes(publicId, [getLogoFolder()]);
+}
+
+export function signInstituteLogoUpload() {
+  const env = ensureConfigured();
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = getLogoFolder();
+  const publicId = `logo_${timestamp}`;
+  const paramsToSign = { timestamp, folder, public_id: publicId };
+  const signature = cloudinary.utils.api_sign_request(paramsToSign, env.CLOUDINARY_API_SECRET);
+  return {
+    cloudName: env.CLOUDINARY_CLOUD_NAME,
+    apiKey: env.CLOUDINARY_API_KEY,
+    timestamp,
+    signature,
+    folder,
+    publicId,
+    fullPublicId: `${folder}/${publicId}`,
+    type: 'upload',
+    resourceType: 'image',
+    uploadUrl: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/image/upload`,
+    maxBytes: LOGO_MAX_BYTES,
+    allowedMimeTypes: LOGO_ALLOWED_MIME_TYPES,
+  };
+}
+
+export async function verifyUploadedInstituteLogo(publicId) {
+  ensureConfigured();
+  if (!isLogoOwnedByInstitute(publicId)) {
+    throw new AppError('Invalid logo upload reference.', {
+      statusCode: 403,
+      code: 'LOGO_FORBIDDEN',
+    });
+  }
+  let resource;
+  try {
+    resource = await cloudinary.api.resource(publicId, { resource_type: 'image', type: 'upload' });
+  } catch {
+    throw new AppError('Uploaded logo could not be found.', {
+      statusCode: 400,
+      code: 'UPLOAD_NOT_FOUND',
+    });
+  }
+  const format = String(resource.format || '').toLowerCase();
+  if (!LOGO_ALLOWED_FORMATS.includes(format)) {
+    await deleteCloudinaryAsset(publicId, { resourceType: 'image', type: 'upload' });
+    throw new AppError('Logo must be a PNG or JPG image.', {
+      statusCode: 400,
+      code: 'INVALID_FILE_TYPE',
+    });
+  }
+  const bytes = Number(resource.bytes) || 0;
+  if (bytes <= 0 || bytes > LOGO_MAX_BYTES) {
+    await deleteCloudinaryAsset(publicId, { resourceType: 'image', type: 'upload' });
+    throw new AppError('Logo must be 2 MB or smaller.', {
+      statusCode: 400,
+      code: 'FILE_TOO_LARGE',
+    });
+  }
+  return {
+    publicId: resource.public_id || publicId,
+    url: resource.secure_url || resource.url || '',
+  };
 }
 
 function matchesOwnedPrefixes(publicId, prefixes = []) {

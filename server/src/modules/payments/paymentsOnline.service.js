@@ -25,6 +25,7 @@ import {
   verifyWebhookSignature,
 } from '../../services/razorpay.service.js';
 import { buildReceiptPdfBuffer } from '../../services/receiptPdf.service.js';
+import { getInstituteSettings } from '../../services/settings.service.js';
 
 function buildTargetKey({ studentId, amount, invoiceIds }) {
   const sorted = [...new Set(invoiceIds.map(String))].sort();
@@ -781,6 +782,7 @@ export async function generateReceiptPdfForPayment({ actor, paymentId }) {
     ? invMap.get(String(payment.unallocatedAppliedInvoiceId))
     : null;
 
+  const institute = await getInstituteSettings();
   const pdfBuffer = await buildReceiptPdfBuffer({
     payment,
     student,
@@ -791,6 +793,7 @@ export async function generateReceiptPdfForPayment({ actor, paymentId }) {
     reversed: Boolean(reversal),
     reversalReason: reversal?.note || '',
     reversalDate: reversal?.paidDate || '',
+    institute,
   });
 
   return {

@@ -3,6 +3,7 @@ import {
   CalendarOff,
   CheckSquare,
   ClipboardList,
+  FileBarChart2,
   FileQuestion,
   FileText,
   LayoutDashboard,
@@ -34,6 +35,7 @@ const TEACHER_NAV = [
   { to: '/teacher/doubts', label: 'Doubts', icon: MessageSquare },
   { to: '/teacher/messages', label: 'Messages', icon: MessageSquare },
   { to: '/teacher/announcements', label: 'Announcements', icon: Megaphone },
+  { to: '/teacher/reports', label: 'Reports', icon: FileBarChart2 },
   { to: '/tickets', label: 'Feedback & Help', icon: LifeBuoy },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];

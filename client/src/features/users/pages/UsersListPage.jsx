@@ -136,13 +136,21 @@ export default function UsersListPage() {
         title="Users"
         description="Manage students, teachers, parents, and administrator accounts."
         actions={
-          <Link
-            to="/admin/users/new"
-            className="inline-flex h-10 items-center gap-2 rounded-input bg-primary px-4 text-sm font-medium text-on-primary transition-opacity hover:opacity-90 whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Add User</span>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/admin/users/import"
+              className="inline-flex h-10 items-center gap-2 rounded-input border border-border bg-surface px-4 text-sm font-medium text-text hover:border-primary/50 whitespace-nowrap"
+            >
+              <span>Import CSV</span>
+            </Link>
+            <Link
+              to="/admin/users/new"
+              className="inline-flex h-10 items-center gap-2 rounded-input bg-primary px-4 text-sm font-medium text-on-primary transition-opacity hover:opacity-90 whitespace-nowrap"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Add User</span>
+            </Link>
+          </div>
         }
       />
 

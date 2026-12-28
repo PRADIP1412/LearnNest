@@ -6,6 +6,7 @@ import AdminLayout from './AdminLayout.jsx';
 import TeacherLayout from './TeacherLayout.jsx';
 import StudentLayout from './StudentLayout.jsx';
 import ParentLayout from './ParentLayout.jsx';
+import PublicLandingPage from '../../features/public/pages/PublicLandingPage.jsx';
 
 function AuthLoadingScreen() {
   return (
@@ -88,7 +89,7 @@ export function GuestOnly() {
 export function RoleHomeRedirect() {
   const { token, user, isInitializing } = useAuth();
   if (isInitializing) return <AuthLoadingScreen />;
-  if (!token || !user) return <Navigate to="/login" replace />;
+  if (!token || !user) return <PublicLandingPage />;
   if (user.mustChangePassword) return <Navigate to="/change-password" replace />;
   return <Navigate to={getRoleHomePath(user.role)} replace />;
 }

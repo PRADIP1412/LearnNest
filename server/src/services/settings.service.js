@@ -1,4 +1,5 @@
 import { Setting } from '../models/Setting.js';
+import { deleteCloudinaryAsset, verifyUploadedInstituteLogo } from '../utils/cloudinary.js';
 import { recordActivity } from './activityLog.service.js';
 
 export const DEFAULT_LOW_ATTENDANCE_PERCENT = 75;
@@ -11,79 +12,83 @@ export const DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT = 20;
 export const DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT = 200;
 export const DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT = 20;
 
+function shapeSettings(doc) {
+  return {
+    instituteName: doc?.instituteName || 'LearnNest Tuition',
+    logo: doc?.logo?.publicId ? { publicId: doc.logo.publicId, url: doc.logo.url || '' } : null,
+    address: doc?.address || '',
+    contactPhone: doc?.contactPhone || '',
+    contactEmail: doc?.contactEmail || '',
+    websiteTagline: doc?.websiteTagline || '',
+    aboutText: doc?.aboutText || '',
+    timingsText: doc?.timingsText || '',
+    academicYear: doc?.academicYear || '2026-27',
+    lowAttendancePercent: doc?.lowAttendancePercent ?? DEFAULT_LOW_ATTENDANCE_PERCENT,
+    lowAttendanceMinClasses: doc?.lowAttendanceMinClasses ?? DEFAULT_LOW_ATTENDANCE_MIN_CLASSES,
+    dailyQuizDurationMin: doc?.dailyQuizDurationMin ?? DEFAULT_DAILY_QUIZ_DURATION_MIN,
+    dailyEmailCap: doc?.dailyEmailCap ?? DEFAULT_DAILY_EMAIL_CAP,
+    passwordResetEmailReserve: doc?.passwordResetEmailReserve ?? DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
+    aiEnabled: Boolean(doc?.aiEnabled ?? DEFAULT_AI_ENABLED),
+    aiDailyLimit: doc?.aiDailyLimit ?? 50,
+    aiChatStudentDailyLimit: doc?.aiChatStudentDailyLimit ?? DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
+    aiChatGlobalDailyLimit: doc?.aiChatGlobalDailyLimit ?? DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
+    aiQuestionGenDailyLimit: doc?.aiQuestionGenDailyLimit ?? DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
+  };
+}
+
 export async function getInstituteSettings() {
   const doc = await Setting.findOne({ key: 'institute' }).lean();
-  if (!doc) {
-    return {
-      instituteName: 'LearnNest Tuition',
-      academicYear: '2026-27',
-      lowAttendancePercent: DEFAULT_LOW_ATTENDANCE_PERCENT,
-      lowAttendanceMinClasses: DEFAULT_LOW_ATTENDANCE_MIN_CLASSES,
-      dailyQuizDurationMin: DEFAULT_DAILY_QUIZ_DURATION_MIN,
-      dailyEmailCap: DEFAULT_DAILY_EMAIL_CAP,
-      passwordResetEmailReserve: DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
-      aiEnabled: DEFAULT_AI_ENABLED,
-      aiDailyLimit: 50,
-      aiChatStudentDailyLimit: DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
-      aiChatGlobalDailyLimit: DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
-      aiQuestionGenDailyLimit: DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
-    };
-  }
-  return {
-    instituteName: doc.instituteName,
-    academicYear: doc.academicYear,
-    lowAttendancePercent: doc.lowAttendancePercent ?? DEFAULT_LOW_ATTENDANCE_PERCENT,
-    lowAttendanceMinClasses: doc.lowAttendanceMinClasses ?? DEFAULT_LOW_ATTENDANCE_MIN_CLASSES,
-    dailyQuizDurationMin: doc.dailyQuizDurationMin ?? DEFAULT_DAILY_QUIZ_DURATION_MIN,
-    dailyEmailCap: doc.dailyEmailCap ?? DEFAULT_DAILY_EMAIL_CAP,
-    passwordResetEmailReserve: doc.passwordResetEmailReserve ?? DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
-    aiEnabled: Boolean(doc.aiEnabled ?? DEFAULT_AI_ENABLED),
-    aiDailyLimit: doc.aiDailyLimit ?? 50,
-    aiChatStudentDailyLimit: doc.aiChatStudentDailyLimit ?? DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
-    aiChatGlobalDailyLimit: doc.aiChatGlobalDailyLimit ?? DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
-    aiQuestionGenDailyLimit: doc.aiQuestionGenDailyLimit ?? DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
-  };
+  return shapeSettings(doc);
 }
 
 /**
  * Updates institute settings.
- * IMPORTANT: Changing `lowAttendancePercent` does NOT send a burst of alerts immediately;
- * the new threshold takes effect on the next attendance change / cancel / restore.
+ * - Changing `lowAttendancePercent` does NOT send a burst of alerts immediately.
+ * - Logo is PNG/JPG only, server-verified; old logo is deleted ONLY AFTER the new one saves (Correction #4).
  */
-export async function updateInstituteSettings({ actorId, data }) {
+export async function updateInstituteSettings({ actorId, data, deps = {} }) {
+  const verifyLogoFn = deps.verifyUploadedInstituteLogo || verifyUploadedInstituteLogo;
+  const deleteAssetFn = deps.deleteCloudinaryAsset || deleteCloudinaryAsset;
+
   const before = await getInstituteSettings();
+  const prevLogoPublicId = before.logo?.publicId || null;
+
   const updates = {};
-  if (data.instituteName !== undefined) updates.instituteName = data.instituteName;
-  if (data.academicYear !== undefined) updates.academicYear = data.academicYear;
-  if (data.lowAttendancePercent !== undefined) {
-    updates.lowAttendancePercent = data.lowAttendancePercent;
-  }
-  if (data.lowAttendanceMinClasses !== undefined) {
-    updates.lowAttendanceMinClasses = data.lowAttendanceMinClasses;
-  }
-  if (data.dailyQuizDurationMin !== undefined) {
-    updates.dailyQuizDurationMin = data.dailyQuizDurationMin;
-  }
-  if (data.dailyEmailCap !== undefined) {
-    updates.dailyEmailCap = data.dailyEmailCap;
-  }
-  if (data.passwordResetEmailReserve !== undefined) {
-    updates.passwordResetEmailReserve = data.passwordResetEmailReserve;
+  for (const field of [
+    'instituteName',
+    'address',
+    'contactPhone',
+    'contactEmail',
+    'websiteTagline',
+    'aboutText',
+    'timingsText',
+    'academicYear',
+    'lowAttendancePercent',
+    'lowAttendanceMinClasses',
+    'dailyQuizDurationMin',
+    'dailyEmailCap',
+    'passwordResetEmailReserve',
+    'aiDailyLimit',
+    'aiChatStudentDailyLimit',
+    'aiChatGlobalDailyLimit',
+    'aiQuestionGenDailyLimit',
+  ]) {
+    if (data[field] !== undefined) updates[field] = data[field];
   }
   if (data.aiEnabled !== undefined) {
     updates.aiEnabled = Boolean(data.aiEnabled);
   }
-  if (data.aiDailyLimit !== undefined) {
-    updates.aiDailyLimit = data.aiDailyLimit;
-  }
-  if (data.aiChatStudentDailyLimit !== undefined) {
-    updates.aiChatStudentDailyLimit = data.aiChatStudentDailyLimit;
-  }
-  if (data.aiChatGlobalDailyLimit !== undefined) {
-    updates.aiChatGlobalDailyLimit = data.aiChatGlobalDailyLimit;
-  }
-  if (data.aiQuestionGenDailyLimit !== undefined) {
-    updates.aiQuestionGenDailyLimit = data.aiQuestionGenDailyLimit;
+
+  let newLogoPublicId = prevLogoPublicId;
+  if (data.logo === null) {
+    updates.logo = null;
+    newLogoPublicId = null;
+  } else if (data.logo?.publicId) {
+    if (data.logo.publicId !== prevLogoPublicId) {
+      const verified = await verifyLogoFn(data.logo.publicId);
+      updates.logo = verified;
+      newLogoPublicId = verified.publicId;
+    }
   }
 
   const nextCap = updates.dailyEmailCap ?? before.dailyEmailCap;
@@ -98,48 +103,40 @@ export async function updateInstituteSettings({ actorId, data }) {
     { upsert: true, returnDocument: 'after' }
   ).lean();
 
+  // Delete OLD logo strictly AFTER the new one has been saved to MongoDB (Correction #4)!
+  if (prevLogoPublicId && prevLogoPublicId !== newLogoPublicId) {
+    await deleteAssetFn(prevLogoPublicId, { resourceType: 'image', type: 'upload' }).catch(() => {});
+  }
+
   await recordActivity({
     actorId,
     action: 'settings.update',
     entity: 'settings',
     entityId: updated._id,
     before: {
+      instituteName: before.instituteName,
+      hasLogo: Boolean(before.logo?.publicId),
+      academicYear: before.academicYear,
       lowAttendancePercent: before.lowAttendancePercent,
       lowAttendanceMinClasses: before.lowAttendanceMinClasses,
       dailyQuizDurationMin: before.dailyQuizDurationMin,
       dailyEmailCap: before.dailyEmailCap,
       passwordResetEmailReserve: before.passwordResetEmailReserve,
       aiEnabled: before.aiEnabled,
-      aiChatStudentDailyLimit: before.aiChatStudentDailyLimit,
-      aiChatGlobalDailyLimit: before.aiChatGlobalDailyLimit,
-      aiQuestionGenDailyLimit: before.aiQuestionGenDailyLimit,
     },
     after: {
+      instituteName: updated.instituteName,
+      hasLogo: Boolean(updated.logo?.publicId),
+      academicYear: updated.academicYear,
       lowAttendancePercent: updated.lowAttendancePercent,
-      lowAttendanceMinClasses: updated.lowAttendanceMinClasses,
+      lowAttendanceMinClasses: updated.lowAttendanceMinClasses ?? DEFAULT_LOW_ATTENDANCE_MIN_CLASSES,
       dailyQuizDurationMin: updated.dailyQuizDurationMin ?? DEFAULT_DAILY_QUIZ_DURATION_MIN,
       dailyEmailCap: updated.dailyEmailCap ?? DEFAULT_DAILY_EMAIL_CAP,
       passwordResetEmailReserve: updated.passwordResetEmailReserve ?? DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
       aiEnabled: Boolean(updated.aiEnabled ?? DEFAULT_AI_ENABLED),
-      aiChatStudentDailyLimit: updated.aiChatStudentDailyLimit ?? DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
-      aiChatGlobalDailyLimit: updated.aiChatGlobalDailyLimit ?? DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
-      aiQuestionGenDailyLimit: updated.aiQuestionGenDailyLimit ?? DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
     },
     requireDiff: true,
   });
 
-  return {
-    instituteName: updated.instituteName,
-    academicYear: updated.academicYear,
-    lowAttendancePercent: updated.lowAttendancePercent,
-    lowAttendanceMinClasses: updated.lowAttendanceMinClasses,
-    dailyQuizDurationMin: updated.dailyQuizDurationMin ?? DEFAULT_DAILY_QUIZ_DURATION_MIN,
-    dailyEmailCap: updated.dailyEmailCap ?? DEFAULT_DAILY_EMAIL_CAP,
-    passwordResetEmailReserve: updated.passwordResetEmailReserve ?? DEFAULT_PASSWORD_RESET_EMAIL_RESERVE,
-    aiEnabled: Boolean(updated.aiEnabled ?? DEFAULT_AI_ENABLED),
-    aiDailyLimit: updated.aiDailyLimit ?? 50,
-    aiChatStudentDailyLimit: updated.aiChatStudentDailyLimit ?? DEFAULT_AI_CHAT_STUDENT_DAILY_LIMIT,
-    aiChatGlobalDailyLimit: updated.aiChatGlobalDailyLimit ?? DEFAULT_AI_CHAT_GLOBAL_DAILY_LIMIT,
-    aiQuestionGenDailyLimit: updated.aiQuestionGenDailyLimit ?? DEFAULT_AI_QUESTION_GEN_DAILY_LIMIT,
-  };
+  return shapeSettings(updated);
 }

@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { Skeleton } from '../components/ui/Skeleton.jsx';
-import { AppShell } from './AppShell.jsx';
 import AdminLayout from './layouts/AdminLayout.jsx';
 import TeacherLayout from './layouts/TeacherLayout.jsx';
 import StudentLayout from './layouts/StudentLayout.jsx';
@@ -23,6 +22,8 @@ const ProfilePage = lazy(() => import('../features/auth/pages/ProfilePage.jsx'))
 const AdminDashboardPage = lazy(() => import('../features/dashboards/AdminDashboardPage.jsx'));
 const UsersListPage = lazy(() => import('../features/users/pages/UsersListPage.jsx'));
 const UserCreatePage = lazy(() => import('../features/users/pages/UserCreatePage.jsx'));
+const StudentImportPage = lazy(() => import('../features/users/pages/StudentImportPage.jsx'));
+const ReportsPage = lazy(() => import('../features/reports/pages/ReportsPage.jsx'));
 const UserDetailPage = lazy(() => import('../features/users/pages/UserDetailPage.jsx'));
 const ActivityLogsPage = lazy(() => import('../features/activityLogs/pages/ActivityLogsPage.jsx'));
 const AcademicsPage = lazy(() => import('../features/academics/pages/AcademicsPage.jsx'));
@@ -79,7 +80,6 @@ const AdminSettingsPage = lazy(() => import('../features/comms/pages/AdminSettin
 const RevisionPage = lazy(() => import('../features/ai/pages/RevisionPage.jsx'));
 const AiTutorPage = lazy(() => import('../features/ai/pages/AiTutorPage.jsx'));
 
-const UiPreviewPage = lazy(() => import('../features/preview/UiPreviewPage.jsx'));
 const NotFoundPage = lazy(() => import('./NotFoundPage.jsx'));
 
 function RouteLoader() {
@@ -121,13 +121,6 @@ const router = createBrowserRouter([
   { path: '/reset-password', element: <LazyPage Component={ResetPasswordPage} /> },
   { path: '/inquiry', element: <LazyPage Component={PublicInquiryPage} /> },
   { path: '/admission', element: <LazyPage Component={PublicAdmissionPage} /> },
-
-  // Temporary UI preview route
-  {
-    path: '/ui-preview',
-    element: <AppShell />,
-    children: [{ index: true, element: <LazyPage Component={UiPreviewPage} /> }],
-  },
 
   // Allowed even while mustChangePassword is true
   {
@@ -175,6 +168,7 @@ const router = createBrowserRouter([
               { index: true, element: <LazyPage Component={AdminDashboardPage} /> },
               { path: 'users', element: <LazyPage Component={UsersListPage} /> },
               { path: 'users/new', element: <LazyPage Component={UserCreatePage} /> },
+              { path: 'users/import', element: <LazyPage Component={StudentImportPage} /> },
               { path: 'users/:id', element: <LazyPage Component={UserDetailPage} /> },
               { path: 'users/:id/history', element: <LazyPage Component={AcademicHistoryPage} /> },
               { path: 'academics', element: <LazyPage Component={AcademicsPage} /> },
@@ -196,6 +190,7 @@ const router = createBrowserRouter([
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
               { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
               { path: 'tickets', element: <LazyPage Component={AdminTicketsPage} /> },
+              { path: 'reports', element: <LazyPage Component={ReportsPage} /> },
               { path: 'settings', element: <LazyPage Component={AdminSettingsPage} /> },
               { path: 'fees', element: <LazyPage Component={AdminFeesPage} /> },
               { path: 'fees/students/:id', element: <LazyPage Component={AdminStudentLedgerPage} /> },
@@ -228,6 +223,7 @@ const router = createBrowserRouter([
               { path: 'doubts', element: <LazyPage Component={DoubtsPage} /> },
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
               { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
+              { path: 'reports', element: <LazyPage Component={ReportsPage} /> },
               { path: 'students', element: <LazyPage Component={TeacherStudentsPage} /> },
               { path: 'students/:id', element: <LazyPage Component={TeacherStudentDetailPage} /> },
               { path: 'students/:id/history', element: <LazyPage Component={AcademicHistoryPage} /> },

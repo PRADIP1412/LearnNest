@@ -10,6 +10,7 @@ import {
   getReportCardData,
 } from '../../services/performance.service.js';
 import { buildReportCardPdfBuffer } from '../../services/reportCardPdf.service.js';
+import { getInstituteSettings } from '../../services/settings.service.js';
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, { error: 'Invalid ID' });
 
@@ -41,11 +42,14 @@ router.get(
   '/report-card',
   validate({ query: reportQuery }),
   asyncHandler(async (req, res) => {
-    const report = await getReportCardData({
-      actor: req.user,
-      studentId: req.validated.query.studentId,
-    });
-    const pdf = await buildReportCardPdfBuffer(report);
+    const [report, institute] = await Promise.all([
+      getReportCardData({
+        actor: req.user,
+        studentId: req.validated.query.studentId,
+      }),
+      getInstituteSettings(),
+    ]);
+    const pdf = await buildReportCardPdfBuffer(report, institute);
     const safeName = String(report.student.admissionNo || 'student').replace(/[^a-zA-Z0-9_-]/g, '_');
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="report-card-${safeName}.pdf"`);

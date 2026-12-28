@@ -10,18 +10,34 @@ import {
 import { Avatar, Badge, Drawer } from '../../components/ui/index.js';
 import { ThemeSwitch } from '../ThemeSwitch.jsx';
 import { NotificationBell } from '../../features/comms/components/NotificationBell.jsx';
+import { GlobalSearchBar } from '../../features/search/components/GlobalSearchBar.jsx';
+import { usePublicSiteQuery } from '../../features/public/api/usePublicSite.js';
 import { useAuth } from '../../features/auth/api/AuthContext.jsx';
 import { cn } from '../../lib/cn.js';
 
 function Brand({ roleLabel, compact = false }) {
+  const { data } = usePublicSiteQuery();
+  const instName = data?.institute?.name || 'LearnNest';
+  const logoUrl = data?.institute?.logoUrl || '';
   return (
     <div className={cn('flex items-center min-w-0', compact ? 'gap-2' : 'gap-2.5')}>
-      <span className={cn('inline-flex shrink-0 items-center justify-center rounded-input bg-primary text-on-primary', compact ? 'h-8 w-8' : 'h-9 w-9')}>
-        <BookOpen className={compact ? 'h-4 w-4' : 'h-5 w-5'} aria-hidden="true" />
-      </span>
+      {logoUrl ? (
+        <img
+          src={logoUrl}
+          alt={instName}
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+          className={cn('shrink-0 rounded-input object-contain border border-border bg-bg', compact ? 'h-8 w-8' : 'h-9 w-9')}
+        />
+      ) : (
+        <span className={cn('inline-flex shrink-0 items-center justify-center rounded-input bg-primary text-on-primary', compact ? 'h-8 w-8' : 'h-9 w-9')}>
+          <BookOpen className={compact ? 'h-4 w-4' : 'h-5 w-5'} aria-hidden="true" />
+        </span>
+      )}
       <div className="min-w-0 leading-tight">
         <p className={cn('font-heading font-bold text-text truncate', compact ? 'text-sm' : 'text-base')}>
-          LearnNest
+          {instName}
         </p>
         {!compact && <p className="text-xs text-muted truncate">{roleLabel}</p>}
       </div>
@@ -32,39 +48,25 @@ function Brand({ roleLabel, compact = false }) {
 function SidebarNav({ items = [], onNavigate }) {
   return (
     <nav aria-label="Role navigation" className="space-y-1">
-      {items.map(({ to, label, icon: Icon, end, disabled }) =>
-        disabled ? (
-          <span
-            key={label}
-            aria-disabled="true"
-            className="flex items-center justify-between gap-2 rounded-input px-3 py-2.5 text-sm font-medium text-muted/65 cursor-not-allowed select-none"
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{label}</span>
-            </span>
-            <span className="text-[11px] font-medium text-muted/70">Soon</span>
-          </span>
-        ) : (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-3 rounded-input px-3 py-2.5 text-sm font-medium transition-colors',
-                isActive
-                  ? 'bg-primary/12 text-primary'
-                  : 'text-muted hover:bg-bg hover:text-text'
-              )
-            }
-          >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{label}</span>
-          </NavLink>
-        )
-      )}
+      {items.map(({ to, label, icon: Icon, end }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={end}
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            cn(
+              'flex items-center gap-3 rounded-input px-3 py-2.5 text-sm font-medium transition-colors',
+              isActive
+                ? 'bg-primary/12 text-primary'
+                : 'text-muted hover:bg-bg hover:text-text'
+            )
+          }
+        >
+          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{label}</span>
+        </NavLink>
+      ))}
     </nav>
   );
 }
@@ -135,9 +137,14 @@ export function RoleShell({ roleLabel, badgeVariant = 'primary', navItems = [] }
             <div className="md:hidden min-w-0">
               <Brand roleLabel={roleLabel} compact />
             </div>
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-2 shrink-0">
               <Badge variant={badgeVariant}>{roleLabel}</Badge>
             </div>
+            {(user?.role === 'admin' || user?.role === 'teacher') && (
+              <div className="hidden md:block flex-1 min-w-0 max-w-sm">
+                <GlobalSearchBar />
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">

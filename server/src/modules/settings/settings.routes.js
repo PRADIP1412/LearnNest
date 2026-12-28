@@ -14,6 +14,16 @@ import {
 const updateSettingsSchema = z
   .object({
     instituteName: z.string().trim().min(2).max(120).optional(),
+    logo: z
+      .object({ publicId: z.string().trim().min(1).max(300) })
+      .nullable()
+      .optional(),
+    address: z.string().trim().max(300).optional(),
+    contactPhone: z.string().trim().max(40).optional(),
+    contactEmail: z.string().trim().max(120).optional(),
+    websiteTagline: z.string().trim().max(180).optional(),
+    aboutText: z.string().trim().max(1500).optional(),
+    timingsText: z.string().trim().max(300).optional(),
     academicYear: z.string().trim().min(4).max(20).optional(),
     lowAttendancePercent: z.coerce.number().min(1).max(100).optional(),
     lowAttendanceMinClasses: z.coerce.number().int().min(1).max(100).optional(),

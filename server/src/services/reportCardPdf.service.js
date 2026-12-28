@@ -46,14 +46,39 @@ function writeText(doc, text, { bold = false, ...opts } = {}) {
   });
 }
 
-export function buildReportCardPdfBuffer(report) {
+async function fetchLogoBufferSafe(url) {
+  if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) return null;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    const ct = String(res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('png') && !ct.includes('jpeg') && !ct.includes('jpg')) return null;
+    const ab = await res.arrayBuffer();
+    const buf = Buffer.from(ab);
+    return buf.length > 0 && buf.length <= 2 * 1024 * 1024 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function buildReportCardPdfBuffer(report, institute = null) {
+  const instName = institute?.instituteName || 'LearnNest Tuition';
+  const instMeta = [
+    institute?.address || '',
+    institute?.contactPhone || '',
+    institute?.contactEmail || '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const logoBuf = institute?.logo?.url ? await fetchLogoBufferSafe(institute.logo.url) : null;
+
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
       margin: 44,
       info: {
         Title: `Report Card - ${report.student.name}`,
-        Author: 'LearnNest Tuition Management',
+        Author: instName,
       },
     });
     const chunks = [];
@@ -69,8 +94,33 @@ export function buildReportCardPdfBuffer(report) {
     const fontMain = hasFont(FONT_REGULAR) ? 'NotoRegular' : 'Helvetica';
     const fontBold = hasFont(FONT_BOLD) ? 'NotoBold' : 'Helvetica-Bold';
 
-    doc.font(fontBold).fontSize(20).fillColor('#0F766E').text('LearnNest Report Card');
-    doc.font(fontMain).fontSize(10).fillColor('#5B6770').text(`Generated: ${new Date(report.generatedAt).toLocaleString('en-IN')}`);
+    let textX = 44;
+    const headerY = doc.y;
+    if (logoBuf) {
+      try {
+        doc.image(logoBuf, 44, headerY, { fit: [42, 42] });
+        textX = 96;
+      } catch {
+        // Missing/corrupt logo must never break report card PDF (Correction #4)
+      }
+    }
+    doc.x = textX;
+    doc.y = headerY;
+    doc.fontSize(20).fillColor('#0F766E');
+    writeText(doc, `${instName} — Report Card`, { bold: true, width: 507 - (textX - 44) });
+    doc.text('');
+    doc.font(fontMain).fontSize(10).fillColor('#5B6770').text(
+      `Generated: ${new Date(report.generatedAt).toLocaleString('en-IN')}${institute?.academicYear ? ` · ${institute.academicYear}` : ''}`,
+      textX
+    );
+    if (instMeta) {
+      doc.x = textX;
+      doc.fontSize(8.5).fillColor('#5B6770');
+      writeText(doc, instMeta, { width: 507 - (textX - 44) });
+      doc.text('');
+    }
+    doc.y = Math.max(doc.y, headerY + (logoBuf ? 48 : 0));
+    doc.x = 44;
     doc.moveDown(0.8);
 
     // Student Header

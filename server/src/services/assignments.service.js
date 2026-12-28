@@ -6,6 +6,7 @@ import { Material } from '../models/Material.js';
 import { Question } from '../models/Question.js';
 import { Doubt } from '../models/Doubt.js';
 import { Message } from '../models/Message.js';
+import { Setting } from '../models/Setting.js';
 import { Subject } from '../models/Subject.js';
 import { Submission } from '../models/Submission.js';
 import { User } from '../models/User.js';
@@ -1025,7 +1026,7 @@ export async function runAssignmentReminderSweep(now = getNow()) {
  * Cleans up orphaned private study/submission uploads older than 24 hours.
  */
 export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
-  const [mats, asgns, subs, questions, doubts, messages, subjects] = await Promise.all([
+  const [mats, asgns, subs, questions, doubts, messages, subjects, settingsDocs] = await Promise.all([
     Material.find({}).select('files.publicId').lean(),
     Assignment.find({}).select('files.publicId').lean(),
     Submission.find({}).select('files.publicId').lean(),
@@ -1033,6 +1034,7 @@ export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
     Doubt.find({}).select('images.publicId replies.file.publicId').lean(),
     Message.find({}).select('+deletedFileBackup file.publicId').lean(),
     Subject.find({}).select('+draft syllabus.file.publicId units.file.publicId books.file.publicId').lean(),
+    Setting.find({}).select('logo.publicId').lean(),
   ]);
   const referenced = new Set();
   for (const doc of [...mats, ...asgns, ...subs]) {
@@ -1068,6 +1070,10 @@ export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
     for (const b of s.books || []) {
       if (b?.file?.publicId) referenced.add(b.file.publicId);
     }
+  }
+  // Correction #4: ALWAYS treat institute logo as referenced!
+  for (const st of settingsDocs) {
+    if (st?.logo?.publicId) referenced.add(st.logo.publicId);
   }
   return cleanupOrphanedStudyUploads({ referencedPublicIds: referenced, nowMs });
 }

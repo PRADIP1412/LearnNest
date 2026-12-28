@@ -74,11 +74,27 @@ function writeMultiscriptText(doc, text, { bold = false, width, continued = fals
   });
 }
 
+async function fetchLogoBufferSafe(url) {
+  if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) return null;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    const ct = String(res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('png') && !ct.includes('jpeg') && !ct.includes('jpg')) return null;
+    const ab = await res.arrayBuffer();
+    const buf = Buffer.from(ab);
+    return buf.length > 0 && buf.length <= 2 * 1024 * 1024 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Generates a PDF receipt Buffer for a successful (or reversed) payment.
  * Shows full amount received INCLUDING unallocated excess listed separately (Addition #4).
+ * Uses dynamic institute branding (Correction #4 missing logo never breaks PDF; Correction #6 Noto Gujarati/Hindi fonts).
  */
-export function buildReceiptPdfBuffer({
+export async function buildReceiptPdfBuffer({
   payment,
   student,
   allocations = [],
@@ -86,14 +102,25 @@ export function buildReceiptPdfBuffer({
   reversed = false,
   reversalReason = '',
   reversalDate = '',
+  institute = null,
 }) {
+  const instName = institute?.instituteName || 'LearnNest Tuition';
+  const instMeta = [
+    institute?.address || '',
+    institute?.contactPhone || '',
+    institute?.contactEmail || '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const logoBuf = institute?.logo?.url ? await fetchLogoBufferSafe(institute.logo.url) : null;
+
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
       margin: 48,
       info: {
         Title: `Receipt ${payment.receiptNo || ''}`,
-        Author: 'LearnNest Tuition Management',
+        Author: instName,
       },
     });
 
@@ -107,9 +134,34 @@ export function buildReceiptPdfBuffer({
     if (hasFont(FONT_DEVANAGARI)) doc.registerFont('NotoDeva', FONT_DEVANAGARI);
     if (hasFont(FONT_GUJARATI)) doc.registerFont('NotoGuj', FONT_GUJARATI);
 
-    // Header
-    doc.font('NotoBold').fontSize(20).fillColor('#0F766E').text('LearnNest Tuition');
-    doc.font('NotoRegular').fontSize(10).fillColor('#5B6770').text('Official Fee Payment Receipt');
+    // Header with optional logo (never fails if logo bytes are invalid)
+    let textX = 48;
+    const headerY = doc.y;
+    if (logoBuf) {
+      try {
+        doc.image(logoBuf, 48, headerY, { fit: [42, 42] });
+        textX = 100;
+      } catch {
+        // Missing/corrupt logo must never break receipt PDF generation (Correction #4)
+      }
+    }
+    doc.x = textX;
+    doc.y = headerY;
+    doc.fontSize(20).fillColor('#0F766E');
+    writeMultiscriptText(doc, instName, { bold: true, width: 499 - (textX - 48) });
+    doc.text('');
+    doc.font('NotoRegular').fontSize(10).fillColor('#5B6770').text(
+      `Official Fee Payment Receipt${institute?.academicYear ? ` · ${institute.academicYear}` : ''}`,
+      textX
+    );
+    if (instMeta) {
+      doc.x = textX;
+      doc.fontSize(8.5).fillColor('#5B6770');
+      writeMultiscriptText(doc, instMeta, { width: 499 - (textX - 48) });
+      doc.text('');
+    }
+    doc.y = Math.max(doc.y, headerY + (logoBuf ? 48 : 0));
+    doc.x = 48;
     doc.moveDown(0.5);
 
     if (reversed) {
@@ -197,13 +249,15 @@ export function buildReceiptPdfBuffer({
       y += 18;
     }
 
-    doc.moveDown(2);
-    doc.font('NotoRegular').fontSize(8.5).fillColor('#5B6770').text(
-      'This is a computer-generated receipt from LearnNest Tuition Management. Amounts shown in Indian Rupees (INR).',
-      48,
-      Math.max(y + 12, 730),
+    doc.x = 48;
+    doc.y = Math.max(y + 12, 730);
+    doc.font('NotoRegular').fontSize(8.5).fillColor('#5B6770');
+    writeMultiscriptText(
+      doc,
+      `This is a computer-generated receipt from ${instName}. Amounts shown in Indian Rupees (INR).`,
       { width: 499, align: 'center' }
     );
+    doc.text('');
 
     doc.end();
   });

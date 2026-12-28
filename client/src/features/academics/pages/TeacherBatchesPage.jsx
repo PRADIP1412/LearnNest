@@ -1,18 +1,34 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Eye, Users } from 'lucide-react';
+import { BookOpen, Eye, Search, Users } from 'lucide-react';
 import {
   Badge,
   Card,
   EmptyState,
   ErrorState,
+  Input,
   PageHeader,
+  Select,
   Skeleton,
   Table,
 } from '../../../components/ui/index.js';
-import { useBatchesQuery } from '../api/useAcademics.js';
+import { formatCourseLabel, useBatchesQuery } from '../api/useAcademics.js';
 
 export default function TeacherBatchesPage() {
-  const query = useBatchesQuery({ limit: 500 });
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [mediumFilter, setMediumFilter] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchInput.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  const query = useBatchesQuery({
+    limit: 500,
+    search: debouncedSearch || undefined,
+    medium: mediumFilter || undefined,
+  });
   const batches = query.data?.batches || [];
 
   const columns = [
@@ -22,9 +38,7 @@ export default function TeacherBatchesPage() {
       render: (b) => (
         <div>
           <p className="font-semibold text-text">{b.name}</p>
-          <p className="text-xs text-muted">
-            {b.course ? `${b.course.name}${b.course.stream ? ` · ${b.course.stream}` : ''}` : '—'}
-          </p>
+          <p className="text-xs text-muted">{formatCourseLabel(b.course)}</p>
         </div>
       ),
     },
@@ -63,23 +77,44 @@ export default function TeacherBatchesPage() {
         badge={<Badge variant="primary">Teacher</Badge>}
       />
 
-      <Card>
-        {query.isPending ? (
-          <div className="space-y-3">
-            <Skeleton className="h-14 rounded-card" />
-            <Skeleton className="h-14 rounded-card" />
-          </div>
-        ) : query.isError ? (
-          <ErrorState message={query.error?.message} onRetry={() => query.refetch()} />
-        ) : batches.length === 0 ? (
-          <EmptyState
-            icon={BookOpen}
-            title="No assigned batches"
-            description="Ask your administrator to assign your subjects to an active batch."
+      <Card padding="none">
+        <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-[1fr_180px] sm:px-5">
+          <Input
+            aria-label="Search my batches"
+            placeholder="Search batch name..."
+            leftIcon={Search}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
           />
-        ) : (
-          <Table caption="My batches" columns={columns} rows={batches} />
-        )}
+          <Select
+            aria-label="Filter by medium"
+            value={mediumFilter}
+            onChange={(e) => setMediumFilter(e.target.value)}
+            options={[
+              { value: '', label: 'All mediums' },
+              { value: 'English', label: 'English' },
+              { value: 'Gujarati', label: 'Gujarati' },
+            ]}
+          />
+        </div>
+        <div className="p-4 sm:p-5">
+          {query.isPending ? (
+            <div className="space-y-3">
+              <Skeleton className="h-14 rounded-card" />
+              <Skeleton className="h-14 rounded-card" />
+            </div>
+          ) : query.isError ? (
+            <ErrorState message={query.error?.message} onRetry={() => query.refetch()} />
+          ) : batches.length === 0 ? (
+            <EmptyState
+              icon={BookOpen}
+              title="No assigned batches"
+              description="Try clearing your search or ask your administrator to assign your subjects to an active batch."
+            />
+          ) : (
+            <Table caption="My batches" columns={columns} rows={batches} />
+          )}
+        </div>
       </Card>
     </div>
   );

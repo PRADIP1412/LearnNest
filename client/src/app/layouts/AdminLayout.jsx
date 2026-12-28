@@ -43,7 +43,7 @@ const ADMIN_NAV = [
   { to: '/admin/tickets', label: 'Tickets', icon: LifeBuoy },
   { to: '/admin/fees', label: 'Fees', icon: IndianRupee },
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
-  { label: 'Reports', icon: FileBarChart2, disabled: true },
+  { to: '/admin/reports', label: 'Reports', icon: FileBarChart2 },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];

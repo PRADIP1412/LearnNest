@@ -19,8 +19,26 @@ import {
   userIdParamsSchema,
 } from './users.validation.js';
 import { getStudentAcademicHistory } from '../../services/academicHistory.service.js';
+import {
+  buildStudentImportTemplateCsv,
+  commitStudentImportChunk,
+  previewStudentImport,
+} from '../../services/studentImport.service.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/response.js';
+import { z } from 'zod';
+
+const importPreviewSchema = z.object({
+  csvText: z.string().min(1, { error: 'CSV content is required' }).max(2_000_000),
+  batchId: z.string().regex(/^[0-9a-fA-F]{24}$/).nullable().optional(),
+});
+
+const importCommitSchema = z.object({
+  rows: z.array(z.record(z.string(), z.any())).min(1).max(100),
+  batchId: z.string().regex(/^[0-9a-fA-F]{24}$/).nullable().optional(),
+  allowDuplicateRowIndices: z.array(z.number().int().min(1)).default([]),
+  sendEmail: z.boolean().default(false),
+});
 
 const router = Router();
 
@@ -39,6 +57,47 @@ router.post(
   requireRole('admin'),
   validate({ body: createUserSchema }),
   createUserController
+);
+
+// CSV student import (K5 / B1 — admin only; MUST be declared before /:id routes!)
+router.get(
+  '/import/template',
+  requireRole('admin'),
+  asyncHandler(async (_req, res) => {
+    const csv = buildStudentImportTemplateCsv();
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="learnnest-students-template.csv"');
+    return res.status(200).send(csv);
+  })
+);
+
+router.post(
+  '/import/preview',
+  requireRole('admin'),
+  validate({ body: importPreviewSchema }),
+  asyncHandler(async (req, res) => {
+    const data = await previewStudentImport({
+      csvText: req.validated.body.csvText,
+      batchId: req.validated.body.batchId || null,
+    });
+    return sendSuccess(res, data);
+  })
+);
+
+router.post(
+  '/import/commit',
+  requireRole('admin'),
+  validate({ body: importCommitSchema }),
+  asyncHandler(async (req, res) => {
+    const data = await commitStudentImportChunk({
+      actorId: req.user._id,
+      rows: req.validated.body.rows,
+      batchId: req.validated.body.batchId || null,
+      allowDuplicateRowIndices: req.validated.body.allowDuplicateRowIndices,
+      sendEmail: req.validated.body.sendEmail,
+    });
+    return sendSuccess(res, data);
+  })
 );
 
 // Academic history (B3): admin, teacher (current taught subjects only), student (own/'me'), parent (studentProfile.parentIds only).

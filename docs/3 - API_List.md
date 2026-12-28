@@ -172,8 +172,10 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 |---|---|---|---|
 | GET /dashboard | All | One call, content by role (`?childId=` for parent strictly via `studentProfile.parentIds`); watermark-bounded catch-up to today for lectures/auto-quizzes/revision; per-section `Promise.allSettled` boundary with generic error message only; teacher receives zero fee data; attendance chart Present & Absent only | K1,K2,K3,J5 |
 | GET /users/:id/history | A, T, S (`me`/own), P (`studentProfile.parentIds`) | Cross-year batches, attendance, closed/published tests & exams only; teacher scoped strictly to subjects currently taught to that active student; remarks never to student, `visibleToParent` only to parent | B3 |
-| GET /search | A, T | Results limited by role | K4 |
-| GET /public | Public | Landing page content | K7 |
+| GET /search | A, T | Min 2 chars, escaped regex, Gujarati/Hindi NFC safe; teacher scoped strictly to active batches/subjects & parent names only (no dob/address/private contacts/docs/consent) | K4 |
+| GET /users/import/template, POST /users/import/preview, POST /users/import/commit | A | UTF-8 BOM template, 500-row cap, duplicate warnings with explicit `allowDuplicateRowIndices`, chunked commit w/ one-time passwords (never logged), resume skips existing & lists `needsPasswordReset`, bulk email off by default | K5,B1 |
+| GET /reports/students, /reports/attendance, /reports/performance | A, T (`fees`: A only) | Filters, Excel-safe UTF-8 BOM CSV (`\uFEFF`), formula-injection escaping, `report.export` audited; teacher has no private contacts/dob/address/parent/concession; performance exports closed & published work only | K5 |
+| GET /public | Public | Plain-text institute branding, logo URL, contact, timings, and active courses grouped by `medium` (no private data, no invented reviews/counts) | K7 |
 | GET PATCH /settings | A | Institute settings (`lowAttendancePercent`, default 75; changing threshold does not trigger immediate alert burst) | K7,E3 |
 | POST /uploads/sign | All logged in | File type and size limits | B2,G1 |
 | GET /activity-logs | A | Read only | K9 |

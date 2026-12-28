@@ -15,6 +15,52 @@ const settingSchema = new Schema(
       default: 'LearnNest Tuition',
       trim: true,
     },
+    logo: {
+      type: new Schema(
+        {
+          publicId: { type: String, trim: true },
+          url: { type: String, trim: true },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    address: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 300,
+    },
+    contactPhone: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 40,
+    },
+    contactEmail: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 120,
+    },
+    websiteTagline: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 180,
+    },
+    aboutText: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 1500,
+    },
+    timingsText: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 300,
+    },
     academicYear: {
       type: String,
       default: '2026-27',

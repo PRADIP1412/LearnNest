@@ -716,7 +716,7 @@ export default function QuestionBankPage() {
             </select>
           </div>
           <div className="space-y-2">
-            <input type="file" accept=".csv,text/csv" onChange={handleCsvFile} className="text-sm text-text" />
+            <input type="file" accept=".csv,text/csv" onChange={handleCsvFile} className="block w-full min-w-0 max-w-full text-sm text-text" />
             <textarea
               rows={5}
               className="w-full rounded-input border border-border bg-bg p-3 font-mono text-xs text-text"

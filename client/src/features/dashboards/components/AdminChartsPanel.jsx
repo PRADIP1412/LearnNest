@@ -127,19 +127,20 @@ export default function AdminChartsPanel({ charts }) {
         </Button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 min-w-0">
         {/* Collections vs Reversals (6 months) */}
-        <Card title="Collections vs Reversals (6 Months)" description="Gross collected and reversals recorded on their own IST date.">
+        <Card className="min-w-0 overflow-hidden" title="Collections vs Reversals (6 Months)" description="Gross collected and reversals recorded on their own IST date.">
           {collections.every((m) => m.collected === 0 && m.reversed === 0) ? (
             <p className="text-sm text-muted py-6 text-center">No fee collections recorded in the last 6 months.</p>
           ) : (
-            <div className="h-60">
+            <div className="relative h-60 w-full min-w-0 overflow-hidden">
               <Bar
                 aria-label="6-month collections versus reversals bar chart"
                 data={collectionsData}
                 options={{
                   responsive: true,
                   maintainAspectRatio: false,
+                  resizeDelay: 50,
                   plugins: { legend: { labels: { color: colors.text } } },
                   scales: { x: { ...commonScale, grid: { display: false } }, y: commonScale },
                 }}
@@ -170,19 +171,21 @@ export default function AdminChartsPanel({ charts }) {
 
         {/* Attendance 30d (Present vs Absent ONLY) */}
         <Card
+          className="min-w-0 overflow-hidden"
           title="Attendance Overview (Last 30 Days)"
           description={`Confirmed non-cancelled classes: ${totalPresent} present, ${totalAbsent} absent.`}
         >
           {totalPresent === 0 && totalAbsent === 0 ? (
             <p className="text-sm text-muted py-6 text-center">No attendance marked in the last 30 days.</p>
           ) : (
-            <div className="h-60">
+            <div className="relative h-60 w-full min-w-0 overflow-hidden">
               <Bar
                 aria-label="Last 30 days attendance present and absent bar chart"
                 data={attendanceBarData}
                 options={{
                   responsive: true,
                   maintainAspectRatio: false,
+                  resizeDelay: 50,
                   plugins: { legend: { labels: { color: colors.text } } },
                   scales: {
                     x: { ...commonScale, stacked: true, grid: { display: false } },
@@ -216,23 +219,24 @@ export default function AdminChartsPanel({ charts }) {
       </div>
 
       {/* Outstanding Fees by Batch */}
-      <Card title="Outstanding Fees by Batch" description="Top batches with pending principal and fine dues.">
+      <Card className="min-w-0 overflow-hidden" title="Outstanding Fees by Batch" description="Top batches with pending principal and fine dues.">
         {outstanding.length === 0 ? (
           <p className="text-sm text-muted py-6 text-center">No outstanding fee dues across batches.</p>
         ) : (
-          <div className="grid gap-6 md:grid-cols-[260px_1fr] md:items-center">
-            <div className="mx-auto h-56 w-56">
+          <div className="grid gap-6 md:grid-cols-[260px_1fr] md:items-center min-w-0">
+            <div className="relative mx-auto h-56 w-56 max-w-full min-w-0 overflow-hidden">
               <Doughnut
                 aria-label="Outstanding fees by batch chart"
                 data={outstandingData}
                 options={{
                   responsive: true,
                   maintainAspectRatio: false,
+                  resizeDelay: 50,
                   plugins: { legend: { display: false } },
                 }}
               />
             </div>
-            <div className="overflow-x-auto">
+            <div className="min-w-0 overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead>
                   <tr className="border-b border-border text-muted">

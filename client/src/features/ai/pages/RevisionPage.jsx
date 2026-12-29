@@ -148,8 +148,8 @@ export default function RevisionPage() {
           </Card>
         ) : (
           <div className="space-y-3">
-            {items.map((item) => (
-              <Card key={item.id} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {items.map((item, idx) => (
+              <Card key={item.id || `${item.subjectId}-${item.topicId}-${idx}`} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-heading text-base font-semibold text-text truncate">
@@ -181,9 +181,9 @@ export default function RevisionPage() {
             </h2>
             {resources.materials?.length > 0 && (
               <div className="space-y-1.5">
-                {resources.materials.map((m) => (
+                {resources.materials.map((m, idx) => (
                   <Link
-                    key={m.id}
+                    key={m.id || `${m.link}-${idx}`}
                     to={m.link}
                     className="flex items-center gap-2 rounded-input border border-border bg-bg px-3 py-2 text-sm text-text hover:border-primary/50"
                   >
@@ -196,9 +196,9 @@ export default function RevisionPage() {
             )}
             {resources.recordings?.length > 0 && (
               <div className="space-y-1.5">
-                {resources.recordings.map((r) => (
+                {resources.recordings.map((r, idx) => (
                   <Link
-                    key={r.id}
+                    key={r.id || `${r.link}-${idx}`}
                     to={r.link}
                     className="flex items-center gap-2 rounded-input border border-border bg-bg px-3 py-2 text-sm text-text hover:border-primary/50"
                   >

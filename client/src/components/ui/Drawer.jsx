@@ -1,6 +1,7 @@
-import { useEffect, useId } from 'react';
+import { useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
+import { useFocusTrap } from './useFocusTrap.js';
 
 export function Drawer({
   open,
@@ -12,20 +13,9 @@ export function Drawer({
   children,
 }) {
   const titleId = useId();
+  const drawerRef = useRef(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose]);
+  useFocusTrap(open, drawerRef, onClose);
 
   if (!open) return null;
 
@@ -42,8 +32,10 @@ export function Drawer({
         aria-hidden="true"
       />
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         className={cn(
-          'relative z-10 flex h-full w-full max-w-xs flex-col bg-surface text-text ln-pop-shadow',
+          'relative z-10 flex h-full w-full max-w-xs flex-col bg-surface text-text ln-pop-shadow focus:outline-none',
           side === 'left'
             ? 'mr-auto border-r border-border'
             : 'ml-auto border-l border-border',

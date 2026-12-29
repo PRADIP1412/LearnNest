@@ -15,7 +15,7 @@ export function Card({
   return (
     <section
       className={cn(
-        'rounded-card border border-border bg-surface text-text ln-card-shadow',
+        'min-w-0 rounded-card border border-border bg-surface text-text ln-card-shadow',
         className
       )}
     >

@@ -236,7 +236,7 @@ export default function StudentImportPage() {
                 accept=".csv,text/csv"
                 onChange={handleFilePick}
                 disabled={committing}
-                className="block w-full text-sm text-text file:mr-3 file:rounded-input file:border file:border-border file:bg-bg file:px-3 file:py-2 file:text-sm file:font-medium file:text-text hover:file:border-primary/50"
+                className="block w-full min-w-0 max-w-full text-sm text-text file:mr-3 file:rounded-input file:border file:border-border file:bg-bg file:px-3 file:py-2 file:text-sm file:font-medium file:text-text hover:file:border-primary/50"
               />
               {fileName && <p className="text-xs text-muted">Selected: {fileName}</p>}
             </div>

@@ -71,6 +71,19 @@ export function getDbFolderPrefix(dbNameOverride) {
   return `learnnest/${safe || 'default'}`;
 }
 
+/**
+ * Strict central safety guard (Section 8.1 #1):
+ * Only assets strictly inside the current database's folder (`learnnest/<dbName>/...`)
+ * may ever be deleted. Refuses other databases' files, legacy unprefixed files, and `..` traversals.
+ */
+export function isAssetInCurrentDbFolder(publicId, dbNameOverride) {
+  if (typeof publicId !== 'string' || !publicId.trim()) return false;
+  const trimmed = publicId.trim();
+  if (trimmed.includes('..')) return false;
+  const prefix = `${getDbFolderPrefix(dbNameOverride)}/`;
+  return trimmed.startsWith(prefix) && trimmed.length > prefix.length;
+}
+
 export function getAvatarFolder(userId, dbName) {
   return `${getDbFolderPrefix(dbName)}/avatars/${String(userId)}`;
 }
@@ -562,13 +575,19 @@ export function getExpiringDocumentUrl({
 
 /**
  * Safely deletes an uploaded asset from Cloudinary.
+ * Strictly refuses any publicId outside the current database's folder prefix (`learnnest/<dbName>/...`).
  * Logs sanitized errors and never throws.
  */
 export async function deleteCloudinaryAsset(
   publicId,
-  { resourceType = 'image', type = 'upload' } = {}
+  { resourceType = 'image', type = 'upload', dbNameOverride } = {}
 ) {
   if (!publicId || typeof publicId !== 'string') return { deleted: false };
+  const prefix = getDbFolderPrefix(dbNameOverride);
+  if (!isAssetInCurrentDbFolder(publicId, dbNameOverride)) {
+    console.warn(`[cloudinary] Refused to delete asset outside current DB folder (${prefix}/)`);
+    return { deleted: false, refused: true, reason: 'outside_db_folder' };
+  }
   try {
     ensureConfigured();
     const res = await cloudinary.uploader.destroy(publicId, {

@@ -87,6 +87,12 @@ export function RoleShell({ roleLabel, badgeVariant = 'primary', navItems = [] }
 
   return (
     <div className="min-h-screen bg-bg text-text flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-input focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-primary focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {/* Desktop sidebar */}
       <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col border-r border-border bg-surface sticky top-0 h-screen">
         <div className="flex h-16 items-center border-b border-border px-4">
@@ -165,7 +171,7 @@ export function RoleShell({ roleLabel, badgeVariant = 'primary', navItems = [] }
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 md:px-6 md:pb-8">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 pb-24 focus:outline-none md:px-6 md:pb-8">
           <Outlet />
         </main>
 

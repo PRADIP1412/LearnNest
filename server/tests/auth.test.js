@@ -467,7 +467,7 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
       role: 'student',
       avatar: {
         url: 'https://res.cloudinary.com/demo/image/upload/old.png',
-        publicId: `learnnest/avatars/old_${TEST_PREFIX}`,
+        publicId: `learnnest/learnnest_test/avatars/old_${TEST_PREFIX}`,
         type: 'image/png',
         name: 'old.png',
         size: 12000,
@@ -526,7 +526,7 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
     expect(foreign.body.error.code).toBe('AVATAR_FORBIDDEN');
 
     // Reject if Cloudinary reports file too large (even if client claimed small size!).
-    const newPublicId = `learnnest/avatars/${user._id}/avatar_oversize`;
+    const newPublicId = `learnnest/learnnest_test/avatars/${user._id}/avatar_oversize`;
     vi.spyOn(cloudinary.api, 'resource').mockResolvedValueOnce({
       public_id: newPublicId,
       secure_url: 'https://res.cloudinary.com/demo/image/upload/big.png',
@@ -550,7 +550,7 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
 
     // Accept valid asset, store Cloudinary metadata, and delete OLD avatar after save.
     destroySpy.mockClear();
-    const validPublicId = `learnnest/avatars/${user._id}/avatar_good`;
+    const validPublicId = `learnnest/learnnest_test/avatars/${user._id}/avatar_good`;
     vi.spyOn(cloudinary.api, 'resource').mockResolvedValueOnce({
       public_id: validPublicId,
       secure_url: 'https://res.cloudinary.com/demo/image/upload/good.webp',
@@ -570,7 +570,7 @@ describe('Section 1.2 — Auth, roles, profile, uploads (integration)', () => {
       name: 'photo.webp',
       size: 42310,
     });
-    expect(destroySpy).toHaveBeenCalledWith(`learnnest/avatars/old_${TEST_PREFIX}`, {
+    expect(destroySpy).toHaveBeenCalledWith(`learnnest/learnnest_test/avatars/old_${TEST_PREFIX}`, {
       resource_type: 'image',
       type: 'upload',
     });

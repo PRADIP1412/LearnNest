@@ -1,6 +1,7 @@
-import { useEffect, useId } from 'react';
+import { useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
+import { useFocusTrap } from './useFocusTrap.js';
 
 const SIZE_CLASSES = {
   sm: 'max-w-md',
@@ -19,20 +20,9 @@ export function Modal({
 }) {
   const titleId = useId();
   const descId = useId();
+  const dialogRef = useRef(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose]);
+  useFocusTrap(open, dialogRef, onClose);
 
   if (!open) return null;
 
@@ -50,8 +40,10 @@ export function Modal({
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className={cn(
-          'relative z-10 w-full rounded-card border border-border bg-surface text-text ln-pop-shadow overflow-hidden',
+          'relative z-10 w-full rounded-card border border-border bg-surface text-text ln-pop-shadow overflow-hidden focus:outline-none',
           SIZE_CLASSES[size] || SIZE_CLASSES.md
         )}
       >

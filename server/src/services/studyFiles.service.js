@@ -1,7 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { getEnv } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
-import { getDbFolderPrefix } from '../utils/cloudinary.js';
+import { getDbFolderPrefix, isAssetInCurrentDbFolder } from '../utils/cloudinary.js';
 import {
   detectRealStudyFileType,
   sanitizeDownloadFilename,
@@ -145,6 +145,10 @@ function getResourceTypeFromMarker(urlMarker = '', mimeType = '') {
 
 export async function deleteStudyFile(fileObj) {
   if (!fileObj?.publicId) return { deleted: false };
+  if (!isAssetInCurrentDbFolder(fileObj.publicId)) {
+    console.warn(`[cloudinary] Refused to delete study file outside current DB folder (${getDbFolderPrefix()}/)`);
+    return { deleted: false, refused: true, reason: 'outside_db_folder' };
+  }
   if (overrideAdapter?.deleteFile) {
     return overrideAdapter.deleteFile(fileObj);
   }

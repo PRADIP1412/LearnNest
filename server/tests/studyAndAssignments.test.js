@@ -226,8 +226,8 @@ describe('Section 5.1 — Study materials, assignments, submissions & safe file 
     const sTok = await login(app, stu.username);
     const pTok = await login(app, parent.username);
 
-    const f1 = { publicId: `learnnest/study/${t1._id}/f_1.pdf`, name: 'unit1.pdf' };
-    const f2 = { publicId: `learnnest/study/${t1._id}/f_2.pdf`, name: 'unit1_v2.pdf' };
+    const f1 = { publicId: `learnnest/learnnest_test/study/${t1._id}/f_1.pdf`, name: 'unit1.pdf' };
+    const f2 = { publicId: `learnnest/learnnest_test/study/${t1._id}/f_2.pdf`, name: 'unit1_v2.pdf' };
 
     const created = await request(app).post('/api/v1/materials').set('Authorization', `Bearer ${t1Tok}`).send({
       title: 'OS Notes', kind: 'note', subjectId: String(subj._id), batchIds: [String(b1._id)], files: [f1],
@@ -257,6 +257,68 @@ describe('Section 5.1 — Study materials, assignments, submissions & safe file 
     expect((await request(app).delete(`/api/v1/materials/${matId}`).set('Authorization', `Bearer ${t1Tok}`)).status).toBe(200);
     expect((await request(app).get('/api/v1/materials').set('Authorization', `Bearer ${sTok}`)).body.data).toHaveLength(0);
     expect(adminToken).toBeTruthy();
+  });
+
+  it('supports Previous Year Papers (kind=pyq): upload, filter, right student allowed, other-batch student and parent denied', async () => {
+    const course = await Course.create({ name: 'B.Com', stream: 'General' });
+    const subj = await Subject.create({ courseId: course._id, name: 'Accounts' });
+    const teacher = await makeUser({ username: `${PREFIX}pyqt`, role: 'teacher', teacherProfile: { subjectIds: [subj._id] } });
+    const parent = await makeUser({ username: `${PREFIX}pyqp`, role: 'parent' });
+    const rightStu = await makeUser({ username: `${PREFIX}pyqs1`, role: 'student', studentProfile: { parentIds: [parent._id] } });
+    const otherStu = await makeUser({ username: `${PREFIX}pyqs2`, role: 'student' });
+
+    const b1 = await Batch.create({ courseId: course._id, name: 'PYQ Batch A', academicYear: '2026-27', capacity: 10, teaching: [{ subjectId: subj._id, teacherId: teacher._id }] });
+    const b2 = await Batch.create({ courseId: course._id, name: 'PYQ Batch B', academicYear: '2026-27', capacity: 10, teaching: [{ subjectId: subj._id, teacherId: teacher._id }] });
+    await Enrollment.create([
+      { studentId: rightStu._id, batchId: b1._id, academicYear: '2026-27', status: 'active', from: '2026-06-20' },
+      { studentId: otherStu._id, batchId: b2._id, academicYear: '2026-27', status: 'active', from: '2026-06-20' },
+    ]);
+
+    const tTok = await login(app, teacher.username);
+    const rightTok = await login(app, rightStu.username);
+    const otherTok = await login(app, otherStu.username);
+    const pTok = await login(app, parent.username);
+
+    // Upload a regular note and a Previous Year Paper (pyq) for Batch A only
+    const noteRes = await request(app).post('/api/v1/materials').set('Authorization', `Bearer ${tTok}`).send({
+      title: 'Ch 1 Notes',
+      kind: 'note',
+      subjectId: String(subj._id),
+      batchIds: [String(b1._id)],
+      files: [{ publicId: `learnnest/learnnest_test/study/${teacher._id}/note_pyq.pdf`, name: 'note.pdf' }],
+    });
+    expect(noteRes.status).toBe(201);
+
+    const pyqRes = await request(app).post('/api/v1/materials').set('Authorization', `Bearer ${tTok}`).send({
+      title: 'Board Paper 2025',
+      kind: 'pyq',
+      subjectId: String(subj._id),
+      batchIds: [String(b1._id)],
+      files: [{ publicId: `learnnest/learnnest_test/study/${teacher._id}/board_2025.pdf`, name: 'board_2025.pdf' }],
+    });
+    expect(pyqRes.status).toBe(201);
+    const pyqId = pyqRes.body.data.id;
+    expect(pyqId).toBeTruthy();
+
+    // Right enrolled student filters by kind=pyq -> sees ONLY the PYQ and can download it
+    const rightList = await request(app).get('/api/v1/materials?kind=pyq').set('Authorization', `Bearer ${rightTok}`);
+    expect(rightList.status).toBe(200);
+    expect(rightList.body.data).toHaveLength(1);
+    expect(rightList.body.data[0].id).toBe(pyqId);
+    expect(rightList.body.data[0].kind).toBe('pyq');
+    const rightDl = await request(app).get(`/api/v1/materials/${pyqId}/files/0`).set('Authorization', `Bearer ${rightTok}`);
+    expect(rightDl.status).toBe(200);
+    expect(rightDl.body.data.url).toBeTruthy();
+
+    // Student in another batch cannot list or download Batch A's PYQ
+    const otherList = await request(app).get('/api/v1/materials?kind=pyq').set('Authorization', `Bearer ${otherTok}`);
+    expect(otherList.status).toBe(200);
+    expect(otherList.body.data).toHaveLength(0);
+    expect((await request(app).get(`/api/v1/materials/${pyqId}/files/0`).set('Authorization', `Bearer ${otherTok}`)).status).toBe(403);
+
+    // Parent cannot list or download PYQ
+    expect((await request(app).get('/api/v1/materials?kind=pyq').set('Authorization', `Bearer ${pTok}`)).status).toBe(403);
+    expect((await request(app).get(`/api/v1/materials/${pyqId}/files/0`).set('Authorization', `Bearer ${pTok}`)).status).toBe(403);
   });
 
   it('handles multi-batch all-or-nothing, teacher reassign (#4), substitute 403, late joiner Optional, left-batch read-only (#2), replace revision 409 (#1), extend recalc late+reminder (#3), marks (#7), archive & orphan cleanup (#5)', async () => {
@@ -322,7 +384,7 @@ describe('Section 5.1 — Study materials, assignments, submissions & safe file 
     // Submit late (server clock past deadline)
     setClock('2026-07-02T06:00:00.000Z');
     const sub1 = await request(app).put(`/api/v1/assignments/${asgnId}/submission`).set('Authorization', `Bearer ${sReqTok}`).send({
-      files: [{ publicId: `learnnest/submissions/${sReq._id}/s1.pdf`, name: 'ans.pdf' }],
+      files: [{ publicId: `learnnest/learnnest_test/submissions/${sReq._id}/s1.pdf`, name: 'ans.pdf' }],
     });
     expect(sub1.status).toBe(200);
     expect(sub1.body.data.submission.isLate).toBe(true);
@@ -331,7 +393,7 @@ describe('Section 5.1 — Study materials, assignments, submissions & safe file 
 
     // Replacing submission increments revision -> grading oldRev returns 409 (#1)!
     await request(app).put(`/api/v1/assignments/${asgnId}/submission`).set('Authorization', `Bearer ${sReqTok}`).send({
-      files: [{ publicId: `learnnest/submissions/${sReq._id}/s2.pdf`, name: 'ans_v2.pdf' }],
+      files: [{ publicId: `learnnest/learnnest_test/submissions/${sReq._id}/s2.pdf`, name: 'ans_v2.pdf' }],
     });
     expect((await request(app).patch(`/api/v1/submissions/${subId}`).set('Authorization', `Bearer ${tOldTok}`).send({
       marks: 15, expectedRevision: oldRev,
@@ -374,7 +436,7 @@ describe('Section 5.1 — Study materials, assignments, submissions & safe file 
     deletedIds = [];
     const realNowIso = new Date().toISOString();
     cloudResources = [
-      { public_id: `learnnest/submissions/${sReq._id}/s2.pdf`, created_at: '2026-06-01T00:00:00Z' }, // referenced -> KEEP
+      { public_id: `learnnest/learnnest_test/submissions/${sReq._id}/s2.pdf`, created_at: '2026-06-01T00:00:00Z' }, // referenced -> KEEP
       { public_id: `learnnest/study/${tOld._id}/legacy_orphan.pdf`, created_at: '2026-06-01T00:00:00Z' }, // outside DB prefix -> KEEP
       { public_id: `learnnest/learnnest_test/study/${tOld._id}/orphan_old.pdf`, created_at: '2026-06-01T00:00:00Z' }, // DB-scoped unref > 24h -> DELETE
       { public_id: `learnnest/learnnest_test/study/${tOld._id}/orphan_new.pdf`, created_at: realNowIso }, // DB-scoped unref < 24h -> KEEP

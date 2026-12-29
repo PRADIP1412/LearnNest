@@ -178,7 +178,7 @@ export default function AdminSettingsPage() {
         }
       />
 
-      <Card className="max-w-2xl">
+      <Card className="w-full max-w-2xl">
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
@@ -210,7 +210,7 @@ export default function AdminSettingsPage() {
                 accept="image/png,image/jpeg,.png,.jpg,.jpeg"
                 disabled={logoUploading}
                 onChange={handleLogoUpload}
-                className="block max-w-xs text-sm text-text file:mr-3 file:rounded-input file:border file:border-border file:bg-surface file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-text"
+                className="block w-full min-w-0 max-w-xs text-sm text-text file:mr-3 file:rounded-input file:border file:border-border file:bg-surface file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-text"
               />
               {logo?.url && (
                 <Button size="sm" variant="ghost" leftIcon={Trash2} className="text-danger hover:bg-danger/10" onClick={handleRemoveLogo}>

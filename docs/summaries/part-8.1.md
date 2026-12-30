@@ -82,4 +82,4 @@
 3. **YouTube recording sharing:** Unlisted YouTube URLs cannot be technically prevented from being copied or screen-recorded by viewers.
 
 ## 5. Pending Items (Before Deployment — Prompt 8.2)
-- Follow [8_Manual_Test_Checklist.md](file:///c:/Users/Rohit%20Balani/Desktop/LUFFY/Pradip%20College/Sem%208/Mern%20Project/LearnNest/docs/8_Manual_Test_Checklist.md): rotate any keys ever shared in chat, change admin password, restrict MongoDB Atlas Network Access (remove `0.0.0.0/0`), and perform live smoke checks for LiveKit/recording, Razorpay test checkout, Brevo email, and Gujarati/Hindi PDF visual review.
+- Follow [8_Manual_Test_Checklist.md](../8_Manual_Test_Checklist.md): rotate any keys ever shared in chat, change admin password, restrict MongoDB Atlas Network Access (remove `0.0.0.0/0`), and perform live smoke checks for LiveKit/recording, Razorpay test checkout, Brevo email, and Gujarati/Hindi PDF visual review.

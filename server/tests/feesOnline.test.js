@@ -351,7 +351,7 @@ describe('Section 3.2 — Razorpay online payments, webhooks, unallocated, recei
     // PDF receipt generation (English + long name + Hindi/Gujarati + ₹ + REVERSED banner)
     const pdfBuf = await buildReceiptPdfBuffer({
       payment: { receiptNo: 'LN-FY2026-27-0001', paidDate: '2026-06-10', method: 'razorpay', amount: 15000, unallocatedAmount: 5000, unallocatedStatus: 'pending_review' },
-      student: { name: 'Pradip Makwana प्रदीप મકવાણા Very Long Student Full Name For Wrapping Check', studentProfile: { admissionNo: 'LN2026-0001' } },
+      student: { name: 'Aarav Patel आरव પટેલ Very Long Student Full Name For Wrapping Check', studentProfile: { admissionNo: 'LN2026-0001' } },
       allocations: [{ instalmentNo: 1, label: 'Tuition Fee', batchName: 'Batch A', amount: 9000, fine: 1000 }],
       reversed: true,
       reversalDate: '2026-06-11',

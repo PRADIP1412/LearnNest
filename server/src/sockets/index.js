@@ -14,7 +14,11 @@ export function initSocket(httpServer, { clientUrl }) {
 
   ioInstance = new Server(httpServer, {
     cors: {
-      origin: allowedOrigins.length ? allowedOrigins : true,
+      origin: allowedOrigins.length
+        ? allowedOrigins
+        : process.env.NODE_ENV === 'production'
+          ? false
+          : true,
       methods: ['GET', 'POST'],
       credentials: true,
     },

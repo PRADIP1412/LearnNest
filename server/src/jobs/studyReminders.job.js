@@ -6,7 +6,7 @@ import {
 import { runAutoSubmitAttemptsSweep } from '../services/tests.service.js';
 import { ensureAutoDailyQuizzesForDate } from '../services/quizzesAndOffline.service.js';
 import { runAutoResolveDoubtsSweep } from '../services/doubts.service.js';
-import { getTodayIST } from '../utils/clock.js';
+import { runDailyJobOnce } from './startupCatchUp.js';
 
 let reminderTask = null;
 let orphanTask = null;
@@ -39,14 +39,24 @@ export function startStudyJobs() {
   }
   if (!dailyQuizTask) {
     dailyQuizTask = cron.schedule('5 0 * * *', () => {
-      ensureAutoDailyQuizzesForDate(getTodayIST()).catch((err) => {
+      runDailyJobOnce({
+        name: 'dailyQuiz',
+        scheduledMinutesIST: 5,
+        requireAfterTime: true,
+        runner: ({ dayIST }) => ensureAutoDailyQuizzesForDate(dayIST),
+      }).catch((err) => {
         console.error('[dailyQuiz.job] failed:', err?.message || err);
       });
     }, { timezone: 'Asia/Kolkata' });
   }
   if (!doubtResolveTask) {
     doubtResolveTask = cron.schedule('45 2 * * *', () => {
-      runAutoResolveDoubtsSweep().catch((err) => {
+      runDailyJobOnce({
+        name: 'doubtAutoResolve',
+        scheduledMinutesIST: 2 * 60 + 45,
+        requireAfterTime: true,
+        runner: () => runAutoResolveDoubtsSweep(),
+      }).catch((err) => {
         console.error('[doubtAutoResolve.job] failed:', err?.message || err);
       });
     }, { timezone: 'Asia/Kolkata' });

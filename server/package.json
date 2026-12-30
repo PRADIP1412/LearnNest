@@ -3,12 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "check:services": "node scripts/checkServices.js",
+    "check:integrity": "node scripts/checkIntegrity.js",
+    "ensure:indexes": "node scripts/ensureIndexes.js",
     "seed:admin": "node scripts/seedAdmin.js"
   },
   "dependencies": {

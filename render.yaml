@@ -1,0 +1,50 @@
+# Render Blueprint for LearnNest backend (Node.js 24 LTS)
+# Set secret values in the Render dashboard — never commit real secrets here.
+services:
+  - type: web
+    name: learnnest-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: CLIENT_URL
+        sync: false # Exact Vercel origin, e.g. https://your-app.vercel.app (no trailing slash)
+      - key: MONGODB_URI
+        sync: false # Atlas URI targeting /learnnest (do NOT set MONGODB_URI_TEST in production)
+      - key: JWT_SECRET
+        sync: false # Freshly generated 64-byte random hex secret
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false # Test-mode rzp_test_... key only
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      # ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_EMAIL are NOT required once the admin account exists in MongoDB.

@@ -6,6 +6,7 @@ import { initSocket } from './sockets/index.js';
 import { startFeeReminderJob, stopFeeReminderJob } from './jobs/feeReminder.job.js';
 import { startLiveClassJobs, stopLiveClassJobs } from './jobs/liveClass.job.js';
 import { startStudyJobs, stopStudyJobs } from './jobs/studyReminders.job.js';
+import { runStartupCatchUp } from './jobs/startupCatchUp.js';
 
 async function bootstrap() {
   const env = loadEnvOrExit();
@@ -29,6 +30,15 @@ async function bootstrap() {
     console.log(
       `[server] LearnNest API running on http://localhost:${env.PORT} (${env.NODE_ENV})`
     );
+    if (env.NODE_ENV !== 'test') {
+      // Catch up missed daily jobs after sleep (excludes orphan file cleanup; DB-locked once/day).
+      const catchUpTimer = setTimeout(() => {
+        runStartupCatchUp().catch((err) => {
+          console.error('[startup-catchup] unexpected error:', err?.message || err);
+        });
+      }, 15_000);
+      catchUpTimer.unref?.();
+    }
   });
 
   let shuttingDown = false;

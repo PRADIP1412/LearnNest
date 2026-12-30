@@ -79,7 +79,7 @@ All `/users` and `/activity-logs` routes require `auth` + `requirePasswordChange
   - Avatar (`upload`): uploaded & opened (`HTTP 200`), deleted (`ok`).
   - Private student image (`image`, `authenticated`): fresh `private_download_url` `HTTP 200`, expired link **`HTTP 401`** (`Stale request - expires_at ... has passed`), deleted (`ok`).
   - Private student PDF (`raw`, `authenticated`): fresh `private_download_url` `HTTP 200`, expired link **`HTTP 401`**, deleted (`ok`).
-- **Real Brevo password reset email test**: **PASS** — `{ sent: true, skipped: false }` to `makwanapradip1412@gmail.com`; **confirmed received by user** (no password was changed).
+- **Real Brevo password reset email test**: **PASS** — `{ sent: true, skipped: false }` to `<ADMIN_EMAIL>`; **confirmed received by user** (no password was changed).
 - **360px visual re-check (on isolated `learnnest_test`, cleaned up: `2` users, `1` log, `1` counter deleted)**:
   - Mobile role tab scrollbar hidden & `0` horizontal overflow: **PASS**.
   - `TempPasswordModal` not overlapped by toast: **PASS**.

@@ -13,13 +13,25 @@ Read with the project rules, database design (v2.2), API list and final function
 | 5 | Study and tests | G1-G9 | 5.1, 5.2, 5.3 | Done (5.1, 5.2, 5.3 done) |
 | 6 | Doubts, communication and AI | A6, H1-H7, I1-I4 | 6.1, 6.2, 6.3, 6.4 | Done (6.1, 6.2, 6.3, 6.4 done) |
 | 7 | Dashboards, reports and website | B3, K1-K5, K7 | 7.1, 7.2 | Done (7.1, 7.2 done) |
-| 8 | Final testing and deployment | All | 8.1, 8.2 | In progress (8.1 done, 8.2 pending) |
+| 8 | Final testing and deployment | All | 8.1, 8.2 | In progress (8.1 done, 8.2 stage 1 done / stage 2 paused) |
+| 9 | Post-v1.0 enhancements *(branch: `enhancements`)* | FE1–FE7, FE9 (accountant role), FE10, FE12 (PWA & ID card) | 9.1–9.8 | In progress (9.0 done) |
 
 ### Section 2 breakdown
 - **2.1** — Courses, subjects, batches, enrollments, teacher qualifications & remarks *(Done)*
 - **2.2** — Smart syllabus: PDF upload, Gemini extraction, review editor, compare/confirm, role-scoped syllabus view *(Done)*
 - **2.3** — Timetable, calendar, lectures, syllabus sync and forecast (rules in `docs/6_Syllabus_Sync_Rules.md`) *(Done)*
 - **2.4** — Teacher leave, substitutes, dynamic needs-cover, workload & notifications *(Done)*
+
+### Section 9 breakdown *(local branch `enhancements`, branched from `v1.0`)*
+- **9.0** — Safe start: baseline verification, `v1.0` tag, local `enhancements` branch & roadmap update *(Done)*
+- **9.1** — **FE7 & FE6**: Similar solved doubts, doubt response-time tracking, chapter-wise learning paths & video timestamps *(Pending)*
+- **9.2** — **FE2**: Gamification — badges, XP rewards & batch competitions *(Pending)*
+- **9.3** — **FE3 & FE12 (partial)**: Parent-teacher meeting booking, installable PWA & student ID card with QR *(Pending)*
+- **9.4** — **FE5**: Descriptive, numerical, fill-in-the-blank & section-wise exams *(Pending)*
+- **9.5** — **FE1**: Whiteboard & annotation in live classes; share PDFs inside the class *(Pending)*
+- **9.6** — **FE4 & FE9 (partial)**: Teacher salary records, performance tracking & accountant role *(Pending)*
+- **9.7** — **FE10**: Razorpay refunds & automatic database backup *(Pending)*
+- **9.8** — Full testing, regression & verification for Section 9 *(Pending)*
 
 ## Where the PW-style features are
 - Live classes, screen share, class chat, raise hand, YouTube backup: section 4
@@ -36,21 +48,11 @@ Read with the project rules, database design (v2.2), API list and final function
 ## Trial runs
 Connection test for all services in 1.1. LiveKit and long-recording trial at the start of 4.2. Razorpay test payment at the start of 3.2.
 
-## Future enhancements (after Version 1.0; do not build now)
+## Future scope (not scheduled in Section 9)
 
-| ID | Enhancement |
-|---|---|
-| FE1 | Whiteboard and annotation in live classes; share PDFs inside the class |
-| FE2 | Gamification: badges, XP rewards, batch competitions |
-| FE3 | Parent-teacher meeting booking |
-| FE4 | Teacher salary records and performance tracking |
-| FE5 | Descriptive, numerical, fill-in-the-blank and section-wise exams |
-| FE6 | Chapter-wise learning paths and video timestamps |
-| FE7 | Similar solved doubts and doubt response-time tracking |
-| FE8 | AI topic summaries and video suggestions |
-| FE9 | Admin-configurable permissions and accountant role |
-| FE10 | Razorpay refunds and automatic database backup |
-| FE11 | Video quality selection and stronger video protection |
-| FE12 | PWA, native mobile app, multiple institutes, student ID card with QR |
-
-Design Version 1.0 so these can be added later, but do not create their collections, fields or screens yet.
+| ID | Enhancement | Status |
+|---|---|---|
+| FE8 | AI topic summaries and video suggestions | Future scope |
+| FE9 | Admin-configurable permissions *(accountant role moved to 9.6)* | Future scope |
+| FE11 | Video quality selection and stronger video protection | Future scope |
+| FE12 | Native mobile app and multiple institutes *(PWA & ID card moved to 9.3)* | Future scope |

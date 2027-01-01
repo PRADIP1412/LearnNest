@@ -154,6 +154,11 @@ Separate cleaned copy of an answered/resolved doubt for similar-doubt lookup. St
 - Fields: sourceDoubtId* (ref Doubt), subjectId*, topicId, title* (2-200), questionText* (2-4000), answerText* (2-4000), tokens [String] (Unicode NFC English/Gujarati/Hindi), sourceQuestionId (ref Question, sparse; open-test guard follows `replacesQuestionId` copy chain in both directions on share and every read), sharedBy*, sharedAt
 - Indexes: sourceDoubtId unique; subjectId + topicId + sharedAt; sourceQuestionId (sparse)
 
+### competitions *(Section 9.2 — FE2)*
+Batch XP competitions between 2+ distinct active batches of the same course and academic year. XP totals and badges themselves are calculated live and NEVER stored.
+- Fields: title* (2-120), courseId* (ref Course), academicYear*, batchIds* ([ref Batch], min 2 distinct), startDate* (IST YYYY-MM-DD, not in past on create), endDate* (IST YYYY-MM-DD, max 366 days), status* (active|finalised|cancelled), snapshot {batchResults [{batchId, batchName, totalXp, eligibleStudents, averageXp, rank, isWinner}], totalCompetitionDays, finalizedTestCount, unmarkedClassesWarningCount}, finalisedAt, finalisedBy, cancelledAt, cancelledBy, cancelReason, createdBy*
+- Indexes: courseId + status + startDate; batchIds + status + startDate; status + endDate
+
 ## 5. Communication
 
 ### conversations

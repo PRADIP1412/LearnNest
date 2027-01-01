@@ -121,6 +121,13 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | POST /tests/dpp/from-today | T (active `batch.teaching`), A | One-step untimed DPP from today's logged lecture topics; warns on duplicate same day; default close +3 days | G6 |
 | GET /performance | S, P, T, A | Quiz streak, separate Assessment & Daily Quiz leaderboards (Top 10 incl. ties at 10th + own rank, strict privacy, no N+1), subject/topic accuracy | G6,G8,G9 |
 | GET /performance/report-card | S, P, T, A | Unicode PDF report card: tests, offline exams, quizzes & attendance across batch transfers (never reveals open work) | G8,G9 |
+| GET /gamification/rules | All | Single-source XP weights, badge definitions & earn rules | FE2 |
+| GET /gamification/me | S | All-time XP breakdown, dynamic badges, quiz streak (empty attempts excluded) & `"XP in this batch"` leaderboard (names + XP only) | FE2 |
+| GET /gamification/students/:studentId | A, T (active batch), S (self), P (own child) | Student's all-time XP & badges only (parents never get classmate leaderboard or competitions) | FE2 |
+| GET /gamification/batches/:batchId/leaderboard | A, T (own batch), S (active member); P: 403 | `"XP in this batch"` Top 10 + ties at 10th + own entry (from join date; zero IDs/contacts) | FE2 |
+| GET POST /competitions | GET: A, T, S (P: 403); POST: A | Same course & academic year, 2+ distinct active batches, `startDate >= todayIST`; batch avg XP per eligible student (>= half competition days) | FE2 |
+| GET /competitions/:id | A, T, S (participating batch); P: 403 | Provisional live standings or saved finalised snapshot; warns admin of unmarked classes; notes batches with more classes/work can earn more XP | FE2 |
+| POST /competitions/:id/finalise, POST /competitions/:id/cancel | A only | Finalise requires `todayIST > endDate`, no open counted tests & no unpublished offline exams inside window; auto-submits expired attempts first; atomic conditional updates (`409` on race) | FE2 |
 | GET /performance | S, P, T, A | Streak, subject analysis, report card, leaderboard | G6,G8,G9 |
 
 ## 7. Doubts, Smart Features and Communication

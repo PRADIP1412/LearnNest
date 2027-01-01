@@ -44,6 +44,7 @@ const modelFiles = [
   'Attendance.js',
   'Batch.js',
   'Bookmark.js',
+  'Competition.js',
   'Conversation.js',
   'Counter.js',
   'Course.js',

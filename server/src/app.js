@@ -47,6 +47,8 @@ import attendanceRoutes from './modules/attendance/attendance.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 import searchRoutes from './modules/search/search.routes.js';
 import settingsRoutes from './modules/settings/settings.routes.js';
+import gamificationRoutes from './modules/gamification/gamification.routes.js';
+import competitionsRoutes from './modules/competitions/competitions.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
 import { Question } from './models/Question.js';
@@ -195,6 +197,8 @@ export function createApp({
   app.use('/api/v1/dashboard', dashboardRoutes);
   app.use('/api/v1/search', searchRoutes);
   app.use('/api/v1/settings', settingsRoutes);
+  app.use('/api/v1/gamification', gamificationRoutes);
+  app.use('/api/v1/competitions', competitionsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

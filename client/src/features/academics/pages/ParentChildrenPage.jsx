@@ -18,6 +18,7 @@ import {
 } from '../../schedule/components/TimetableListCompact.jsx';
 import { UpcomingClassesCompact } from '../../schedule/components/UpcomingClassesCompact.jsx';
 import { BatchProgressPanel } from '../../schedule/components/BatchProgressPanel.jsx';
+import { ChildXpCard } from '../../gamification/components/ChildXpCard.jsx';
 
 export default function ParentChildrenPage() {
   const batchesQuery = useBatchesQuery({ limit: 500 });
@@ -133,27 +134,30 @@ function ParentChildrenInner({
           </div>
 
           {discoveredChildren.length > 0 && (
-            <Card
-              title="Teacher Feedback"
-              description="Showing remarks shared with parents only."
-              actions={
-                discoveredChildren.length > 1 && (
-                  <div className="w-56">
-                    <Select
-                      aria-label="Select child"
-                      value={activeChildId}
-                      onChange={(e) => setSelectedChildId(e.target.value)}
-                      options={discoveredChildren.map((c) => ({
-                        value: c.studentId,
-                        label: `${c.name} (${c.admissionNo || c.username})`,
-                      }))}
-                    />
-                  </div>
-                )
-              }
-            >
-              <ChildRemarksPanel childId={activeChildId} />
-            </Card>
+            <>
+              <ChildXpCard childId={activeChildId} />
+              <Card
+                title="Teacher Feedback"
+                description="Showing remarks shared with parents only."
+                actions={
+                  discoveredChildren.length > 1 && (
+                    <div className="w-56">
+                      <Select
+                        aria-label="Select child"
+                        value={activeChildId}
+                        onChange={(e) => setSelectedChildId(e.target.value)}
+                        options={discoveredChildren.map((c) => ({
+                          value: c.studentId,
+                          label: `${c.name} (${c.admissionNo || c.username})`,
+                        }))}
+                      />
+                    </div>
+                  )
+                }
+              >
+                <ChildRemarksPanel childId={activeChildId} />
+              </Card>
+            </>
           )}
         </>
       )}

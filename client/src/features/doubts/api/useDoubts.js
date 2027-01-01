@@ -120,6 +120,84 @@ export function useResolveDoubt() {
   });
 }
 
+// Section 9.1 (FE7): Similar Solved Doubts & Response Times
+export function useSimilarDoubts({ subjectId, topicId, title, text, excludeDoubtId, enabled = true }) {
+  return useQuery({
+    queryKey: ['doubts-similar', subjectId, topicId || '', title || '', text || '', excludeDoubtId || ''],
+    enabled: Boolean(enabled && subjectId && (topicId || `${title || ''} ${text || ''}`.trim().length >= 3)),
+    staleTime: 15_000,
+    retry: false,
+    queryFn: async () => {
+      const res = await apiClient.post('/doubts/similar', {
+        subjectId,
+        topicId: topicId || null,
+        title: title || '',
+        text: text || '',
+        ...(excludeDoubtId ? { excludeDoubtId } : {}),
+      });
+      return res.data || [];
+    },
+  });
+}
+
+export function useSharedDoubts(params = {}, options = {}) {
+  return useQuery({
+    queryKey: ['doubts-shared', params],
+    enabled: options.enabled ?? true,
+    queryFn: async () => {
+      const res = await apiClient.get('/doubts/shared', { params });
+      return { items: res.data || [], meta: res.meta };
+    },
+  });
+}
+
+export function useShareDoubt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }) => apiClient.post(`/doubts/${id}/share`, body),
+    onSuccess: (_d, vars) => {
+      qc.invalidateQueries({ queryKey: ['doubt', vars.id] });
+      qc.invalidateQueries({ queryKey: ['doubts-shared'] });
+      qc.invalidateQueries({ queryKey: ['doubts-similar'] });
+    },
+  });
+}
+
+export function useUnshareDoubt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => apiClient.delete(`/doubts/${id}/share`),
+    onSuccess: (_d, id) => {
+      qc.invalidateQueries({ queryKey: ['doubt', id] });
+      qc.invalidateQueries({ queryKey: ['doubts-shared'] });
+      qc.invalidateQueries({ queryKey: ['doubts-similar'] });
+    },
+  });
+}
+
+export function useUnshareSharedDoubtById() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sharedId) => apiClient.delete(`/doubts/shared/${sharedId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doubts-shared'] });
+      qc.invalidateQueries({ queryKey: ['doubts-similar'] });
+      qc.invalidateQueries({ queryKey: ['doubt'] });
+    },
+  });
+}
+
+export function useDoubtResponseTimes(params = {}, options = {}) {
+  return useQuery({
+    queryKey: ['doubts-response-times', params],
+    enabled: options.enabled ?? true,
+    queryFn: async () => {
+      const res = await apiClient.get('/doubts/response-times', { params });
+      return res.data;
+    },
+  });
+}
+
 export function useConversations() {
   return useQuery({
     queryKey: ['conversations'],

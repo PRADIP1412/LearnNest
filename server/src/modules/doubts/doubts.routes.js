@@ -9,16 +9,52 @@ import { sendSuccess } from '../../utils/response.js';
 import {
   addDoubtReply,
   createDoubt,
+  findSimilarSharedDoubts,
   getDoubtById,
   getDoubtImageUrl,
   getDoubtReplyFileUrl,
+  getDoubtResponseTimes,
   listDoubts,
+  listSharedDoubts,
   resolveDoubt,
+  shareDoubt,
   toggleReplyHelpful,
+  unshareDoubt,
+  unshareSharedDoubtById,
   updateDoubt,
 } from '../../services/doubts.service.js';
+import { isValidDateString } from '../../utils/date.js';
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, { error: 'Invalid ID' });
+const dateStr = z.string().refine((v) => isValidDateString(v), { error: 'Invalid YYYY-MM-DD date' });
+
+const similarBody = z.object({
+  subjectId: objectId,
+  topicId: objectId.nullable().optional(),
+  title: z.string().trim().max(200).optional(),
+  text: z.string().trim().max(4000).optional(),
+  excludeDoubtId: objectId.optional(),
+});
+
+const shareBody = z.object({
+  title: z.string().trim().min(2).max(200),
+  questionText: z.string().trim().min(2).max(4000),
+  answerText: z.string().trim().min(2).max(4000),
+});
+
+const sharedListQuery = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  subjectId: objectId.optional(),
+  search: z.string().trim().max(120).optional(),
+});
+
+const responseTimesQuery = z.object({
+  fromDate: dateStr.optional(),
+  toDate: dateStr.optional(),
+  subjectId: objectId.optional(),
+  teacherId: objectId.optional(),
+});
 
 const fileRefSchema = z.object({
   publicId: z.string().trim().min(1).max(300),
@@ -73,6 +109,49 @@ const router = Router();
 // Strict: parents cannot access doubts!
 router.use(auth, requirePasswordChanged, requireRole('admin', 'teacher', 'student'));
 
+// Static routes MUST be registered BEFORE /:id (Addition #4)!
+router.post(
+  '/similar',
+  validate({ body: similarBody }),
+  asyncHandler(async (req, res) => {
+    const items = await findSimilarSharedDoubts({ actor: req.user, data: req.validated.body });
+    return sendSuccess(res, items);
+  })
+);
+
+router.get(
+  '/shared',
+  requireRole('admin', 'teacher'),
+  validate({ query: sharedListQuery }),
+  asyncHandler(async (req, res) => {
+    const { items, meta } = await listSharedDoubts({ actor: req.user, query: req.validated.query });
+    return sendSuccess(res, items, { meta });
+  })
+);
+
+router.delete(
+  '/shared/:sharedId',
+  requireRole('admin', 'teacher'),
+  validate({ params: z.object({ sharedId: objectId }) }),
+  asyncHandler(async (req, res) => {
+    const data = await unshareSharedDoubtById({
+      actor: req.user,
+      sharedId: req.validated.params.sharedId,
+    });
+    return sendSuccess(res, data);
+  })
+);
+
+router.get(
+  '/response-times',
+  requireRole('admin', 'teacher'),
+  validate({ query: responseTimesQuery }),
+  asyncHandler(async (req, res) => {
+    const data = await getDoubtResponseTimes({ actor: req.user, query: req.validated.query });
+    return sendSuccess(res, data);
+  })
+);
+
 router.get(
   '/',
   validate({ query: listQuery }),
@@ -98,6 +177,33 @@ router.get(
   asyncHandler(async (req, res) => {
     const doubt = await getDoubtById({ actor: req.user, doubtId: req.validated.params.id });
     return sendSuccess(res, { doubt });
+  })
+);
+
+router.post(
+  '/:id/share',
+  requireRole('admin', 'teacher'),
+  validate({ params: z.object({ id: objectId }), body: shareBody }),
+  asyncHandler(async (req, res) => {
+    const shared = await shareDoubt({
+      actor: req.user,
+      doubtId: req.validated.params.id,
+      data: req.validated.body,
+    });
+    return sendSuccess(res, { shared }, { statusCode: 201 });
+  })
+);
+
+router.delete(
+  '/:id/share',
+  requireRole('admin', 'teacher'),
+  validate({ params: z.object({ id: objectId }) }),
+  asyncHandler(async (req, res) => {
+    const data = await unshareDoubt({
+      actor: req.user,
+      doubtId: req.validated.params.id,
+    });
+    return sendSuccess(res, data);
   })
 );
 

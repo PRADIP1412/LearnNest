@@ -14,7 +14,7 @@ Read with the project rules, database design (v2.2), API list and final function
 | 6 | Doubts, communication and AI | A6, H1-H7, I1-I4 | 6.1, 6.2, 6.3, 6.4 | Done (6.1, 6.2, 6.3, 6.4 done) |
 | 7 | Dashboards, reports and website | B3, K1-K5, K7 | 7.1, 7.2 | Done (7.1, 7.2 done) |
 | 8 | Final testing and deployment | All | 8.1, 8.2 | In progress (8.1 done, 8.2 stage 1 done / stage 2 paused) |
-| 9 | Post-v1.0 enhancements *(branch: `enhancements`)* | FE1–FE7, FE9 (accountant role), FE10, FE12 (PWA & ID card) | 9.1–9.8 | In progress (9.0 done) |
+| 9 | Post-v1.0 enhancements *(branch: `enhancements`)* | FE1–FE7, FE9 (accountant role), FE10, FE12 (PWA & ID card) | 9.1–9.8 | In progress (9.0, 9.1 done) |
 
 ### Section 2 breakdown
 - **2.1** — Courses, subjects, batches, enrollments, teacher qualifications & remarks *(Done)*
@@ -24,7 +24,7 @@ Read with the project rules, database design (v2.2), API list and final function
 
 ### Section 9 breakdown *(local branch `enhancements`, branched from `v1.0`)*
 - **9.0** — Safe start: baseline verification, `v1.0` tag, local `enhancements` branch & roadmap update *(Done)*
-- **9.1** — **FE7 & FE6**: Similar solved doubts, doubt response-time tracking, chapter-wise learning paths & video timestamps *(Pending)*
+- **9.1** — **FE7 & FE6**: Similar solved doubts, doubt response-time tracking, chapter-wise learning paths & video timestamps *(Done)*
 - **9.2** — **FE2**: Gamification — badges, XP rewards & batch competitions *(Pending)*
 - **9.3** — **FE3 & FE12 (partial)**: Parent-teacher meeting booking, installable PWA & student ID card with QR *(Pending)*
 - **9.4** — **FE5**: Descriptive, numerical, fill-in-the-blank & section-wise exams *(Pending)*

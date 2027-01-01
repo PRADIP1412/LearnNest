@@ -5,8 +5,10 @@ import {
   ArrowLeft,
   Bookmark,
   CheckCircle2,
+  Clock,
   Maximize2,
   Minimize2,
+  Plus,
   Trash2,
 } from 'lucide-react';
 import {
@@ -25,9 +27,12 @@ import { useRecordingLinks } from '../api/useLiveClass.js';
 import {
   reportBrokenRecordingApi,
   saveWatchProgressApi,
+  useAddVideoMarker,
   useCreateBookmark,
   useDeleteBookmark,
+  useDeleteVideoMarker,
   useVideoBookmarks,
+  useVideoMarkers,
   useWatchProgress,
 } from '../api/useRecordingsAndPolls.js';
 
@@ -40,6 +45,29 @@ function fmtTime(sec) {
   const r = s % 60;
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
   return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function parseTimeInput(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return null;
+  if (/^\d+$/.test(str)) {
+    const n = Number(str);
+    return n >= 0 && n <= 43200 ? n : null;
+  }
+  const parts = str.split(':').map((p) => p.trim());
+  if (parts.length === 2 && parts.every((p) => /^\d+$/.test(p))) {
+    const [m, s] = parts.map(Number);
+    if (s >= 60) return null;
+    const total = m * 60 + s;
+    return total <= 43200 ? total : null;
+  }
+  if (parts.length === 3 && parts.every((p) => /^\d+$/.test(p))) {
+    const [h, m, s] = parts.map(Number);
+    if (m >= 60 || s >= 60) return null;
+    const total = h * 3600 + m * 60 + s;
+    return total <= 43200 ? total : null;
+  }
+  return null;
 }
 
 function loadYouTubeApi() {
@@ -79,6 +107,8 @@ export default function WatchRecordingPage() {
   const bookmarksQuery = useVideoBookmarks(lectureId, { enabled: user?.role !== 'parent' });
   const createBm = useCreateBookmark(lectureId);
   const deleteBm = useDeleteBookmark(lectureId);
+  const addMarker = useAddVideoMarker(lectureId);
+  const deleteMarker = useDeleteVideoMarker(lectureId);
 
   const [partIdx, setPartIdx] = useState(0);
   const [speed, setSpeed] = useState(1);
@@ -87,6 +117,8 @@ export default function WatchRecordingPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wmCorner, setWmCorner] = useState(0);
   const [bmNote, setBmNote] = useState('');
+  const [markerTime, setMarkerTime] = useState('');
+  const [markerLabel, setMarkerLabel] = useState('');
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
 
   const shellRef = useRef(null);
@@ -100,6 +132,9 @@ export default function WatchRecordingPage() {
   const parts = linksQuery.data?.parts || [];
   const activePart = parts[partIdx] || parts[0] || null;
   const partProgMap = new Map((progressQuery.data?.parts || []).map((p) => [p.youtubeId, p]));
+  const markersQuery = useVideoMarkers(lectureId, activePart?.youtubeId, {
+    enabled: user?.role !== 'parent' && Boolean(activePart?.youtubeId),
+  });
 
   // Subtle watermark shift every 30s so it's always visible without blocking one corner.
   useEffect(() => {
@@ -278,12 +313,52 @@ export default function WatchRecordingPage() {
 
   const handleJumpBookmark = (bm) => {
     if (!bm.available) return;
+    // Clear sampling baseline so jumped/skipped interval is never recorded as watched!
+    lastSampleRef.current = null;
     const targetIdx = parts.findIndex((p) => p.youtubeId === bm.youtubeId);
     if (targetIdx >= 0 && targetIdx !== partIdx) {
       setPartIdx(targetIdx);
-      setTimeout(() => playerRef.current?.seekTo?.(bm.positionSec, true), 1200);
+      setTimeout(() => {
+        lastSampleRef.current = null;
+        playerRef.current?.seekTo?.(bm.positionSec, true);
+      }, 1200);
     } else {
       playerRef.current?.seekTo?.(bm.positionSec, true);
+    }
+  };
+
+  const handleJumpMarker = (marker) => {
+    // Clear sampling baseline BEFORE seeking so jumping forward never counts skipped seconds as watched!
+    lastSampleRef.current = null;
+    setCurrentTimeSec(marker.timeSec);
+    playerRef.current?.seekTo?.(marker.timeSec, true);
+  };
+
+  const handleUseCurrentTime = () => {
+    const pos = Math.floor(playerRef.current?.getCurrentTime?.() || currentTimeSec || 0);
+    setMarkerTime(fmtTime(pos));
+  };
+
+  const handleAddMarker = async (e) => {
+    e.preventDefault();
+    if (!activePart?.youtubeId) return;
+    const sec = parseTimeInput(markerTime);
+    if (sec === null) {
+      toast({ tone: 'error', title: 'Invalid time', message: 'Use MM:SS, HH:MM:SS, or seconds (0–43200).' });
+      return;
+    }
+    const cleanLabel = markerLabel.trim();
+    if (cleanLabel.length < 2) {
+      toast({ tone: 'error', title: 'Label required', message: 'Enter at least 2 characters.' });
+      return;
+    }
+    try {
+      await addMarker.mutateAsync({ youtubeId: activePart.youtubeId, timeSec: sec, label: cleanLabel });
+      setMarkerTime('');
+      setMarkerLabel('');
+      toast({ tone: 'success', title: 'Timestamp added', message: `${fmtTime(sec)} — ${cleanLabel}` });
+    } catch (err) {
+      toast({ tone: 'error', title: 'Could not add timestamp', message: err?.message });
     }
   };
 
@@ -415,6 +490,77 @@ export default function WatchRecordingPage() {
               })}
             </div>
           )}
+
+          {/* Teacher/Admin Video Timestamps (keyed by youtubeId, max 30 per part) */}
+          <Card
+            title="Video Timestamps"
+            description={
+              markersQuery.data?.canManage
+                ? `Jump to topics in ${activePart.title}. Max 30 timestamps per video part.`
+                : `Jump straight to key sections in ${activePart.title}.`
+            }
+          >
+            {markersQuery.data?.canManage && (
+              <form onSubmit={handleAddMarker} className="mb-4 space-y-2 rounded-input border border-border bg-bg/50 p-3">
+                <div className="grid gap-2 sm:grid-cols-[140px_1fr_auto] sm:items-end">
+                  <Input
+                    label="Time (MM:SS)"
+                    placeholder="05:30"
+                    value={markerTime}
+                    onChange={(e) => setMarkerTime(e.target.value)}
+                  />
+                  <Input
+                    label="Label"
+                    placeholder="Key definition / worked example"
+                    maxLength={120}
+                    value={markerLabel}
+                    onChange={(e) => setMarkerLabel(e.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="secondary" onClick={handleUseCurrentTime}>
+                      <Clock className="h-4 w-4" aria-hidden="true" /> Use current time
+                    </Button>
+                    <Button type="submit" size="sm" loading={addMarker.isPending}>
+                      <Plus className="h-4 w-4" aria-hidden="true" /> Add
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {(markersQuery.data?.markers || []).length === 0 ? (
+              <p className="text-xs text-muted">No timestamps added for this video part yet.</p>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {(markersQuery.data?.markers || []).map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-input border border-border bg-bg p-2.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleJumpMarker(m)}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-primary cursor-pointer"
+                    >
+                      <Badge variant="primary" className="shrink-0 tabular-nums">{fmtTime(m.timeSec)}</Badge>
+                      <span className="truncate font-medium text-text">{m.label}</span>
+                    </button>
+                    {markersQuery.data?.canManage && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Delete timestamp ${m.label}`}
+                        disabled={deleteMarker.isPending}
+                        onClick={() => deleteMarker.mutate(m.id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-danger" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
           {/* Private Bookmarks */}
           <Card title="My Bookmarks" description="Private timestamps saved to jump back quickly.">

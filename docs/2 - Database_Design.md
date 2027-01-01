@@ -83,7 +83,7 @@ Offline, live and recorded classes. (features C4, D, F)
 - Attendance state: attendanceMarked, attendanceRevision, attendanceMarkedBy, attendanceMarkedAt
 - Cancellation: cancelledByEventId, cancelledByLeaveId, coverVersion, cancelReason, cancelRequest {requestedBy, requestedAt, reason, status pending|approved|rejected, decidedBy, decidedAt}
 - When: date*, startMin, endMin, startAt*, endAt*, status scheduled|live|completed|cancelled
-- Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, roomEpoch, youtubeId (live backup only), durationSec, liveStartedAt, liveEndedAt, liveLastTeacherSeenAt, liveEndedReason, liveSuggestionsIncomplete, chatDisabled, isRecording, recordingOwnerId, recordingLockId, recordingLockAt, blockedUserIds [], raisedHands [{userId, raisedAt, micGranted}], livePresence (select:false) [{userId, role, joinedAt, lastSeenAt, leftAt}], recordingParts [{_id, title, youtubeId, order, addedBy, addedAt}], recordingNotifiedAt, recordingReminderSentAt, topicIds [] (uploaded videos), uploadedBy, hidden, hiddenAt, hiddenBy
+- Delivery: kind class|video, mode offline|livekit|youtube|upload, roomName, roomEpoch, youtubeId (live backup only), durationSec, liveStartedAt, liveEndedAt, liveLastTeacherSeenAt, liveEndedReason, liveSuggestionsIncomplete, chatDisabled, isRecording, recordingOwnerId, recordingLockId, recordingLockAt, blockedUserIds [], raisedHands [{userId, raisedAt, micGranted}], livePresence (select:false) [{userId, role, joinedAt, lastSeenAt, leftAt}], recordingParts [{_id, title, youtubeId, order, addedBy, addedAt}], videoMarkers [{_id, youtubeId, timeSec (0-43200), label (2-120 chars), createdBy, createdAt}] (max 30 per youtubeId, unique timeSec per youtubeId, enforced atomically), recordingNotifiedAt, recordingReminderSentAt, topicIds [] (uploaded videos), uploadedBy, hidden, hiddenAt, hiddenBy
 - polls: [{_id, question, options [], isOpen, votes [{studentId, option}]}]
 - Indexes: slotId + date unique (when slotId exists); batchId + date; teacherId + date; substituteTeacherId + date; topics.topicId; cancelledByEventId (sparse)
 
@@ -148,6 +148,11 @@ Doubt and its replies. (features H1, H2)
 - Fields: studentId*, batchId*, subjectId*, topicId, title*, text, images [file] (max 3 private JPG/PNG <=5 MB), assignedTo, status pending|assigned|answered|resolved, sourceRef {kind missed_topic|recording|test_question, refId, label}, assignedAt, lastAnsweredAt, resolvedAt, autoResolved
 - replies: [{_id, userId, text, file, helpful, at}]
 - Indexes: batchId + status; assignedTo + status + assignedAt; studentId + createdAt; status + lastAnsweredAt
+
+### shareddoubts *(Section 9.1 — FE7)*
+Separate cleaned copy of an answered/resolved doubt for similar-doubt lookup. Strict privacy: never stores studentId, studentName, batchId, images, or reply files.
+- Fields: sourceDoubtId* (ref Doubt), subjectId*, topicId, title* (2-200), questionText* (2-4000), answerText* (2-4000), tokens [String] (Unicode NFC English/Gujarati/Hindi), sourceQuestionId (ref Question, sparse; open-test guard follows `replacesQuestionId` copy chain in both directions on share and every read), sharedBy*, sharedAt
+- Indexes: sourceDoubtId unique; subjectId + topicId + sharedAt; sourceQuestionId (sparse)
 
 ## 5. Communication
 

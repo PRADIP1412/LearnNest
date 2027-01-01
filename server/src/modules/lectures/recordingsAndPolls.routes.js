@@ -8,8 +8,11 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/response.js';
 import { isValidDateString } from '../../utils/date.js';
 import {
+  addVideoMarker,
   createUploadedVideo,
   deleteUploadedVideo,
+  deleteVideoMarker,
+  getVideoMarkers,
   getWatchProgress,
   listRecordedLectures,
   reportBrokenRecording,
@@ -97,6 +100,13 @@ const voteBody = z.object({
   option: z.string().trim().min(1).max(120),
 });
 
+const markerParams = z.object({ id: objectId, markerId: objectId });
+const addMarkerBody = z.object({
+  youtubeId: z.string().trim().min(1).max(40),
+  timeSec: z.coerce.number().int().min(0).max(43200),
+  label: z.string().trim().min(2).max(120),
+});
+
 const router = Router();
 router.use(auth, requirePasswordChanged);
 
@@ -181,6 +191,52 @@ router.put(
       lectureId: req.validated.params.id,
       actor: req.user,
       data: req.validated.body,
+    });
+    return sendSuccess(res, data);
+  })
+);
+
+// Video timestamp markers keyed by youtubeId (FE6)
+router.get(
+  '/:id/markers',
+  requireRole('admin', 'teacher', 'student'),
+  validate({
+    params: idParams,
+    query: z.object({ youtubeId: z.string().trim().max(40).optional() }),
+  }),
+  asyncHandler(async (req, res) => {
+    const data = await getVideoMarkers({
+      lectureId: req.validated.params.id,
+      actor: req.user,
+      youtubeId: req.validated.query.youtubeId,
+    });
+    return sendSuccess(res, data);
+  })
+);
+
+router.post(
+  '/:id/markers',
+  requireRole('admin', 'teacher'),
+  validate({ params: idParams, body: addMarkerBody }),
+  asyncHandler(async (req, res) => {
+    const marker = await addVideoMarker({
+      lectureId: req.validated.params.id,
+      actor: req.user,
+      data: req.validated.body,
+    });
+    return sendSuccess(res, { marker }, { statusCode: 201 });
+  })
+);
+
+router.delete(
+  '/:id/markers/:markerId',
+  requireRole('admin', 'teacher'),
+  validate({ params: markerParams }),
+  asyncHandler(async (req, res) => {
+    const data = await deleteVideoMarker({
+      lectureId: req.validated.params.id,
+      markerId: req.validated.params.markerId,
+      actor: req.user,
     });
     return sendSuccess(res, data);
   })

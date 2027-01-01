@@ -83,13 +83,21 @@ export default function StudentBatchPage() {
                           Teacher: {teacher?.teacherName || 'To be assigned'}
                         </p>
                       </div>
-                      <Link
-                        to={`/syllabus/${subj.id}`}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-input border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary hover:bg-primary/15 whitespace-nowrap"
-                      >
-                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Syllabus</span>
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/student/subjects/${subj.id}/path`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-bg px-3 text-xs font-medium text-text hover:border-primary/50 whitespace-nowrap"
+                        >
+                          <span>Learning Path</span>
+                        </Link>
+                        <Link
+                          to={`/syllabus/${subj.id}`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-input border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary hover:bg-primary/15 whitespace-nowrap"
+                        >
+                          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Syllabus</span>
+                        </Link>
+                      </div>
                     </li>
                   );
                 })}

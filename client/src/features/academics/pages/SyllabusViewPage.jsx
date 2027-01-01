@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FileText,
 } from 'lucide-react';
+import { useAuth } from '../../auth/api/AuthContext.jsx';
 import {
   Badge,
   Button,
@@ -30,6 +31,7 @@ import {
 export default function SyllabusViewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { toast } = useToast();
   const query = useSubjectQuery(id);
   const [collapsed, setCollapsed] = useState({});
@@ -113,6 +115,14 @@ export default function SyllabusViewPage() {
         }
         actions={
           <div className="flex flex-wrap gap-2">
+            {user?.role === 'student' && (
+              <Link
+                to={`/student/subjects/${id}/path`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-input border border-border bg-bg px-3 text-sm font-medium text-text hover:border-primary/50 whitespace-nowrap"
+              >
+                Learning Path
+              </Link>
+            )}
             <Button
               variant="secondary"
               size="sm"

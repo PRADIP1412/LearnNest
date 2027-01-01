@@ -8,7 +8,9 @@ import {
   Edit3,
   Paperclip,
   Send,
+  Share2,
   ThumbsUp,
+  Trash2,
   UserCheck,
 } from 'lucide-react';
 import { apiClient } from '../../../lib/axios.js';
@@ -30,7 +32,10 @@ import {
   useAddDoubtReply,
   useDoubt,
   useResolveDoubt,
+  useShareDoubt,
+  useSimilarDoubts,
   useToggleHelpful,
+  useUnshareDoubt,
   useUpdateDoubt,
 } from '../api/useDoubts.js';
 
@@ -58,6 +63,8 @@ export default function DoubtDetailPage() {
   const helpfulMut = useToggleHelpful();
   const resolveMut = useResolveDoubt();
   const updateMut = useUpdateDoubt();
+  const shareMut = useShareDoubt();
+  const unshareMut = useUnshareDoubt();
 
   const [replyText, setReplyText] = useState('');
   const [replyFile, setReplyFile] = useState(null);
@@ -66,6 +73,11 @@ export default function DoubtDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [eTitle, setETitle] = useState('');
   const [eText, setEText] = useState('');
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [sTitle, setSTitle] = useState('');
+  const [sQuestion, setSQuestion] = useState('');
+  const [sAnswer, setSAnswer] = useState('');
 
   const [reassignOpen, setReassignOpen] = useState(false);
   const [newTeacherId, setNewTeacherId] = useState('');
@@ -76,6 +88,53 @@ export default function DoubtDetailPage() {
   );
 
   const d = doubtQ.data;
+  const isStaff = user?.role === 'teacher' || user?.role === 'admin';
+  const similarQ = useSimilarDoubts({
+    subjectId: d?.subjectId,
+    topicId: d?.topicId,
+    title: d?.title,
+    text: d?.text,
+    excludeDoubtId: d?.id,
+    enabled: Boolean(isStaff && d?.subjectId),
+  });
+
+  const openShareModal = () => {
+    if (!d) return;
+    const latestStaffReply = [...(d.replies || [])]
+      .reverse()
+      .find((r) => r.userRole === 'teacher' || r.userRole === 'admin');
+    setSTitle(d.sharedCopy?.title || d.title || '');
+    setSQuestion(d.sharedCopy?.questionText || d.text || d.title || '');
+    setSAnswer(d.sharedCopy?.answerText || latestStaffReply?.text || '');
+    setShareOpen(true);
+  };
+
+  const handleShareSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await shareMut.mutateAsync({
+        id,
+        body: {
+          title: sTitle.trim(),
+          questionText: sQuestion.trim(),
+          answerText: sAnswer.trim(),
+        },
+      });
+      setShareOpen(false);
+      toast({ tone: 'success', message: 'Cleaned copy shared for similar doubts.' });
+    } catch (err) {
+      toast({ tone: 'error', message: err?.message || 'Could not share doubt.' });
+    }
+  };
+
+  const handleUnshare = async () => {
+    try {
+      await unshareMut.mutateAsync(id);
+      toast({ tone: 'success', message: 'Doubt unshared.' });
+    } catch (err) {
+      toast({ tone: 'error', message: err?.message || 'Could not unshare doubt.' });
+    }
+  };
 
   const handleReply = async (e) => {
     e.preventDefault();
@@ -173,6 +232,16 @@ export default function DoubtDetailPage() {
                 <UserCheck className="h-4 w-4" /> Reassign
               </Button>
             )}
+            {d.canShare && (
+              <Button variant="secondary" size="sm" onClick={openShareModal}>
+                <Share2 className="h-4 w-4" aria-hidden="true" /> {d.isShared ? 'Edit Shared Copy' : 'Share as Solved'}
+              </Button>
+            )}
+            {d.isShared && d.canUnshare && (
+              <Button variant="ghost" size="sm" className="text-danger hover:bg-danger/10" disabled={unshareMut.isPending} onClick={handleUnshare}>
+                <Trash2 className="h-4 w-4" aria-hidden="true" /> Unshare
+              </Button>
+            )}
             {d.canResolve && (
               <Button size="sm" disabled={resolveMut.isPending} onClick={handleResolve}>
                 <CheckCircle2 className="h-4 w-4" /> Mark Resolved
@@ -195,6 +264,7 @@ export default function DoubtDetailPage() {
             <Badge variant="danger"><AlertTriangle className="mr-1 h-3 w-3" /> 48h+ Unanswered</Badge>
           )}
           {d.autoResolved && <Badge variant="neutral">Auto-resolved (7 quiet days)</Badge>}
+          {isStaff && d.isShared && <Badge variant="success">Shared (cleaned copy)</Badge>}
         </div>
         {d.sourceRef?.label && (
           <p className="text-xs text-primary">Reference: {d.sourceRef.label}</p>
@@ -208,6 +278,25 @@ export default function DoubtDetailPage() {
           </div>
         )}
       </Card>
+
+      {isStaff && (similarQ.data || []).length > 0 && (
+        <Card title="Similar Solved Doubts" description="Cleaned answers already shared for this subject/topic.">
+          <div className="space-y-2">
+            {(similarQ.data || []).map((m) => (
+              <div key={m.id} className="rounded-input border border-border bg-bg/50 p-3 space-y-1 text-sm">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="font-semibold text-text">{m.title}</p>
+                  <Badge variant="neutral">{m.matchReason}</Badge>
+                </div>
+                <p className="text-xs text-muted whitespace-pre-wrap">{m.questionText}</p>
+                <p className="text-xs text-text border-t border-border pt-1.5 whitespace-pre-wrap">
+                  <strong>Answer:</strong> {m.answerText}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="space-y-3">
         <h2 className="font-heading text-lg font-semibold text-text">
@@ -299,6 +388,27 @@ export default function DoubtDetailPage() {
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setEditOpen(false)}>Cancel</Button>
             <Button type="submit">Save</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share as Solved Doubt" size="lg">
+        <form onSubmit={handleShareSubmit} className="space-y-3">
+          <p className="rounded-input border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-text">
+            Remove any student name, ID, contact info, or personal details before sharing. Private images and files are never copied.
+          </p>
+          <Input label="Title *" required maxLength={200} value={sTitle} onChange={(e) => setSTitle(e.target.value)} />
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Cleaned Question *</label>
+            <textarea required rows={3} maxLength={4000} className="w-full rounded-input border border-border bg-bg p-3 text-sm text-text" value={sQuestion} onChange={(e) => setSQuestion(e.target.value)} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Cleaned Answer *</label>
+            <textarea required rows={4} maxLength={4000} className="w-full rounded-input border border-border bg-bg p-3 text-sm text-text" value={sAnswer} onChange={(e) => setSAnswer(e.target.value)} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setShareOpen(false)}>Cancel</Button>
+            <Button type="submit" loading={shareMut.isPending}>{d.isShared ? 'Update Shared Copy' : 'Share Cleaned Copy'}</Button>
           </div>
         </form>
       </Modal>

@@ -936,3 +936,201 @@ export async function runRecordingReminderSweep(now = getNow()) {
   }
   return { checked: due.length, sent };
 }
+
+// ---------------------------------------------------------------------------
+// Section 9.1 (FE6): Video Timestamps / Markers keyed by youtubeId
+// ---------------------------------------------------------------------------
+
+export const MAX_MARKERS_PER_VIDEO = 30;
+
+function canManageLectureMarkers(lecture, actor) {
+  if (!lecture || lecture.hidden) return false;
+  if (actor.role === 'admin') return true;
+  if (actor.role !== 'teacher') return false;
+  if (lecture.kind === 'video') {
+    return String(lecture.uploadedBy || lecture.teacherId) === String(actor._id);
+  }
+  return String(actor._id) === getActualTeacherId(lecture);
+}
+
+/**
+ * Returns timestamp markers ONLY for active `recordingParts[].youtubeId` (markers
+ * for replaced/removed videos are automatically hidden), sorted by `timeSec` asc.
+ * Same viewers as the recording (parents get 403).
+ */
+export async function getVideoMarkers({ lectureId, actor, youtubeId }) {
+  if (actor.role === 'parent') {
+    throw new AppError('Parents cannot access video timestamps.', {
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+  }
+  const lecture = await Lecture.findById(lectureId)
+    .select('batchId sharedBatchIds subjectId date kind status teacherId substituteTeacherId uploadedBy recordingParts videoMarkers hidden')
+    .lean();
+  const allowed = await canViewRecording(lecture, actor);
+  if (!allowed) {
+    throw new AppError('You are not authorized to access this recording.', {
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+  }
+
+  const activeYtSet = new Set((lecture.recordingParts || []).map((p) => p.youtubeId));
+  const filterYt = youtubeId ? parseYouTubeId(youtubeId) || youtubeId : null;
+
+  const markers = (lecture.videoMarkers || [])
+    .filter((m) => activeYtSet.has(m.youtubeId) && (!filterYt || m.youtubeId === filterYt))
+    .sort((a, b) => {
+      if (a.youtubeId !== b.youtubeId) return a.youtubeId.localeCompare(b.youtubeId);
+      return a.timeSec - b.timeSec;
+    })
+    .map((m) => ({
+      id: String(m._id),
+      youtubeId: m.youtubeId,
+      timeSec: m.timeSec,
+      label: m.label,
+      createdAt: m.createdAt || null,
+    }));
+
+  return {
+    lectureId: String(lecture._id),
+    canManage: canManageLectureMarkers(lecture, actor),
+    markers,
+  };
+}
+
+/**
+ * Atomically adds a timestamp marker keyed by `youtubeId`:
+ * - Enforces active part ownership (`recordingParts.youtubeId`), NO duplicate `(youtubeId, timeSec)`,
+ *   AND strictly `< 30` markers per `youtubeId` inside a SINGLE conditional `findOneAndUpdate`!
+ */
+export async function addVideoMarker({ lectureId, actor, data }) {
+  const lecture = await Lecture.findById(lectureId).lean();
+  if (!lecture || lecture.hidden) {
+    throw new AppError('Recording not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  if (!canManageLectureMarkers(lecture, actor)) {
+    throw new AppError(
+      lecture.kind === 'video'
+        ? 'Only the teacher who uploaded this video or an admin can add timestamps.'
+        : 'Only the assigned teacher or an admin can add timestamps.',
+      { statusCode: 403, code: 'FORBIDDEN' }
+    );
+  }
+
+  const youtubeId = parseYouTubeId(data.youtubeId) || String(data.youtubeId || '').trim();
+  const timeSec = Math.floor(Number(data.timeSec));
+  const label = String(data.label || '').trim();
+
+  if (!(lecture.recordingParts || []).some((p) => p.youtubeId === youtubeId)) {
+    throw new AppError('This video part is not part of the recording.', {
+      statusCode: 400,
+      code: 'VIDEO_PART_NOT_FOUND',
+    });
+  }
+
+  const markerDoc = {
+    _id: new mongoose.Types.ObjectId(),
+    youtubeId,
+    timeSec,
+    label,
+    createdBy: actor._id,
+    createdAt: getNow(),
+  };
+
+  // Single atomic conditional update: checks active part, no duplicate timeSec, and count < 30!
+  const updated = await Lecture.findOneAndUpdate(
+    {
+      _id: lecture._id,
+      hidden: { $ne: true },
+      'recordingParts.youtubeId': youtubeId,
+      videoMarkers: { $not: { $elemMatch: { youtubeId, timeSec } } },
+      $expr: {
+        $lt: [
+          {
+            $size: {
+              $filter: {
+                input: { $ifNull: ['$videoMarkers', []] },
+                as: 'm',
+                cond: { $eq: ['$$m.youtubeId', youtubeId] },
+              },
+            },
+          },
+          MAX_MARKERS_PER_VIDEO,
+        ],
+      },
+    },
+    { $push: { videoMarkers: markerDoc } },
+    { returnDocument: 'after' }
+  ).lean();
+
+  if (!updated) {
+    // Re-read once to report the exact conflict reason accurately.
+    const latest = await Lecture.findById(lecture._id).select('recordingParts videoMarkers').lean();
+    if (!latest || !(latest.recordingParts || []).some((p) => p.youtubeId === youtubeId)) {
+      throw new AppError('This video part is no longer part of the recording.', {
+        statusCode: 400,
+        code: 'VIDEO_PART_NOT_FOUND',
+      });
+    }
+    const markersForYt = (latest.videoMarkers || []).filter((m) => m.youtubeId === youtubeId);
+    if (markersForYt.some((m) => m.timeSec === timeSec)) {
+      throw new AppError('A timestamp already exists at this exact time.', {
+        statusCode: 409,
+        code: 'DUPLICATE_MARKER',
+      });
+    }
+    throw new AppError(`Maximum ${MAX_MARKERS_PER_VIDEO} timestamps allowed per video part.`, {
+      statusCode: 409,
+      code: 'MARKER_LIMIT_REACHED',
+    });
+  }
+
+  await recordActivity({
+    actorId: actor._id,
+    action: 'lecture.marker_add',
+    entity: 'lectures',
+    entityId: lecture._id,
+    after: { youtubeId, timeSec, label },
+  });
+
+  return {
+    id: String(markerDoc._id),
+    youtubeId: markerDoc.youtubeId,
+    timeSec: markerDoc.timeSec,
+    label: markerDoc.label,
+    createdAt: markerDoc.createdAt,
+  };
+}
+
+export async function deleteVideoMarker({ lectureId, markerId, actor }) {
+  const lecture = await Lecture.findById(lectureId).lean();
+  if (!lecture || lecture.hidden) {
+    throw new AppError('Recording not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+  if (!canManageLectureMarkers(lecture, actor)) {
+    throw new AppError('Only the assigned teacher (or uploader) or an admin can remove timestamps.', {
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+  }
+
+  const res = await Lecture.updateOne(
+    { _id: lecture._id },
+    { $pull: { videoMarkers: { _id: new mongoose.Types.ObjectId(markerId) } } }
+  );
+  if (!res.modifiedCount) {
+    throw new AppError('Timestamp not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  }
+
+  await recordActivity({
+    actorId: actor._id,
+    action: 'lecture.marker_remove',
+    entity: 'lectures',
+    entityId: lecture._id,
+    after: { markerId: String(markerId) },
+  });
+
+  return { deleted: true, id: String(markerId) };
+}

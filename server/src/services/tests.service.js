@@ -229,6 +229,112 @@ export async function getQuestionIdsInOpenTestsForStudent(studentId, questionIds
   return blocked;
 }
 
+/**
+ * Expands a set of question IDs across their full `replacesQuestionId` copy chain
+ * in BOTH directions (ancestors AND descendants) up to a safe bound.
+ * Returns Map<originalQuestionIdStr, Set<familyQuestionIdStr>>.
+ */
+export async function expandQuestionCopyChains(questionIds = []) {
+  const originals = [...new Set((questionIds || []).filter(Boolean).map(String))];
+  const familyMap = new Map();
+  if (!originals.length) return familyMap;
+
+  const allVisited = new Set(originals);
+  // Keep track of which family root(s) each node belongs to.
+  const nodeRoots = new Map();
+  for (const id of originals) {
+    familyMap.set(id, new Set([id]));
+    nodeRoots.set(id, new Set([id]));
+  }
+
+  let frontier = [...originals];
+  const MAX_HOPS = 10;
+  for (let hop = 0; hop < MAX_HOPS && frontier.length > 0; hop += 1) {
+    const frontierObjs = frontier.map((id) => new mongoose.Types.ObjectId(id));
+    const [selfDocs, childDocs] = await Promise.all([
+      Question.find({ _id: { $in: frontierObjs }, replacesQuestionId: { $ne: null } })
+        .select('_id replacesQuestionId')
+        .lean(),
+      Question.find({ replacesQuestionId: { $in: frontierObjs } })
+        .select('_id replacesQuestionId')
+        .lean(),
+    ]);
+
+    const nextFrontier = [];
+    const linkPair = (a, b) => {
+      if (!a || !b) return;
+      const rootsA = nodeRoots.get(a);
+      if (!rootsA) return;
+      let rootsB = nodeRoots.get(b);
+      if (!rootsB) {
+        rootsB = new Set();
+        nodeRoots.set(b, rootsB);
+      }
+      for (const r of rootsA) {
+        familyMap.get(r).add(b);
+        rootsB.add(r);
+      }
+      if (!allVisited.has(b)) {
+        allVisited.add(b);
+        nextFrontier.push(b);
+      }
+    };
+
+    for (const doc of selfDocs) {
+      linkPair(String(doc._id), String(doc.replacesQuestionId));
+    }
+    for (const doc of childDocs) {
+      linkPair(String(doc.replacesQuestionId), String(doc._id));
+    }
+    frontier = nextFrontier;
+  }
+
+  return familyMap;
+}
+
+/**
+ * Returns Set of original questionId strings whose copy chain (`replacesQuestionId`, both directions)
+ * contains ANY question currently inside ANY published open test (`closesAt > now`).
+ */
+export async function getQuestionIdsInAnyOpenTestWithChain(questionIds = [], now = getNow()) {
+  const familyMap = await expandQuestionCopyChains(questionIds);
+  if (!familyMap.size) return new Set();
+
+  const allFamilyIds = new Set();
+  for (const members of familyMap.values()) {
+    for (const mid of members) allFamilyIds.add(mid);
+  }
+  const objIds = [...allFamilyIds].map((id) => new mongoose.Types.ObjectId(id));
+  const openTests = await Test.find({
+    published: true,
+    closesAt: { $gt: now },
+    'items.questionId': { $in: objIds },
+  })
+    .select('items.questionId')
+    .lean();
+
+  if (!openTests.length) return new Set();
+
+  const openFamilySet = new Set();
+  for (const t of openTests) {
+    for (const it of t.items || []) {
+      const qid = String(it.questionId);
+      if (allFamilyIds.has(qid)) openFamilySet.add(qid);
+    }
+  }
+
+  const blockedOriginals = new Set();
+  for (const [orig, members] of familyMap.entries()) {
+    for (const mid of members) {
+      if (openFamilySet.has(mid)) {
+        blockedOriginals.add(orig);
+        break;
+      }
+    }
+  }
+  return blockedOriginals;
+}
+
 async function getEligibleActiveStudentIds(test) {
   const enrollments = await Enrollment.find({
     batchId: { $in: test.batchIds || [] },

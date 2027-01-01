@@ -29,6 +29,7 @@ const ActivityLogsPage = lazy(() => import('../features/activityLogs/pages/Activ
 const AcademicsPage = lazy(() => import('../features/academics/pages/AcademicsPage.jsx'));
 const SubjectSyllabusPage = lazy(() => import('../features/academics/pages/SubjectSyllabusPage.jsx'));
 const SyllabusViewPage = lazy(() => import('../features/academics/pages/SyllabusViewPage.jsx'));
+const LearningPathPage = lazy(() => import('../features/academics/pages/LearningPathPage.jsx'));
 const BatchesListPage = lazy(() => import('../features/academics/pages/BatchesListPage.jsx'));
 const BatchDetailPage = lazy(() => import('../features/academics/pages/BatchDetailPage.jsx'));
 const TeacherDashboardPage = lazy(() => import('../features/dashboards/TeacherDashboardPage.jsx'));
@@ -240,6 +241,7 @@ const router = createBrowserRouter([
             children: [
               { index: true, element: <LazyPage Component={StudentDashboardPage} /> },
               { path: 'batch', element: <LazyPage Component={StudentBatchPage} /> },
+              { path: 'subjects/:id/path', element: <LazyPage Component={LearningPathPage} /> },
               { path: 'attendance', element: <LazyPage Component={StudentAttendancePage} /> },
               { path: 'recordings', element: <LazyPage Component={RecordedLecturesPage} /> },
               { path: 'materials', element: <LazyPage Component={MaterialsPage} /> },

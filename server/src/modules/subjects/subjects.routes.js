@@ -32,6 +32,7 @@ import {
   getSubjectBookFileUrl,
   getSubjectUnitFileUrl,
 } from './subjects.service.js';
+import { getSubjectLearningPath } from '../../services/learningPath.service.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/response.js';
 
@@ -91,6 +92,19 @@ router.delete(
 );
 
 // Unit PDFs & Subject Books (private short-lived links)
+router.get(
+  '/:id/learning-path',
+  requireRole('student'),
+  validate({ params: subjectIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const data = await getSubjectLearningPath({
+      actor: req.user,
+      subjectId: req.validated.params.id,
+    });
+    return sendSuccess(res, data);
+  })
+);
+
 router.get(
   '/:id/units/:unitId/file',
   validate({ params: unitFileParamsSchema }),

@@ -91,6 +91,32 @@ export function useDeleteBookmark(lectureId) {
   });
 }
 
+// Section 9.1 (FE6): Video timestamp markers keyed by youtubeId
+export function useVideoMarkers(lectureId, youtubeId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ['video-markers', lectureId, youtubeId || 'all'],
+    queryFn: async () =>
+      (await apiClient.get(`/lectures/${lectureId}/markers`, { params: clean({ youtubeId }) })).data,
+    enabled: Boolean(lectureId) && enabled,
+  });
+}
+
+export function useAddVideoMarker(lectureId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => (await apiClient.post(`/lectures/${lectureId}/markers`, payload)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['video-markers', lectureId] }),
+  });
+}
+
+export function useDeleteVideoMarker(lectureId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (markerId) => (await apiClient.delete(`/lectures/${lectureId}/markers/${markerId}`)).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['video-markers', lectureId] }),
+  });
+}
+
 export function useLecturePolls(lectureId, { enabled = true } = {}) {
   return useQuery({
     queryKey: ['lecture-polls', lectureId],

@@ -76,6 +76,19 @@ const recordingPartSchema = new Schema(
   { _id: true }
 );
 
+const videoMarkerSchema = new Schema(
+  {
+    // Keyed by youtubeId (never partIndex) so reordering parts keeps markers intact
+    // and replaced videos hide their old markers automatically.
+    youtubeId: { type: String, required: true, trim: true },
+    timeSec: { type: Number, required: true, min: 0, max: 43200 },
+    label: { type: String, required: true, trim: true, maxlength: 120 },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const lectureSchema = new Schema(
   {
     batchId: { type: Schema.Types.ObjectId, ref: 'Batch', required: true },
@@ -142,6 +155,8 @@ const lectureSchema = new Schema(
     livePresence: { type: [livePresenceSchema], default: [], select: false },
     // Ordered YouTube recording links (completely separate from live youtubeId backup).
     recordingParts: { type: [recordingPartSchema], default: [] },
+    // Teacher/admin timestamp markers keyed by youtubeId (max 30 per youtubeId, unique timeSec).
+    videoMarkers: { type: [videoMarkerSchema], default: [] },
     recordingNotifiedAt: { type: Date, default: null },
     recordingReminderSentAt: { type: Date, default: null },
     // Uploaded standalone video metadata (kind: 'video') — never affects timetable/attendance/syllabus/forecast.

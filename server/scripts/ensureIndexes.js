@@ -60,6 +60,7 @@ const modelFiles = [
   'Question.js',
   'RevisionItem.js',
   'Setting.js',
+  'SharedDoubt.js',
   'Subject.js',
   'Submission.js',
   'TeacherLeave.js',

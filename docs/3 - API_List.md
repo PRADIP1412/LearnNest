@@ -45,6 +45,7 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 |---|---|---|---|
 | GET POST /courses, PATCH /courses/:id | A writes; All read | Supports `medium` filter & `limit` up to 500; unique by `name + stream + medium`; archive blocked while batches are active | D1 |
 | GET POST /subjects, GET PATCH /subjects/:id | A writes; GET /:id scoped to A, teachers of subject, taking students, their parents | Supports `medium`, `standard`, and `limit` up to 500; summary list never leaks draft/units; syllabus read requires access; published PDF, unit PDFs, and books use short-lived links | D1 |
+| GET /subjects/:id/learning-path | S | Current active enrollment only; calls `syncStudentRevisionItems`; per-unit steps (`Class coverage`, notes informational/excluded, recordings, online non-voided practice tests, revision status); omits empty steps; ignores retired units/topics & drafts; no locking | FE6 |
 | GET /subjects/:id/units/:unitId/file | A, teachers of subject, taking students, their parents | Short-lived signed URL for a unit's private PDF | D1 |
 | GET /subjects/:id/books/:bookId/file, POST /subjects/:id/books, DELETE /subjects/:id/books/:bookId | GET: same syllabus viewers; POST/DELETE: A | Subject-level reference books (private PDFs, max 10 MB; delete removes DB ref before asset cleanup) | D1 |
 | POST /subjects/:id/syllabus/extract | A | PDF only, max 10 MB, Gemini extraction saved as draft only; handles timeout, 503 retry, daily limit, unreadable | D1,I |
@@ -91,6 +92,7 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | GET /lectures/recordings | A, T, S (P: 403) | Subject/topic/date/search filters; active batch incl. before join, old batch `[from, to)`; archived kept viewable | F3 |
 | POST /lectures/videos, PATCH DELETE /lectures/videos/:id | A, T (uploader only) | Multi-batch YouTube video; excluded from timetable/attendance/syllabus/forecast; soft delete hides & keeps history | F3 |
 | POST /lectures/:id/recording-report | A, T, S | Reports unavailable/non-embeddable video to teacher (24h dedupe) | F3 |
+| GET POST /lectures/:id/markers, DELETE /lectures/:id/markers/:markerId | GET: A, T, S (P: 403); write: assigned/sub T (uploader for `video`), A | Timestamp markers keyed by `youtubeId`; max 30 per `youtubeId` & unique `timeSec` enforced atomically; replaced video hides old markers | FE6 |
 | GET PUT /lectures/:id/progress | S (P: 403) | Per-part resume, anti-skip merged `watchedRanges`, monotonic `durationSec`, rate limited | F4 |
 | GET POST /lectures/:id/polls, PATCH /polls/:pollId | T (A close) | 2-6 options, one open poll at a time, auto-closed on End Class (stays closed on restart) | F6 |
 | POST /lectures/:id/polls/:pollId/vote | S (in live class) | Atomic single vote; eligible in-room students only; results revealed after closing | F6 |
@@ -125,6 +127,10 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
+| POST /doubts/similar | S, T, A (P: 403) | Registered before `/:id`; text in POST body; returns cleaned shared matches (same topic OR >= 2 shared Unicode meaningful words); open-test copy-chain & source-status guards on every read; non-blocking | FE7 |
+| GET /doubts/shared, DELETE /doubts/shared/:sharedId | T (current subject/batch), A | Shared cleaned list (no `sourceDoubtId` leaked); any current teacher of that subject/batch may unshare without opening private doubt | FE7 |
+| GET /doubts/response-times | T (own), A (all by teacher/subject) | Calculated from `createdAt` to first `role==='teacher'` reply (credits replier even after reassignment); IST date filter; median, count, unanswered separately; no data = `null` | FE7 |
+| POST /doubts/:id/share, DELETE /doubts/:id/share | Assigned T (still teaching subject/batch), A | Share/edit cleaned copy (`answered`/`resolved` only, zero PII/images/files, open-test copy-chain guard, race re-check); reopening/follow-up auto-unshares | FE7 |
 | GET POST /doubts, GET PATCH /doubts/:id, GET /doubts/:id/images/:index | S creates (max 3 private JPG/PNG <=5 MB); T (assigned, oldest first), A (P: 403) | Auto-assigns to subject teacher; editable only before first reply; blocks "Ask about this" on open-test questions; 48h unanswered & teacher-on-leave flags; teacher change moves pending/assigned/answered doubts | H1,H2 |
 | POST /doubts/:id/replies, PATCH .../:replyId, POST /doubts/:id/resolve, GET .../replies/:replyId/file | S, assigned T, A | Teacher reply -> answered; student follow-up (even on resolved) reopens to assigned; ONLY owner marks helpful; owner or admin resolves; auto-resolve ONLY answered after 7 quiet days | H1,H2 |
 | GET /revision | S own; T/A batch view | Weak topics from closed tests (non-offline/revision, voided excluded) & doubts; recalculated after regrade/void; first due after 2 days (no "Practice now"); intervals 2, 4, 7, 15 days -> mastered | I1,I2 |

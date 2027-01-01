@@ -43,6 +43,7 @@ import {
   useUsersQuery,
 } from '../api/useUsers.js';
 import { TempPasswordModal } from '../components/TempPasswordModal.jsx';
+import { AdminStudentIdCardPanel } from '../../idCard/components/AdminStudentIdCardPanel.jsx';
 import {
   AdminStudentRemarksCard,
   TeacherAcademicCard,
@@ -494,6 +495,7 @@ export default function UserDetailPage() {
       {/* Student parents, consent, and documents */}
       {user.role === 'student' && (
         <>
+          <AdminStudentIdCardPanel studentId={user.id} />
           <AdminStudentRemarksCard student={user} />
           <Card
             title="Linked Parents"

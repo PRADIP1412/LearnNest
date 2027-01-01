@@ -14,6 +14,7 @@ import {
   lockStudentForFee,
   previewEnrollmentFeeImpact,
 } from '../../services/fee.service.js';
+import { cancelBookedPtmsOnStudentBatchChange } from '../../services/ptm.service.js';
 
 function serializeEnrollment(e) {
   const student =
@@ -516,6 +517,17 @@ export async function moveEnrollment({ actorId, enrollmentId, data }) {
     .populate('batchId', 'name academicYear courseId status')
     .lean();
 
+  // PTM lifecycle hook: cancel meetings with teachers who no longer teach this student.
+  const targetBatchDoc = await Batch.findById(populated.batchId?._id || populated.batchId)
+    .select('teaching')
+    .lean();
+  await cancelBookedPtmsOnStudentBatchChange({
+    studentId: populated.studentId?._id || populated.studentId,
+    newTeacherIds: (targetBatchDoc?.teaching || []).map((t) => t.teacherId),
+    reason: `Student ${data.mode === 'promote' ? 'promoted' : 'transferred'}`,
+    actorId,
+  });
+
   return serializeEnrollment(populated);
 }
 
@@ -597,6 +609,13 @@ export async function closeEnrollment({ actorId, enrollmentId, data }) {
     .populate('studentId', 'name username status studentProfile.admissionNo')
     .populate('batchId', 'name academicYear courseId status')
     .lean();
+
+  await cancelBookedPtmsOnStudentBatchChange({
+    studentId: updated.studentId,
+    newTeacherIds: [],
+    reason: 'Student withdrawn from batch',
+    actorId,
+  });
 
   return serializeEnrollment(populated);
 }

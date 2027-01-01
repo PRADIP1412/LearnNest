@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { getSafeInternalPath } from '../../../lib/safeRedirect.js';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -17,6 +18,8 @@ const loginFormSchema = z.object({
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { setSession, sessionExpired, dismissSessionExpired } = useAuth();
   const loginMutation = useLoginMutation();
   const [showPassword, setShowPassword] = useState(false);
@@ -38,7 +41,11 @@ export default function LoginPage() {
       if (data.user.mustChangePassword) {
         navigate('/change-password', { replace: true });
       } else {
-        navigate(getRoleHomePath(data.user.role), { replace: true });
+        // ID card #7: return path after login may ONLY be a safe internal path!
+        const safeNext =
+          getSafeInternalPath(searchParams.get('next')) ||
+          getSafeInternalPath(location.state?.from);
+        navigate(safeNext || getRoleHomePath(data.user.role), { replace: true });
       }
     } catch {
       // Handled via loginMutation.error display below.

@@ -128,6 +128,13 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | GET POST /competitions | GET: A, T, S (P: 403); POST: A | Same course & academic year, 2+ distinct active batches, `startDate >= todayIST`; batch avg XP per eligible student (>= half competition days) | FE2 |
 | GET /competitions/:id | A, T, S (participating batch); P: 403 | Provisional live standings or saved finalised snapshot; warns admin of unmarked classes; notes batches with more classes/work can earn more XP | FE2 |
 | POST /competitions/:id/finalise, POST /competitions/:id/cancel | A only | Finalise requires `todayIST > endDate`, no open counted tests & no unpublished offline exams inside window; auto-submits expired attempts first; atomic conditional updates (`409` on race) | FE2 |
+| GET /ptm/teachers | P (for `?childId=`) | Current teachers teaching that linked child | FE3 |
+| GET POST /ptm/slots, DELETE /ptm/slots/:id | GET: A, T, P (S: 403); POST/DEL: T (self), A | Rejects past, classes, substitute duty, approved leave & un-generated future timetable clashes (`scheduleLockSeq`) | FE3 |
+| POST /ptm/slots/:id/book | P only | Rechecks teacher/leave/classes/timetable & refuses conflictWarning; atomic slot lock + sorted `ptmLockSeq` prevents double-book & child/parent overlap | FE3 |
+| POST /ptm/slots/:id/cancel, POST /ptm/slots/:id/complete | Cancel: P (own), T (own), A; Complete: T (own), A | Parent cancel keeps cancelled doc & creates fresh available slot if conflict-free; auto-cleanup on leave, reassign, transfer, withdraw, unlink & deactivation | FE3 |
+| GET /id-cards/me, GET /id-cards/me/pdf | S | Auto-issues ONLY if student has never had any card (`409` after revocation); PDF with Noto fonts, logo, safe photo fallback & random-token QR | FE12 |
+| GET /id-cards/students/:id, POST .../issue, POST .../reissue, GET .../pdf, POST /id-cards/:id/revoke | A only | Atomic revoke & reissue; old QR stops working immediately | FE12 |
+| GET /id-cards/verify/:token | A, T (`401` guest, `403` S/P) | Live check: active card, active student, active enrollment & `academicYear` match (`expired` otherwise); teacher-safe fields | FE12 |
 | GET /performance | S, P, T, A | Streak, subject analysis, report card, leaderboard | G6,G8,G9 |
 
 ## 7. Doubts, Smart Features and Communication

@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Calendar,
   CheckSquare,
   ClipboardList,
   FileText,
@@ -17,6 +18,7 @@ import { RoleShell } from './RoleShell.jsx';
 const PARENT_NAV = [
   { to: '/parent', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/parent/children', label: 'My Children', icon: Users },
+  { to: '/parent/ptm', label: 'PTM', icon: Calendar },
   { to: '/parent/fees', label: 'Fees', icon: IndianRupee },
   { to: '/parent/attendance', label: 'Attendance', icon: CheckSquare },
   { to: '/parent/assignments', label: 'Assignments', icon: ClipboardList },

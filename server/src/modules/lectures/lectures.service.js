@@ -23,6 +23,7 @@ import {
   notifyStudentsAndParentsForLecture,
 } from '../../services/schedule.service.js';
 import { notifyUserWithPrefs } from '../../services/notification.service.js';
+import { handlePtmConflictOnLectureChange } from '../../services/ptm.service.js';
 import {
   isLectureLockedByLogs,
   recalculateLowAttendanceForLecture,
@@ -451,6 +452,16 @@ export async function createExtraLecture({ actorId, data }) {
   }
 
   const maps = await hydrateLecturesMeta([created]);
+  await handlePtmConflictOnLectureChange({
+    teacherIds: [created.teacherId],
+    date: created.date,
+    startMin: created.startMin,
+    endMin: created.endMin,
+    kind: 'class',
+    refId: created._id,
+    label: created.title || 'Extra class',
+    actorId,
+  });
   return {
     lecture: serializeLecture(created, { ...maps, isStaff: true, now: getNow() }),
     warnings: availWarning ? [availWarning] : [],
@@ -667,6 +678,16 @@ export async function updateLecture({ actorId, lectureId, data }) {
     }
 
     const maps = await hydrateLecturesMeta([resultDoc]);
+    await handlePtmConflictOnLectureChange({
+      teacherIds: [resultDoc.substituteTeacherId || resultDoc.teacherId],
+      date: resultDoc.date,
+      startMin: resultDoc.startMin,
+      endMin: resultDoc.endMin,
+      kind: 'class',
+      refId: resultDoc._id,
+      label: resultDoc.title || 'Rescheduled class',
+      actorId,
+    });
     return {
       lecture: serializeLecture(resultDoc, { ...maps, isStaff: true, now }),
       ...(existing.slotId ? { originalCancelledId: String(existing._id) } : {}),

@@ -22,6 +22,10 @@ import {
 } from '../../utils/cloudinary.js';
 import { generateStudentAdmissionNo } from '../../services/counter.service.js';
 import { recordActivity } from '../../services/activityLog.service.js';
+import {
+  cancelBookedPtmsForParentUnlinked,
+  cancelFuturePtmsForDeactivatedUser,
+} from '../../services/ptm.service.js';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -1236,6 +1240,26 @@ export async function updateUser({ actorId, userId, data }) {
       after: afterSnap,
       requireDiff: true,
     });
+
+    // PTM lifecycle hooks (FE3): deactivation & parent unlinking (Meetings #5)
+    if (action === 'user.deactivate') {
+      await cancelFuturePtmsForDeactivatedUser({
+        userId: existing._id,
+        role: existing.role,
+        actorId,
+      });
+    } else if (existing.role === 'student' && data.parentIds !== undefined) {
+      const oldParentIds = (existing.studentProfile?.parentIds || []).map(String);
+      const nextSet = new Set((updated.studentProfile?.parentIds || []).map(String));
+      const removedParentIds = oldParentIds.filter((pid) => !nextSet.has(pid));
+      for (const removedPid of removedParentIds) {
+        await cancelBookedPtmsForParentUnlinked({
+          studentId: existing._id,
+          parentId: removedPid,
+          actorId,
+        });
+      }
+    }
   }
 
   return getUserById(userId, { role: 'admin' });

@@ -49,6 +49,8 @@ import searchRoutes from './modules/search/search.routes.js';
 import settingsRoutes from './modules/settings/settings.routes.js';
 import gamificationRoutes from './modules/gamification/gamification.routes.js';
 import competitionsRoutes from './modules/competitions/competitions.routes.js';
+import ptmRoutes from './modules/ptm/ptm.routes.js';
+import idCardsRoutes from './modules/idCards/idCards.routes.js';
 import { Lecture } from './models/Lecture.js';
 import { Batch } from './models/Batch.js';
 import { Question } from './models/Question.js';
@@ -199,6 +201,8 @@ export function createApp({
   app.use('/api/v1/settings', settingsRoutes);
   app.use('/api/v1/gamification', gamificationRoutes);
   app.use('/api/v1/competitions', competitionsRoutes);
+  app.use('/api/v1/ptm', ptmRoutes);
+  app.use('/api/v1/id-cards', idCardsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

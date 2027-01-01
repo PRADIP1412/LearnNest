@@ -23,6 +23,10 @@ import {
 } from '../../services/schedule.service.js';
 import { notifyUserWithPrefs } from '../../services/notification.service.js';
 import { reassignDoubtsOnTeacherChange } from '../../services/doubts.service.js';
+import {
+  cancelBookedPtmsForBatchTeacherRemoved,
+  handlePtmConflictOnTimetableSave,
+} from '../../services/ptm.service.js';
 import { computeBatchProgress } from '../../services/progress.service.js';
 
 async function validateTeachingAssignments({ courseId, teaching = [], existingTeaching = [] }) {
@@ -865,6 +869,11 @@ export async function updateBatch({ actorId, batchId, data }) {
           subjectId: new mongoose.Types.ObjectId(item.subjectId),
           newTeacherId: new mongoose.Types.ObjectId(item.newTeacherId),
         });
+        await cancelBookedPtmsForBatchTeacherRemoved({
+          batchId: existing._id,
+          teacherId: item.oldTeacherId,
+          actorId,
+        });
       }
     }
   }
@@ -1153,6 +1162,9 @@ export async function saveBatchSlots({ actorId, batchId, data }) {
   if (hasNewSlots && effectiveFrom <= todayIST) {
     await ensureLecturesForBatch(batch._id, todayIST);
   }
+
+  // Meetings #2: re-check future PTM slots against updated timetable!
+  await handlePtmConflictOnTimetableSave({ teacherIds, actorId });
 
   await recordActivity({
     actorId,

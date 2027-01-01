@@ -32,7 +32,9 @@ export function AuthProvider({ children }) {
       clearStoredToken();
       setToken('');
       setSessionExpired(expired);
-      queryClient.removeQueries({ queryKey: authKeys.me });
+      // PWA #10: clear ALL cached query data on logout & session expiry.
+      // Intentionally NEVER touches IndexedDB (saved recording parts) or offline static files!
+      queryClient.clear();
     },
     [queryClient]
   );

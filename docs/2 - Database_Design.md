@@ -159,6 +159,17 @@ Batch XP competitions between 2+ distinct active batches of the same course and 
 - Fields: title* (2-120), courseId* (ref Course), academicYear*, batchIds* ([ref Batch], min 2 distinct), startDate* (IST YYYY-MM-DD, not in past on create), endDate* (IST YYYY-MM-DD, max 366 days), status* (active|finalised|cancelled), snapshot {batchResults [{batchId, batchName, totalXp, eligibleStudents, averageXp, rank, isWinner}], totalCompetitionDays, finalizedTestCount, unmarkedClassesWarningCount}, finalisedAt, finalisedBy, cancelledAt, cancelledBy, cancelReason, createdBy*
 - Indexes: courseId + status + startDate; batchIds + status + startDate; status + endDate
 
+### ptmslots *(Section 9.3 — FE3)*
+Parent-teacher meeting slots with atomic double-booking & parent+student overlap protection. Past bookings are never overwritten (parent cancel keeps cancelled doc and creates a fresh available slot if conflict-free).
+- Fields: teacherId*, date* (IST YYYY-MM-DD), startMin*, endMin*, startAt*, endAt*, mode* (in_person|phone|online), locationOrLink, status* (available|booked|completed|cancelled), booking {parentId*, studentId*, batchId*, note, bookedAt*}, conflictWarning {kind, refId, message, at}, cancelledAt, cancelledBy, cancelReason, cancelledByLeaveId, completedAt, completedBy, createdBy*
+- Indexes: teacherId + date + startMin; booking.parentId + date + startMin (sparse); booking.studentId + date + startMin (sparse); status + startAt
+- Added `ptmLockSeq` (`select: false`) on `users` to serialize overlapping bookings per parent and per student.
+
+### studentidcards *(Section 9.3 — FE12)*
+Student ID cards with random 256-bit opaque QR token (zero PII, zero auth privilege). Verification requires admin/teacher login and checks live user status, active enrollment, and `academicYear` match.
+- Fields: studentId*, token* (unique base64url), status* (active|revoked), courseId, batchId, academicYear, issuedAt*, issuedBy*, revokedAt, revokedBy, revokeReason
+- Indexes: token unique; studentId unique partial where status='active'; studentId + issuedAt
+
 ## 5. Communication
 
 ### conversations

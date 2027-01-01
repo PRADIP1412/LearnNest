@@ -599,6 +599,20 @@ export async function applyCoverAction({
     }
   }
 
+  if (action === 'assign_substitute' && updatedLecture?.substituteTeacherId) {
+    const { handlePtmConflictOnLectureChange } = await import('./ptm.service.js');
+    await handlePtmConflictOnLectureChange({
+      teacherIds: [updatedLecture.substituteTeacherId],
+      date: updatedLecture.date,
+      startMin: updatedLecture.startMin,
+      endMin: updatedLecture.endMin,
+      kind: 'substitute',
+      refId: updatedLecture._id,
+      label: 'Substitute class',
+      actorId,
+    });
+  }
+
   return {
     lecture: updatedLecture,
     warnings,

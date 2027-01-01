@@ -1,4 +1,5 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom';
+import { getSafeInternalPath } from '../../lib/safeRedirect.js';
 import { Skeleton, ErrorState } from '../../components/ui/index.js';
 import { useAuth } from '../../features/auth/api/AuthContext.jsx';
 import { getRoleHomePath } from '../../features/auth/api/authStorage.js';
@@ -29,7 +30,8 @@ export function RequireAuth({ allowMustChangePassword = false }) {
   }
 
   if (!token) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    const next = encodeURIComponent(`${location.pathname}${location.search || ''}`);
+    return <Navigate to={`/login?next=${next}`} state={{ from: location.pathname }} replace />;
   }
 
   if (meError && !user) {
@@ -71,16 +73,21 @@ export function RequireRole({ role }) {
 }
 
 export function GuestOnly() {
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { token, user, isInitializing } = useAuth();
   if (isInitializing) {
     return <AuthLoadingScreen />;
   }
   if (token && user) {
+    if (user.mustChangePassword) {
+      return <Navigate to="/change-password" replace />;
+    }
+    const safeNext =
+      getSafeInternalPath(searchParams.get('next')) ||
+      getSafeInternalPath(location.state?.from);
     return (
-      <Navigate
-        to={user.mustChangePassword ? '/change-password' : getRoleHomePath(user.role)}
-        replace
-      />
+      <Navigate to={safeNext || getRoleHomePath(user.role)} replace />
     );
   }
   return <Outlet />;

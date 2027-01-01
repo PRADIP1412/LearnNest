@@ -152,6 +152,11 @@ const userSchema = new Schema(
       type: Date,
       select: false,
     },
+    ptmLockSeq: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
 
     notificationPrefs: {
       email: { type: Boolean, default: true },

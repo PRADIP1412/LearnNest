@@ -10,6 +10,7 @@ import { addDaysIST, getISTDayOfWeek, getNow, getTodayIST } from '../../utils/cl
 import { recordActivity } from '../../services/activityLog.service.js';
 import { notifyUserWithPrefs } from '../../services/notification.service.js';
 import { getAffectedClassesForTeacherRange } from '../../services/cover.service.js';
+import { handlePtmConflictOnApprovedLeave } from '../../services/ptm.service.js';
 import {
   checkSpecificLectureClashes,
   findBlockingEventForDate,
@@ -223,6 +224,16 @@ export async function createLeave({ actor, data }) {
     toDate: data.toDate,
   });
 
+  if (status === 'approved') {
+    await handlePtmConflictOnApprovedLeave({
+      teacherId: targetTeacherId,
+      fromDate: data.fromDate,
+      toDate: data.toDate,
+      leaveId: created._id,
+      actorId: actor._id,
+    });
+  }
+
   const teacher = await User.findById(targetTeacherId).select('name username').lean();
   return {
     leave: serializeLeave(created, {
@@ -417,6 +428,15 @@ export async function decideOrCancelLeave({
 
   // Notify the teacher (idempotent by leave ID + status).
   if (action === 'approve' || action === 'reject') {
+    if (action === 'approve') {
+      await handlePtmConflictOnApprovedLeave({
+        teacherId: updated.teacherId,
+        fromDate: updated.fromDate,
+        toDate: updated.toDate,
+        leaveId: updated._id,
+        actorId: actor._id,
+      });
+    }
     await notifyUserWithPrefs({
       userId: updated.teacherId,
       type: `leave_${updated.status}`,

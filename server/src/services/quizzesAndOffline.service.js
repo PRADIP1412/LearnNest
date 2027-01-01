@@ -246,6 +246,7 @@ export async function ensureAutoDailyQuizzesForDate(targetDateIST = getTodayIST(
 
       const qFilter = {
         subjectId: cfg.subjectId,
+        type: { $ne: 'descriptive' }, // Addition #8
         status: 'active',
         approved: true,
         ...(coveredTopicIds.length
@@ -333,14 +334,25 @@ export async function createManualDailyQuiz({ actor, data }) {
   if (!qIds.length) {
     throw new AppError('Select at least one question.', { statusCode: 400, code: 'EMPTY_TEST' });
   }
-  const questions = await Question.find({ _id: { $in: qIds }, subjectId: data.subjectId, status: 'active' })
-    .select('_id')
+  const questions = await Question.find({
+    _id: { $in: qIds },
+    subjectId: data.subjectId,
+    status: 'active',
+    approved: true,
+  })
+    .select('_id type')
     .lean();
   if (questions.length !== qIds.length) {
-    throw new AppError('All questions must be active and belong to this subject.', {
-      statusCode: 400,
-      code: 'INVALID_QUESTION',
-    });
+    throw new AppError(
+      'All questions must be active, approved, and belong to this subject.',
+      { statusCode: 400, code: 'INVALID_QUESTION' }
+    );
+  }
+  if (questions.some((q) => q.type === 'descriptive')) {
+    throw new AppError(
+      'Descriptive questions cannot be added to daily quizzes.',
+      { statusCode: 400, code: 'DESCRIPTIVE_NOT_ALLOWED' }
+    );
   }
 
   let totalCents = 0;
@@ -430,6 +442,7 @@ export async function createDppFromTodayLectures({ actor, data }) {
   const pool = await Question.find({
     subjectId: data.subjectId,
     topicId: { $in: topicIds.map((id) => new mongoose.Types.ObjectId(id)) },
+    type: { $ne: 'descriptive' }, // Addition #8
     status: 'active',
     approved: true,
   })

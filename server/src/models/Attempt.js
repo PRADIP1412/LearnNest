@@ -17,10 +17,17 @@ const answerSchema = new Schema(
     questionId: { type: Schema.Types.ObjectId, ref: 'Question', required: true },
     topicId: { type: Schema.Types.ObjectId, required: true },
     selected: { type: [Schema.Types.ObjectId], default: [] },
+    // Numerical / fill-in-the-blank / descriptive plain-text inputs (FE5)
+    numericAnswer: { type: String, default: '', maxlength: 20 },
+    textAnswer: { type: String, default: '', maxlength: 5000 },
     markedForReview: { type: Boolean, default: false },
     clientSeq: { type: Number, default: 0, min: 0 },
-    isCorrect: { type: Boolean, default: null }, // null = unanswered / ungraded / voided
+    isCorrect: { type: Boolean, default: null }, // null = unanswered / ungraded / voided / partial-mid
     marks: { type: Number, default: null },
+    needsManualGrading: { type: Boolean, default: false },
+    manualFeedback: { type: String, trim: true, default: '', maxlength: 1000 },
+    gradedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    gradedAt: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -36,6 +43,10 @@ const attemptSchema = new Schema(
     submittedAt: { type: Date, default: null },
     score: { type: Number, default: null },
     notScored: { type: Boolean, default: false },
+    // FE5: 'pending' while any non-voided descriptive answer awaits manual marking;
+    // missing on legacy attempts is always treated as 'complete' (zero migration!).
+    gradingStatus: { type: String, enum: ['complete', 'pending'], default: 'complete' },
+    gradingRevision: { type: Number, default: 0, min: 0 },
     questionOrder: { type: [Schema.Types.ObjectId], default: [] },
     optionOrders: { type: [optionOrderSchema], default: [] },
     answers: { type: [answerSchema], default: [] },

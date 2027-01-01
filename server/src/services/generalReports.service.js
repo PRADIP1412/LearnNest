@@ -307,7 +307,7 @@ export async function buildPerformanceExportReport({ actor, filters = {} }) {
       testId: { $in: closedTests.map((t) => t._id) },
       status: { $in: ['submitted', 'auto_submitted', 'absent'] },
     })
-      .select('testId studentId status score notScored')
+      .select('testId studentId status gradingStatus score notScored')
       .lean(),
     Subject.find({ _id: { $in: [...new Set(closedTests.map((t) => String(t.subjectId)))] } })
       .select('_id name')
@@ -332,8 +332,9 @@ export async function buildPerformanceExportReport({ actor, filters = {} }) {
     const stu = stuMap.get(String(a.studentId));
     const maxMarks = getEffectiveMaxMarks(t);
     const workDate = t.date || (t.opensAt ? toISTDateString(t.opensAt) : '');
+    const isPending = a.gradingStatus === 'pending';
     const pct =
-      a.status !== 'absent' && !a.notScored && a.score != null && maxMarks > 0
+      !isPending && a.status !== 'absent' && !a.notScored && a.score != null && maxMarks > 0
         ? Math.round((toCents(a.score) / toCents(maxMarks)) * 1000) / 10
         : null;
     return {
@@ -344,8 +345,8 @@ export async function buildPerformanceExportReport({ actor, filters = {} }) {
       batchName: bMap.get(String(t.batchIds?.[0])) || '',
       admissionNo: stu?.studentProfile?.admissionNo || '',
       studentName: stu?.name || 'Student',
-      status: a.notScored ? 'not_scored' : a.status,
-      score: a.status !== 'absent' && !a.notScored ? a.score : null,
+      status: isPending ? 'marking_pending' : a.notScored ? 'not_scored' : a.status,
+      score: !isPending && a.status !== 'absent' && !a.notScored ? a.score : null,
       maxMarks,
       percentage: pct,
     };

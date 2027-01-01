@@ -146,6 +146,7 @@ export function scoreAttemptForXpPure({ attempt, test, now }) {
     isPerfect: false,
   };
   if (!attempt || !test || !isTestClosedForXp(test, now)) return zero;
+  if (attempt.gradingStatus === 'pending') return zero;
   if (attempt.notScored || attempt.score == null) return zero;
 
   const maxMarks = getTestEffectiveMaxMarks(test);
@@ -273,6 +274,7 @@ async function fetchAttemptsWithHasAnswered(match) {
         studentId: 1,
         batchId: 1,
         status: 1,
+        gradingStatus: 1,
         submittedAt: 1,
         score: 1,
         notScored: 1,
@@ -283,7 +285,13 @@ async function fetchAttemptsWithHasAnswered(match) {
                 $filter: {
                   input: { $ifNull: ['$answers', []] },
                   as: 'a',
-                  cond: { $gt: [{ $size: { $ifNull: ['$$a.selected', []] } }, 0] },
+                  cond: {
+                    $or: [
+                      { $gt: [{ $size: { $ifNull: ['$$a.selected', []] } }, 0] },
+                      { $ne: [{ $trim: { input: { $ifNull: ['$$a.numericAnswer', ''] } } }, ''] },
+                      { $ne: [{ $trim: { input: { $ifNull: ['$$a.textAnswer', ''] } } }, ''] },
+                    ],
+                  },
                 },
               },
             },
@@ -988,6 +996,21 @@ async function computeCompetitionLiveState(comp, now) {
       code: 'UNPUBLISHED_OFFLINE_EXAMS',
       message: `${unpublishedOfflineBlocking.length} offline exam(s) inside the competition window are still unpublished.`,
       items: unpublishedOfflineBlocking,
+    });
+  }
+
+  const pendingManualBlocking =
+    countedTests.length > 0
+      ? await Attempt.countDocuments({
+          testId: { $in: countedTests.map((t) => t._id) },
+          batchId: { $in: batchObjIds },
+          gradingStatus: 'pending',
+        })
+      : 0;
+  if (pendingManualBlocking > 0) {
+    blockers.push({
+      code: 'MANUAL_GRADING_PENDING',
+      message: `${pendingManualBlocking} attempt(s) still await manual marking.`,
     });
   }
 

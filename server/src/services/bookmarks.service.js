@@ -38,7 +38,9 @@ export async function listBookmarks({ actor, query = {} }) {
       : Promise.resolve([]),
     questionRefIds.length
       ? Question.find({ _id: { $in: questionRefIds } })
-          .select('_id subjectId topicId type text options correct explanation difficulty')
+          .select(
+            '_id subjectId topicId type text options correct numericalAnswer numericalTolerance acceptedAnswers caseSensitive +modelAnswer explanation difficulty'
+          )
           .lean()
       : Promise.resolve([]),
   ]);
@@ -111,7 +113,18 @@ export async function listBookmarks({ actor, query = {} }) {
                   'This question is currently in an open test. Its answer and explanation will appear once that test closes.',
               }
             : {
-                correct: (q.correct || []).map(String),
+                ...(q.type === 'single' || q.type === 'multiple' || q.type === 'truefalse'
+                  ? { correct: (q.correct || []).map(String) }
+                  : {}),
+                ...(q.type === 'numerical'
+                  ? { numericalAnswer: q.numericalAnswer, numericalTolerance: q.numericalTolerance ?? '0' }
+                  : {}),
+                ...(q.type === 'fillblank'
+                  ? { acceptedAnswers: q.acceptedAnswers || [], caseSensitive: Boolean(q.caseSensitive) }
+                  : {}),
+                ...(q.type === 'descriptive'
+                  ? { modelAnswer: q.modelAnswer || '' }
+                  : {}),
                 explanation: q.explanation || '',
               }),
         };

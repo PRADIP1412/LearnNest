@@ -8,6 +8,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import { sendSuccess } from '../../utils/response.js';
 import {
   createTest,
+  getManualGradingQueue,
   getTestById,
   getTestQuestionImageUrl,
   getTestResults,
@@ -28,8 +29,16 @@ import { Test } from '../../models/Test.js';
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, { error: 'Invalid ID' });
 
+const sectionInput = z.object({
+  _id: objectId.optional(),
+  key: z.string().trim().min(1).max(60).optional(),
+  title: z.string().trim().min(2).max(100),
+  order: z.coerce.number().int().min(0).optional(),
+});
+
 const itemInput = z.object({
   questionId: objectId,
+  sectionId: z.string().trim().max(60).nullable().optional(),
   marks: z.coerce.number().positive().max(1000),
 });
 
@@ -87,9 +96,11 @@ const offlineResultsBody = z.object({
 });
 
 const createBody = z.object({
+  kind: z.enum(['test', 'dpp', 'daily']).optional(),
   title: z.string().trim().min(2).max(160),
   batchIds: z.array(objectId).min(1).max(50),
   subjectId: objectId,
+  sections: z.array(sectionInput).max(30).optional(),
   items: z.array(itemInput).max(200).optional(),
   opensAt: z.string().min(1),
   closesAt: z.string().min(1),
@@ -102,6 +113,7 @@ const updateBody = z.object({
   title: z.string().trim().min(2).max(160).optional(),
   batchIds: z.array(objectId).min(1).max(50).optional(),
   subjectId: objectId.optional(),
+  sections: z.array(sectionInput).max(30).optional(),
   items: z.array(itemInput).max(200).optional(),
   opensAt: z.string().min(1).optional(),
   closesAt: z.string().min(1).optional(),
@@ -115,6 +127,10 @@ const regradeBody = z.object({
   action: z.enum(['void', 'unvoid', 'correct_key']),
   questionId: objectId,
   correctedCorrect: z.array(objectId).optional(),
+  correctedNumericalAnswer: z.string().trim().max(20).optional(),
+  correctedTolerance: z.string().trim().max(20).optional(),
+  correctedAcceptedAnswers: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  correctedCaseSensitive: z.boolean().optional(),
   reason: z.string().trim().max(500).optional(),
   alsoUpdateBank: z.boolean().optional(),
 });
@@ -256,6 +272,16 @@ router.get(
   validate({ params: idParams }),
   asyncHandler(async (req, res) => {
     const data = await getTestResults({ actor: req.user, testId: req.validated.params.id });
+    return sendSuccess(res, data);
+  })
+);
+
+router.get(
+  '/:id/manual-grading',
+  requireRole('admin', 'teacher'),
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    const data = await getManualGradingQueue({ actor: req.user, testId: req.validated.params.id });
     return sendSuccess(res, data);
   })
 );

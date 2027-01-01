@@ -4,13 +4,26 @@ const { Schema } = mongoose;
 
 export const TEST_KINDS = ['test', 'daily', 'dpp', 'revision', 'offline'];
 
+const sectionSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 100 },
+    order: { type: Number, required: true, min: 0 },
+  },
+  { _id: true }
+);
+
 const testItemSchema = new Schema(
   {
     questionId: { type: Schema.Types.ObjectId, ref: 'Question', required: true },
+    sectionId: { type: Schema.Types.ObjectId, default: null },
     marks: { type: Number, required: true, min: 0.01, max: 1000 },
     voided: { type: Boolean, default: false },
     voidReason: { type: String, trim: true, default: '', maxlength: 500 },
     correctedCorrect: { type: [Schema.Types.ObjectId], default: undefined },
+    correctedNumericalAnswer: { type: String, trim: true, default: undefined },
+    correctedTolerance: { type: String, trim: true, default: undefined },
+    correctedAcceptedAnswers: { type: [String], default: undefined },
+    correctedCaseSensitive: { type: Boolean, default: undefined },
     correctedAt: { type: Date, default: null },
     correctedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     correctionNote: { type: String, trim: true, default: '', maxlength: 500 },
@@ -26,6 +39,7 @@ const testSchema = new Schema(
     subjectId: { type: Schema.Types.ObjectId, ref: 'Subject', required: true },
     date: { type: String, trim: true, default: '' }, // IST YYYY-MM-DD (used by daily/offline in 5.3)
     studentId: { type: Schema.Types.ObjectId, ref: 'User', default: null }, // revision only (Section 6)
+    sections: { type: [sectionSchema], default: [] },
     items: { type: [testItemSchema], default: [] },
     maxMarks: { type: Number, required: true, min: 0, max: 100000 },
     originalMaxMarks: { type: Number, default: null },

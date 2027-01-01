@@ -63,6 +63,19 @@ export default function SavedQuestionsPage() {
                   <div className="flex flex-wrap gap-2">
                     <Badge variant="neutral">{q.subjectName || 'Subject'}</Badge>
                     {q.topicName && <Badge variant="primary">{q.topicName}</Badge>}
+                    <Badge variant="neutral">
+                      {q.type === 'numerical'
+                        ? 'Numerical'
+                        : q.type === 'fillblank'
+                          ? 'Fill in the blank'
+                          : q.type === 'descriptive'
+                            ? 'Descriptive'
+                            : q.type === 'multiple'
+                              ? 'Multiple'
+                              : q.type === 'truefalse'
+                                ? 'True/False'
+                                : 'Single'}
+                    </Badge>
                     <Badge variant="neutral">{q.difficulty}</Badge>
                   </div>
                   <Button
@@ -75,31 +88,58 @@ export default function SavedQuestionsPage() {
                   </Button>
                 </div>
 
-                <p className="text-base font-medium text-text">{q.text}</p>
+                <p className="whitespace-pre-wrap text-base font-medium text-text">{q.text}</p>
 
-                <ul className="space-y-1.5">
-                  {(q.options || []).map((o) => {
-                    const isCorrect = !q.answerWithheldReason && correctSet.has(o.id);
-                    return (
-                      <li
-                        key={o.id}
-                        className={`flex items-center gap-2 rounded-input border px-3 py-2 text-sm ${
-                          isCorrect
-                            ? 'border-success bg-success/10 text-text'
-                            : 'border-border bg-bg text-text'
-                        }`}
-                      >
-                        {isCorrect && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
-                        <span>{o.text}</span>
-                        {isCorrect && (
-                          <Badge variant="success" className="ml-auto">
-                            Correct
-                          </Badge>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                {(q.options || []).length > 0 && (
+                  <ul className="space-y-1.5">
+                    {(q.options || []).map((o) => {
+                      const isCorrect = !q.answerWithheldReason && correctSet.has(o.id);
+                      return (
+                        <li
+                          key={o.id}
+                          className={`flex items-center gap-2 rounded-input border px-3 py-2 text-sm ${
+                            isCorrect
+                              ? 'border-success bg-success/10 text-text'
+                              : 'border-border bg-bg text-text'
+                          }`}
+                        >
+                          {isCorrect && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
+                          <span>{o.text}</span>
+                          {isCorrect && (
+                            <Badge variant="success" className="ml-auto">
+                              Correct
+                            </Badge>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                {!q.answerWithheldReason && q.type === 'numerical' && (
+                  <div className="rounded-input border border-success bg-success/10 px-3 py-2 text-sm text-text">
+                    <span className="font-semibold">Correct value: </span>
+                    {q.numericalAnswer}
+                    {q.numericalTolerance && q.numericalTolerance !== '0'
+                      ? ` (± ${q.numericalTolerance})`
+                      : ''}
+                  </div>
+                )}
+
+                {!q.answerWithheldReason && q.type === 'fillblank' && (
+                  <div className="rounded-input border border-success bg-success/10 px-3 py-2 text-sm text-text">
+                    <span className="font-semibold">Accepted answer(s): </span>
+                    {(q.acceptedAnswers || []).join(', ')}
+                    {q.caseSensitive ? ' (case-sensitive)' : ''}
+                  </div>
+                )}
+
+                {!q.answerWithheldReason && q.type === 'descriptive' && q.modelAnswer && (
+                  <div className="rounded-input border border-border bg-bg p-3 text-sm text-text">
+                    <span className="font-semibold">Model answer: </span>
+                    <span className="whitespace-pre-wrap">{q.modelAnswer}</span>
+                  </div>
+                )}
 
                 {q.answerWithheldReason ? (
                   <div className="flex items-start gap-2 rounded-input border border-border bg-bg p-3 text-sm text-muted">

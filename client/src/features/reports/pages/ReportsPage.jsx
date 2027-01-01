@@ -249,9 +249,15 @@ export default function ReportsPage() {
                           <td className="py-2 pr-3 font-medium text-text">{r.testTitle}</td>
                           <td className="py-2 pr-3 text-muted">{r.studentName}</td>
                           <td className="py-2 pr-3 text-muted">{r.subjectName}</td>
-                          <td className="py-2 pr-3 text-muted">{r.status}</td>
+                          <td className="py-2 pr-3 text-muted">
+                            {r.status === 'marking_pending' ? 'Marking pending' : r.status}
+                          </td>
                           <td className="py-2 text-right tabular-nums">
-                            {r.score !== null ? `${r.score} / ${r.maxMarks}` : '—'}
+                            {r.status === 'marking_pending'
+                              ? 'Marking pending'
+                              : r.score !== null && r.score !== undefined
+                                ? `${r.score} / ${r.maxMarks}`
+                                : '—'}
                           </td>
                         </>
                       )}

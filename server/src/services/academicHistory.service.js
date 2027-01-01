@@ -180,7 +180,7 @@ export async function getStudentAcademicHistory({ actor, targetUserId }) {
           testId: { $in: closedTestIds },
           status: { $in: ['submitted', 'auto_submitted', 'absent'] },
         })
-          .select('testId studentId status score notScored answers')
+          .select('testId studentId status gradingStatus score notScored answers')
           .lean()
       : [],
   ]);
@@ -201,9 +201,14 @@ export async function getStudentAcademicHistory({ actor, targetUserId }) {
   }
   for (const t of closedTests) {
     const tid = String(t._id);
-    const tAttempts = (attemptsByTestId.get(tid) || []).filter(
-      (a) => a.status !== 'absent' && !a.notScored && a.score != null
-    );
+    const rawTAttempts = attemptsByTestId.get(tid) || [];
+    // Addition #3: suppress ranks for the test while ANY attempt in it is pending manual marking!
+    const hasPending = rawTAttempts.some((a) => a.gradingStatus === 'pending');
+    const tAttempts = hasPending
+      ? []
+      : rawTAttempts.filter(
+          (a) => a.status !== 'absent' && a.gradingStatus !== 'pending' && !a.notScored && a.score != null
+        );
     const ranked = assignCompetitionRanks(
       tAttempts.map((a) => ({ studentId: String(a.studentId), score: a.score })),
       'score'
@@ -330,6 +335,10 @@ export async function getStudentAcademicHistory({ actor, targetUserId }) {
     if (att) {
       if (att.status === 'absent') {
         resultStatus = 'absent';
+        score = null;
+        percentage = null;
+      } else if (att.gradingStatus === 'pending') {
+        resultStatus = 'marking_pending';
         score = null;
         percentage = null;
       } else if (att.notScored) {

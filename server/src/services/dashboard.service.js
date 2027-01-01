@@ -607,7 +607,7 @@ async function buildParentDashboardSections({ parentUser, childIdParam, todayIST
       const [myAtts, subjects] = await Promise.all([
         tests.length
           ? Attempt.find({ studentId: selectedChild._id, testId: { $in: tests.map((t) => t._id) } })
-              .select('testId status score notScored')
+              .select('testId status gradingStatus score notScored')
               .lean()
           : Promise.resolve([]),
         tests.length
@@ -629,8 +629,8 @@ async function buildParentDashboardSections({ parentUser, childIdParam, todayIST
             title: t.title,
             kind: t.kind,
             subjectName: sMap.get(String(t.subjectId)) || 'Subject',
-            status: a?.status || 'missed',
-            score: a && !a.notScored && a.status !== 'absent' ? a.score : null,
+            status: a?.gradingStatus === 'pending' ? 'marking_pending' : a?.status || 'missed',
+            score: a && a.gradingStatus !== 'pending' && !a.notScored && a.status !== 'absent' ? a.score : null,
           };
         }),
       };

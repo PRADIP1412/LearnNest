@@ -164,7 +164,11 @@ export default function ParentDashboardPage() {
                         <p className="font-semibold text-text truncate">{r.title}</p>
                         <p className="text-xs text-muted">{r.subjectName} · {r.kind}</p>
                       </div>
-                      {r.score !== null && r.score !== undefined ? (
+                      {r.status === 'marking_pending' ? (
+                        <Badge variant="accent">Marking pending</Badge>
+                      ) : r.status === 'not_scored' ? (
+                        <Badge variant="neutral">Not scored</Badge>
+                      ) : r.score !== null && r.score !== undefined ? (
                         <Badge variant="success">{r.score} marks</Badge>
                       ) : (
                         <Badge variant="neutral">{r.status}</Badge>

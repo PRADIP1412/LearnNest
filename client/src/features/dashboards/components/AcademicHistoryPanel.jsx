@@ -10,6 +10,7 @@ const KIND_LABELS = {
 
 const RESULT_BADGES = {
   attempted: { label: 'Attempted', variant: 'success' },
+  marking_pending: { label: 'Marking pending', variant: 'accent' },
   absent: { label: 'Absent', variant: 'danger' },
   missed: { label: 'Missed', variant: 'danger' },
   optional: { label: 'Optional', variant: 'neutral' },

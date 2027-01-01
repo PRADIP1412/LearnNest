@@ -10,6 +10,7 @@ import { AppError } from '../middlewares/errorHandler.js';
 import { getNow, getTodayIST } from '../utils/clock.js';
 import { toISTDateString } from '../utils/date.js';
 import { ensureAutoDailyQuizzesForDate } from './quizzesAndOffline.service.js';
+import { isAnswerProvided } from '../utils/questionTypes.js';
 import {
   finalizeOverdueAttemptIfNeeded,
   fromCents,
@@ -379,6 +380,13 @@ export async function getPerformance({
   const quizEntries = [];
   let myStreak = null;
 
+  // Addition #3: exclude ANY test that still has at least one attempt in gradingStatus==='pending'!
+  const testsWithPendingIds = new Set(
+    finalizedAttempts
+      .filter((a) => a.gradingStatus === 'pending')
+      .map((a) => String(a.testId))
+  );
+
   for (const u of users) {
     const sid = String(u._id);
     const enr = enrByStudent.get(sid);
@@ -389,6 +397,7 @@ export async function getPerformance({
     let aMaxCents = 0;
     let aCount = 0;
     for (const t of assessmentTests) {
+      if (testsWithPendingIds.has(String(t._id))) continue; // Addition #3
       if (!enrollmentTakesSubject(enr, t.subjectId)) continue;
       if (enr.from > getWorkDateIST(t)) continue; // Late joiner optional -> excluded!
       const maxCents = toCents(getScoringMaxMarks(t));
@@ -396,7 +405,7 @@ export async function getPerformance({
       aMaxCents += maxCents;
       aCount += 1;
       const att = sAttMap.get(String(t._id));
-      if (att && (att.status === 'submitted' || att.status === 'auto_submitted') && !att.notScored && att.score != null) {
+      if (att && (att.status === 'submitted' || att.status === 'auto_submitted') && !att.notScored && att.gradingStatus !== 'pending' && att.score != null) {
         aEarnedCents += toCents(att.score);
       }
       // Missed or absent adds 0 to earned while keeping max in denominator!
@@ -414,6 +423,7 @@ export async function getPerformance({
     let qCount = 0;
     const myEligibleQuizzes = [];
     for (const qz of closedDailyQuizzes) {
+      if (testsWithPendingIds.has(String(qz._id))) continue; // Addition #3
       if (!enrollmentTakesSubject(enr, qz.subjectId)) continue;
       if (enr.from > getWorkDateIST(qz)) continue;
       const maxCents = toCents(getScoringMaxMarks(qz));
@@ -423,8 +433,8 @@ export async function getPerformance({
       myEligibleQuizzes.push(qz);
       const att = sAttMap.get(String(qz._id));
       const isEmptyAuto =
-        att?.status === 'auto_submitted' && !(att.answers || []).some((a) => (a.selected || []).length > 0);
-      if (att && (att.status === 'submitted' || (att.status === 'auto_submitted' && !isEmptyAuto)) && !att.notScored && att.score != null) {
+        att?.status === 'auto_submitted' && !(att.answers || []).some((a) => isAnswerProvided(a));
+      if (att && (att.status === 'submitted' || (att.status === 'auto_submitted' && !isEmptyAuto)) && !att.notScored && att.gradingStatus !== 'pending' && att.score != null) {
         qEarnedCents += toCents(att.score);
       }
     }
@@ -568,8 +578,8 @@ export async function getReportCardData({ actor, studentId }) {
         quizMaxCents += toCents(effMax);
         quizCount += 1;
         const emptyAuto =
-          att?.status === 'auto_submitted' && !(att.answers || []).some((a) => (a.selected || []).length > 0);
-        if (att && !emptyAuto && !att.notScored && att.score != null) {
+          att?.status === 'auto_submitted' && !(att.answers || []).some((a) => isAnswerProvided(a));
+        if (att && !emptyAuto && !att.notScored && att.gradingStatus !== 'pending' && att.score != null) {
           quizEarnedCents += toCents(att.score);
         }
       }
@@ -582,6 +592,9 @@ export async function getReportCardData({ actor, studentId }) {
       if (att.status === 'absent') {
         statusLabel = 'Absent';
         scoreLabel = 'Absent';
+      } else if (att.gradingStatus === 'pending') {
+        statusLabel = 'Marking pending';
+        scoreLabel = 'Marking pending';
       } else if (att.notScored) {
         statusLabel = 'Not scored';
         scoreLabel = 'Not scored';

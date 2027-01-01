@@ -219,7 +219,40 @@ export function useRegradeTest() {
     mutationFn: ({ id, body }) => apiClient.post(`/tests/${id}/regrade`, body),
     onSuccess: (_d, vars) => {
       qc.invalidateQueries({ queryKey: ['test-results', vars.id] });
+      qc.invalidateQueries({ queryKey: ['manual-grading', vars.id] });
       qc.invalidateQueries({ queryKey: ['test', vars.id] });
+      qc.invalidateQueries({ queryKey: ['tests'] });
+    },
+  });
+}
+
+export function useManualGradingQueue(testId, options = {}) {
+  return useQuery({
+    queryKey: ['manual-grading', testId],
+    enabled: Boolean(testId) && (options.enabled ?? true),
+    queryFn: async () => {
+      const res = await apiClient.get(`/tests/${testId}/manual-grading`);
+      return res.data;
+    },
+  });
+}
+
+export function useSubmitManualGrades() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ attemptId, expectedGradingRevision, grades }) =>
+      apiClient.patch(`/attempts/${attemptId}/manual-grade`, {
+        expectedGradingRevision,
+        grades,
+      }),
+    onSuccess: (_d, vars) => {
+      if (vars.testId) {
+        qc.invalidateQueries({ queryKey: ['manual-grading', vars.testId] });
+        qc.invalidateQueries({ queryKey: ['test-results', vars.testId] });
+      } else {
+        qc.invalidateQueries({ queryKey: ['manual-grading'] });
+        qc.invalidateQueries({ queryKey: ['test-results'] });
+      }
       qc.invalidateQueries({ queryKey: ['tests'] });
     },
   });

@@ -53,6 +53,7 @@ const KIND_BADGE = {
 const STUDENT_STATUS = {
   available: { label: 'Available', variant: 'primary' },
   in_progress: { label: 'In progress', variant: 'accent' },
+  marking_pending: { label: 'Marking pending', variant: 'accent' },
   completed: { label: 'Completed', variant: 'success' },
   absent: { label: 'Absent', variant: 'danger' },
   upcoming: { label: 'Upcoming', variant: 'neutral' },
@@ -98,6 +99,7 @@ export default function TestsListPage() {
 
   // Create online test modal
   const [createOpen, setCreateOpen] = useState(false);
+  const [testKind, setTestKind] = useState('test');
   const [title, setTitle] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [batchIds, setBatchIds] = useState([]);
@@ -106,7 +108,9 @@ export default function TestsListPage() {
   const [durationMin, setDurationMin] = useState(30);
   const [negativeMarks, setNegativeMarks] = useState(0);
   const [shuffle, setShuffle] = useState(true);
-  const [picked, setPicked] = useState({});
+  const [sections, setSections] = useState([]); // [{ key, title }]
+  const [newSectionTitle, setNewSectionTitle] = useState('');
+  const [picked, setPicked] = useState({}); // { qid: { marks, sectionKey } }
 
   // Auto daily quiz modal
   const [autoOpen, setAutoOpen] = useState(false);
@@ -143,6 +147,7 @@ export default function TestsListPage() {
 
   const openCreate = () => {
     const now = new Date();
+    setTestKind('test');
     setTitle('');
     setSubjectId(subjects[0]?.id || subjects[0]?._id || '');
     setBatchIds([]);
@@ -151,18 +156,22 @@ export default function TestsListPage() {
     setDurationMin(30);
     setNegativeMarks(0);
     setShuffle(true);
+    setSections([]);
+    setNewSectionTitle('');
     setPicked({});
     setCreateOpen(true);
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    const items = Object.entries(picked).map(([questionId, marks]) => ({
+    const items = Object.entries(picked).map(([questionId, cfg]) => ({
       questionId,
-      marks: Number(marks) || 1,
+      marks: Number(cfg?.marks ?? cfg) || 1,
+      sectionId: cfg?.sectionKey || null,
     }));
     try {
       await createMut.mutateAsync({
+        kind: testKind,
         title,
         subjectId,
         batchIds,
@@ -171,6 +180,7 @@ export default function TestsListPage() {
         durationMin: Number(durationMin),
         negativeMarks: Number(negativeMarks || 0),
         shuffle,
+        sections: sections.map((s, idx) => ({ key: s.key, title: s.title, order: idx })),
         items,
       });
       toast({ tone: 'success', message: 'Test created as draft.' });
@@ -466,9 +476,13 @@ export default function TestsListPage() {
                   {t.attempt && (t.attempt.status === 'submitted' || t.attempt.status === 'auto_submitted') && (
                     <p className="text-sm font-semibold text-text">
                       Score:{' '}
-                      {t.attempt.notScored
-                        ? 'Not scored'
-                        : `${t.attempt.score} / ${t.effectiveMaxMarks}`}
+                      {t.attempt.gradingStatus === 'pending' ? (
+                        <Badge variant="accent">Marking pending</Badge>
+                      ) : t.attempt.notScored ? (
+                        'Not scored'
+                      ) : (
+                        `${t.attempt.score} / ${t.effectiveMaxMarks}`
+                      )}
                     </p>
                   )}
                 </div>
@@ -507,7 +521,35 @@ export default function TestsListPage() {
       {/* Create Draft Test Modal */}
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create New Test (Draft)" size="lg">
         <form onSubmit={handleCreate} className="space-y-4">
-          <Input label="Test Title *" required value={title} onChange={(e) => setTitle(e.target.value)} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input label="Test Title *" required value={title} onChange={(e) => setTitle(e.target.value)} />
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Type</label>
+              <select
+                className="h-10 w-full rounded-input border border-border bg-bg px-3 text-sm text-text"
+                value={testKind}
+                onChange={(e) => {
+                  const nextKind = e.target.value;
+                  setTestKind(nextKind);
+                  if (nextKind === 'dpp' || nextKind === 'daily') {
+                    // Remove any descriptive questions already picked
+                    const descSet = new Set(availQuestions.filter((q) => q.type === 'descriptive').map((q) => q.id));
+                    setPicked((prev) => {
+                      const n = { ...prev };
+                      for (const qid of Object.keys(n)) {
+                        if (descSet.has(qid)) delete n[qid];
+                      }
+                      return n;
+                    });
+                  }
+                }}
+              >
+                <option value="test">Test</option>
+                <option value="dpp">DPP (no descriptive)</option>
+                <option value="daily">Daily Quiz (no descriptive)</option>
+              </select>
+            </div>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Subject *</label>
@@ -554,24 +596,165 @@ export default function TestsListPage() {
               })}
             </div>
           </div>
-          <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-input border border-border bg-bg p-2">
+          {/* Optional Sections Builder */}
+          <div className="space-y-2 rounded-input border border-border bg-bg p-3">
+            <p className="text-xs font-medium text-muted">
+              Optional Sections (questions shuffle within each section; no section timers)
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                className="h-9 flex-1 rounded-input border border-border bg-surface px-3 text-sm text-text"
+                placeholder="Section name (e.g. Section A — MCQ)"
+                value={newSectionTitle}
+                onChange={(e) => setNewSectionTitle(e.target.value)}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const name = newSectionTitle.trim();
+                  if (name.length < 2) return;
+                  const key = `sec_${Date.now()}_${sections.length}`;
+                  setSections((prev) => [...prev, { key, title: name }]);
+                  setNewSectionTitle('');
+                }}
+              >
+                Add Section
+              </Button>
+            </div>
+            {sections.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {sections.map((s, idx) => {
+                  const secMarks = Object.values(picked)
+                    .filter((cfg) => cfg.sectionKey === s.key)
+                    .reduce((sum, cfg) => sum + (Number(cfg.marks) || 0), 0);
+                  return (
+                    <div key={s.key} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface px-2.5 py-1.5 text-xs">
+                      <span className="font-medium text-text">
+                        {idx + 1}. {s.title} <span className="text-muted">({secMarks} marks)</span>
+                      </span>
+                      <div className="flex gap-1">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            className="rounded border border-border px-1.5 py-0.5 text-muted hover:text-text"
+                            onClick={() =>
+                              setSections((prev) => {
+                                const copy = [...prev];
+                                [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                                return copy;
+                              })
+                            }
+                          >
+                            Up
+                          </button>
+                        )}
+                        {idx < sections.length - 1 && (
+                          <button
+                            type="button"
+                            className="rounded border border-border px-1.5 py-0.5 text-muted hover:text-text"
+                            onClick={() =>
+                              setSections((prev) => {
+                                const copy = [...prev];
+                                [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                                return copy;
+                              })
+                            }
+                          >
+                            Down
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="rounded border border-border px-1.5 py-0.5 text-danger"
+                          onClick={() => {
+                            setSections((prev) => prev.filter((x) => x.key !== s.key));
+                            setPicked((prev) => {
+                              const n = { ...prev };
+                              for (const qid of Object.keys(n)) {
+                                if (n[qid].sectionKey === s.key) {
+                                  n[qid] = { ...n[qid], sectionKey: '' };
+                                }
+                              }
+                              return n;
+                            });
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-input border border-border bg-bg p-2">
             {availQuestions.length === 0 ? (
               <p className="p-2 text-xs text-muted">No active questions for this subject yet.</p>
             ) : (
-              availQuestions.map((q) => {
-                const sel = q.id in picked;
-                return (
-                  <div key={q.id} className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2.5 py-1.5 text-xs">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                      <input type="checkbox" checked={sel} onChange={() => setPicked((prev) => { const n = { ...prev }; if (q.id in n) delete n[q.id]; else n[q.id] = 1; return n; })} />
-                      <span className="truncate text-text">{q.text}</span>
-                    </label>
-                    {sel && (
-                      <input type="number" step="0.01" min="0.01" className="h-7 w-16 rounded border border-border bg-bg px-1.5 text-xs text-text" value={picked[q.id]} onChange={(e) => setPicked((prev) => ({ ...prev, [q.id]: e.target.value }))} />
-                    )}
-                  </div>
-                );
-              })
+              availQuestions
+                .filter((q) => testKind === 'test' || q.type !== 'descriptive')
+                .map((q) => {
+                  const sel = q.id in picked;
+                  const cfg = picked[q.id] || { marks: 1, sectionKey: sections[0]?.key || '' };
+                  return (
+                    <div key={q.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface px-2.5 py-1.5 text-xs">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={sel}
+                          onChange={() =>
+                            setPicked((prev) => {
+                              const n = { ...prev };
+                              if (q.id in n) delete n[q.id];
+                              else n[q.id] = { marks: 1, sectionKey: sections[0]?.key || '' };
+                              return n;
+                            })
+                          }
+                        />
+                        <Badge variant="neutral">{q.type}</Badge>
+                        <span className="truncate text-text">{q.text}</span>
+                      </label>
+                      {sel && (
+                        <div className="flex items-center gap-1.5">
+                          {sections.length > 0 && (
+                            <select
+                              className="h-7 rounded border border-border bg-bg px-1.5 text-xs text-text"
+                              value={cfg.sectionKey}
+                              onChange={(e) =>
+                                setPicked((prev) => ({
+                                  ...prev,
+                                  [q.id]: { ...prev[q.id], sectionKey: e.target.value },
+                                }))
+                              }
+                            >
+                              {sections.map((s) => (
+                                <option key={s.key} value={s.key}>{s.title}</option>
+                              ))}
+                            </select>
+                          )}
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            className="h-7 w-16 rounded border border-border bg-bg px-1.5 text-xs text-text"
+                            value={cfg.marks}
+                            onChange={(e) =>
+                              setPicked((prev) => ({
+                                ...prev,
+                                [q.id]: { ...prev[q.id], marks: e.target.value },
+                              }))
+                            }
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
             )}
           </div>
           <div className="flex justify-end gap-2">

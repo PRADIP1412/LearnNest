@@ -70,6 +70,7 @@ export async function syncStudentRevisionItems(studentId, now = getNow()) {
     Attempt.find({
       studentId,
       status: { $in: ['submitted', 'auto_submitted'] },
+      gradingStatus: { $ne: 'pending' }, // FE5: never pull weak-topic signals from pending attempts!
     }).lean(),
     Doubt.find({
       studentId,
@@ -516,6 +517,7 @@ export async function createRevisionQuiz({ student, topicIds = [] }) {
   const candidates = await Question.find({
     subjectId: targetSubjectId,
     topicId: { $in: scopedDueTopicIds },
+    type: { $ne: 'descriptive' }, // Addition #8
     status: 'active',
     approved: true, // NEVER use unapproved AI drafts!
   })
@@ -604,6 +606,7 @@ export async function createDppFromWeakTopics({ actor, batchId, subjectId, topic
   const questions = await Question.find({
     subjectId,
     topicId: { $in: selectedTopicIds.map((id) => new mongoose.Types.ObjectId(id)) },
+    type: { $ne: 'descriptive' }, // Addition #8
     status: 'active',
     approved: true,
   })

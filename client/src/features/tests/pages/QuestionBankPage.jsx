@@ -87,6 +87,12 @@ export default function QuestionBankPage() {
   const [fExplanation, setFExplanation] = useState('');
   const [fOptions, setFOptions] = useState([{ text: '' }, { text: '' }, { text: '' }, { text: '' }]);
   const [fCorrectIdx, setFCorrectIdx] = useState([0]);
+  const [fNumericalAnswer, setFNumericalAnswer] = useState('');
+  const [fNumericalTolerance, setFNumericalTolerance] = useState('0');
+  const [fAcceptedAnswers, setFAcceptedAnswers] = useState('');
+  const [fCaseSensitive, setFCaseSensitive] = useState(false);
+  const [fModelAnswer, setFModelAnswer] = useState('');
+  const [fMaxLength, setFMaxLength] = useState(2000);
   const [fImage, setFImage] = useState(null);
   const [imgProgress, setImgProgress] = useState(0);
   const [imgUploading, setImgUploading] = useState(false);
@@ -118,6 +124,12 @@ export default function QuestionBankPage() {
     setFExplanation('');
     setFOptions([{ text: '' }, { text: '' }, { text: '' }, { text: '' }]);
     setFCorrectIdx([0]);
+    setFNumericalAnswer('');
+    setFNumericalTolerance('0');
+    setFAcceptedAnswers('');
+    setFCaseSensitive(false);
+    setFModelAnswer('');
+    setFMaxLength(2000);
     setFImage(null);
     setImgProgress(0);
     setEditorOpen(true);
@@ -132,11 +144,17 @@ export default function QuestionBankPage() {
     setFDifficulty(q.difficulty || 'medium');
     setFExplanation(q.explanation || '');
     const opts = (q.options || []).map((o) => ({ _id: o.id, text: o.text }));
-    setFOptions(opts);
+    setFOptions(opts.length ? opts : [{ text: '' }, { text: '' }]);
     const cSet = new Set(q.correct || []);
     setFCorrectIdx(
       opts.map((o, idx) => (cSet.has(o._id) ? idx : -1)).filter((i) => i >= 0)
     );
+    setFNumericalAnswer(q.numericalAnswer || '');
+    setFNumericalTolerance(q.numericalTolerance || '0');
+    setFAcceptedAnswers((q.acceptedAnswers || []).join('\n'));
+    setFCaseSensitive(Boolean(q.caseSensitive));
+    setFModelAnswer(q.modelAnswer || '');
+    setFMaxLength(q.maxLength || 2000);
     setFImage(q.image || null);
     setImgProgress(0);
     setEditorOpen(true);
@@ -169,14 +187,6 @@ export default function QuestionBankPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    const cleanedOpts =
-      fType === 'truefalse'
-        ? [
-            { ...(fOptions[0]?._id ? { _id: fOptions[0]._id } : {}), text: fOptions[0]?.text || 'True' },
-            { ...(fOptions[1]?._id ? { _id: fOptions[1]._id } : {}), text: fOptions[1]?.text || 'False' },
-          ]
-        : fOptions.filter((o) => o.text.trim());
-
     const body = {
       subjectId: fSubjectId,
       topicId: fTopicId,
@@ -184,10 +194,37 @@ export default function QuestionBankPage() {
       text: fText,
       difficulty: fDifficulty,
       explanation: fExplanation,
-      options: cleanedOpts.map((o) => ({ ...(o._id ? { _id: o._id } : {}), text: o.text.trim() })),
-      correctIndices: fCorrectIdx.filter((idx) => idx < cleanedOpts.length),
       image: fImage ? { publicId: fImage.publicId, name: fImage.name } : null,
     };
+
+    if (fType === 'numerical') {
+      body.numericalAnswer = fNumericalAnswer.trim();
+      body.numericalTolerance = fNumericalTolerance.trim() || '0';
+    } else if (fType === 'fillblank') {
+      const list = fAcceptedAnswers
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!list.length) {
+        toast({ tone: 'error', message: 'Enter at least one accepted answer.' });
+        return;
+      }
+      body.acceptedAnswers = list;
+      body.caseSensitive = fCaseSensitive;
+    } else if (fType === 'descriptive') {
+      body.modelAnswer = fModelAnswer;
+      body.maxLength = Number(fMaxLength) || 2000;
+    } else {
+      const cleanedOpts =
+        fType === 'truefalse'
+          ? [
+              { ...(fOptions[0]?._id ? { _id: fOptions[0]._id } : {}), text: fOptions[0]?.text || 'True' },
+              { ...(fOptions[1]?._id ? { _id: fOptions[1]._id } : {}), text: fOptions[1]?.text || 'False' },
+            ]
+          : fOptions.filter((o) => o.text.trim());
+      body.options = cleanedOpts.map((o) => ({ ...(o._id ? { _id: o._id } : {}), text: o.text.trim() }));
+      body.correctIndices = fCorrectIdx.filter((idx) => idx < cleanedOpts.length);
+    }
 
     try {
       if (editingQ) {
@@ -250,7 +287,7 @@ export default function QuestionBankPage() {
     <div className="space-y-6">
       <PageHeader
         title="Question Bank"
-        description="Manage single, multiple-choice, and true/false questions with optional images and CSV import."
+        description="Manage single, multiple-choice, true/false, numerical, fill-in-the-blank, and descriptive questions with images and CSV import."
         actions={
           <div className="flex flex-wrap gap-2">
             {aiStatus?.enabled && (
@@ -312,6 +349,9 @@ export default function QuestionBankPage() {
           <option value="single">Single Choice</option>
           <option value="multiple">Multiple Choice</option>
           <option value="truefalse">True / False</option>
+          <option value="numerical">Numerical</option>
+          <option value="fillblank">Fill in the Blank</option>
+          <option value="descriptive">Descriptive</option>
         </select>
         <select
           className="h-10 rounded-input border border-border bg-bg px-3 text-sm text-text"
@@ -376,7 +416,13 @@ export default function QuestionBankPage() {
                       ? 'Multiple'
                       : q.type === 'truefalse'
                         ? 'True/False'
-                        : 'Single'}
+                        : q.type === 'numerical'
+                          ? 'Numerical'
+                          : q.type === 'fillblank'
+                            ? 'Fill in the blank'
+                            : q.type === 'descriptive'
+                              ? 'Descriptive'
+                              : 'Single'}
                   </Badge>
                   <Badge variant="neutral">{q.difficulty}</Badge>
                   {!q.approved && <Badge variant="accent">Pending Approval</Badge>}
@@ -418,23 +464,49 @@ export default function QuestionBankPage() {
               <p className="whitespace-pre-wrap text-base font-medium text-text">{q.text}</p>
               {q.hasImage && <QuestionImage questionId={q.id} />}
 
-              <ul className="grid gap-1.5 sm:grid-cols-2">
-                {q.options.map((o) => {
-                  const isCorrect = (q.correct || []).includes(o.id);
-                  return (
-                    <li
-                      key={o.id}
-                      className={`rounded-input border px-3 py-1.5 text-sm ${
-                        isCorrect
-                          ? 'border-success bg-success/10 font-medium text-text'
-                          : 'border-border bg-bg text-muted'
-                      }`}
-                    >
-                      {o.text} {isCorrect && '✓'}
-                    </li>
-                  );
-                })}
-              </ul>
+              {q.type === 'numerical' ? (
+                <div className="rounded-input border border-success bg-success/10 px-3 py-1.5 text-sm text-text">
+                  <span className="font-semibold">Answer: </span>
+                  {q.numericalAnswer}
+                  {q.numericalTolerance && q.numericalTolerance !== '0'
+                    ? ` (± ${q.numericalTolerance})`
+                    : ' (exact)'}
+                </div>
+              ) : q.type === 'fillblank' ? (
+                <div className="rounded-input border border-success bg-success/10 px-3 py-1.5 text-sm text-text">
+                  <span className="font-semibold">Accepted: </span>
+                  {(q.acceptedAnswers || []).join(', ')}
+                  {q.caseSensitive ? ' (case-sensitive)' : ''}
+                </div>
+              ) : q.type === 'descriptive' ? (
+                <div className="rounded-input border border-border bg-bg px-3 py-1.5 text-sm text-muted">
+                  Manual marking · Max {q.maxLength || 2000} chars
+                  {q.modelAnswer && (
+                    <p className="mt-1 whitespace-pre-wrap text-text">
+                      <span className="font-semibold">Model answer: </span>
+                      {q.modelAnswer}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <ul className="grid gap-1.5 sm:grid-cols-2">
+                  {q.options.map((o) => {
+                    const isCorrect = (q.correct || []).includes(o.id);
+                    return (
+                      <li
+                        key={o.id}
+                        className={`rounded-input border px-3 py-1.5 text-sm ${
+                          isCorrect
+                            ? 'border-success bg-success/10 font-medium text-text'
+                            : 'border-border bg-bg text-muted'
+                        }`}
+                      >
+                        {o.text} {isCorrect && '✓'}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
               {q.explanation && (
                 <p className="text-xs text-muted">
                   <span className="font-semibold text-text">Explanation:</span> {q.explanation}
@@ -525,6 +597,9 @@ export default function QuestionBankPage() {
                 <option value="single">Single Choice</option>
                 <option value="multiple">Multiple Choice</option>
                 <option value="truefalse">True / False</option>
+                <option value="numerical">Numerical</option>
+                <option value="fillblank">Fill in the Blank</option>
+                <option value="descriptive">Descriptive (manual marking)</option>
               </select>
             </div>
             <div>
@@ -553,70 +628,144 @@ export default function QuestionBankPage() {
             />
           </div>
 
-          {/* Options */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-muted">
-                Options & Correct Answer ({fType === 'multiple' ? 'check all correct' : 'choose one'})
-              </label>
-              {fType !== 'truefalse' && fOptions.length < 6 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setFOptions((prev) => [...prev, { text: '' }])}
-                >
-                  + Add Option
-                </Button>
-              )}
-            </div>
-            {fOptions.map((opt, idx) => (
-              <div key={idx} className="flex items-center gap-2">
-                <input
-                  type={fType === 'multiple' ? 'checkbox' : 'radio'}
-                  name="correctOption"
-                  checked={fCorrectIdx.includes(idx)}
-                  onChange={() => {
-                    if (fType === 'multiple') {
-                      setFCorrectIdx((prev) =>
-                        prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]
-                      );
-                    } else {
-                      setFCorrectIdx([idx]);
-                    }
-                  }}
-                />
-                <input
+          {/* Answer definition based on question type */}
+          {fType === 'numerical' ? (
+            <div className="space-y-2 rounded-input border border-border bg-bg p-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Exact Numerical Answer *"
                   required
-                  type="text"
-                  className="h-9 flex-1 rounded-input border border-border bg-bg px-3 text-sm text-text"
-                  value={opt.text}
-                  placeholder={`Option ${String.fromCharCode(65 + idx)}`}
-                  onChange={(e) =>
-                    setFOptions((prev) =>
-                      prev.map((x, i) => (i === idx ? { ...x, text: e.target.value } : x))
-                    )
-                  }
+                  value={fNumericalAnswer}
+                  maxLength={20}
+                  onChange={(e) => setFNumericalAnswer(e.target.value)}
+                  placeholder="e.g. -12.5 or 3.1416"
                 />
-                {fType !== 'truefalse' && fOptions.length > 2 && (
-                  <button
+                <Input
+                  label="Allowed Tolerance (±)"
+                  value={fNumericalTolerance}
+                  maxLength={20}
+                  onChange={(e) => setFNumericalTolerance(e.target.value)}
+                  placeholder="0 for exact match"
+                />
+              </div>
+              <p className="text-xs text-muted">
+                Digits, optional leading minus, optional decimal point (up to 6 decimal places, max 20 chars).
+              </p>
+            </div>
+          ) : fType === 'fillblank' ? (
+            <div className="space-y-2 rounded-input border border-border bg-bg p-3">
+              <label className="block text-xs font-medium text-muted">
+                Accepted Answers * (one per line; Unicode NFC, extra spaces collapsed)
+              </label>
+              <textarea
+                required
+                rows={3}
+                className="w-full rounded-input border border-border bg-surface p-2.5 text-sm text-text"
+                value={fAcceptedAnswers}
+                onChange={(e) => setFAcceptedAnswers(e.target.value)}
+                placeholder={'New Delhi\nનવી દિલ્હી\nनई दिल्ली'}
+              />
+              <label className="flex items-center gap-2 text-sm text-text">
+                <input
+                  type="checkbox"
+                  checked={fCaseSensitive}
+                  onChange={(e) => setFCaseSensitive(e.target.checked)}
+                />
+                <span>Case-sensitive matching (English/Latin)</span>
+              </label>
+            </div>
+          ) : fType === 'descriptive' ? (
+            <div className="space-y-3 rounded-input border border-border bg-bg p-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">
+                  Model Answer (private — shown to teachers/admin when marking & students after close)
+                </label>
+                <textarea
+                  rows={3}
+                  className="w-full rounded-input border border-border bg-surface p-2.5 text-sm text-text"
+                  value={fModelAnswer}
+                  onChange={(e) => setFModelAnswer(e.target.value)}
+                  placeholder="Key points expected in a full-marks answer…"
+                />
+              </div>
+              <Input
+                label="Maximum Answer Length (characters, 100–5000)"
+                type="number"
+                min={100}
+                max={5000}
+                value={fMaxLength}
+                onChange={(e) => setFMaxLength(e.target.value)}
+              />
+              <p className="text-xs text-muted">
+                Negative marks never apply to descriptive questions. Blank answers auto-score 0.
+                Not allowed in daily quizzes, DPPs, or revision quizzes.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-muted">
+                  Options & Correct Answer ({fType === 'multiple' ? 'check all correct' : 'choose one'})
+                </label>
+                {fType !== 'truefalse' && fOptions.length < 6 && (
+                  <Button
                     type="button"
-                    className="p-1.5 text-muted hover:text-danger"
-                    onClick={() => {
-                      setFOptions((prev) => prev.filter((_, i) => i !== idx));
-                      setFCorrectIdx((prev) =>
-                        prev
-                          .filter((x) => x !== idx)
-                          .map((x) => (x > idx ? x - 1 : x))
-                      );
-                    }}
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setFOptions((prev) => [...prev, { text: '' }])}
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    + Add Option
+                  </Button>
                 )}
               </div>
-            ))}
-          </div>
+              {fOptions.map((opt, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    type={fType === 'multiple' ? 'checkbox' : 'radio'}
+                    name="correctOption"
+                    checked={fCorrectIdx.includes(idx)}
+                    onChange={() => {
+                      if (fType === 'multiple') {
+                        setFCorrectIdx((prev) =>
+                          prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]
+                        );
+                      } else {
+                        setFCorrectIdx([idx]);
+                      }
+                    }}
+                  />
+                  <input
+                    required
+                    type="text"
+                    className="h-9 flex-1 rounded-input border border-border bg-bg px-3 text-sm text-text"
+                    value={opt.text}
+                    placeholder={`Option ${String.fromCharCode(65 + idx)}`}
+                    onChange={(e) =>
+                      setFOptions((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, text: e.target.value } : x))
+                      )
+                    }
+                  />
+                  {fType !== 'truefalse' && fOptions.length > 2 && (
+                    <button
+                      type="button"
+                      className="p-1.5 text-muted hover:text-danger"
+                      onClick={() => {
+                        setFOptions((prev) => prev.filter((_, i) => i !== idx));
+                        setFCorrectIdx((prev) =>
+                          prev
+                            .filter((x) => x !== idx)
+                            .map((x) => (x > idx ? x - 1 : x))
+                        );
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Optional Private Image */}
           <div className="space-y-2">
@@ -688,7 +837,9 @@ export default function QuestionBankPage() {
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted">Max 500 rows per import. Duplicates are skipped.</p>
+            <p className="text-sm text-muted">
+              Max 500 rows per import. Supports legacy 12-column MCQ CSV and 18-column CSV (single, multiple, truefalse, numerical, fillblank, descriptive). Duplicates are skipped.
+            </p>
             <Button
               variant="secondary"
               size="sm"

@@ -18,6 +18,17 @@ import {
   getExpiringStudyDownloadUrl,
   QUESTION_IMAGE_LINK_TTL_SEC,
 } from './studyFiles.service.js';
+import {
+  compareNumericalAnswer,
+  descriptiveIsCorrect,
+  isAnswerProvided,
+  isAttemptMarkingPending,
+  isValidNumericalString,
+  matchesFillBlankAnswer,
+  normalizeBlankAnswer,
+  NUMERICAL_FORMAT_HINT,
+  NUMERICAL_MAX_LEN,
+} from '../utils/questionTypes.js';
 
 // Correction #3: allow in-flight autosave/submit up to 5 seconds after deadlineAt, NEVER later!
 export const SUBMIT_GRACE_MS = 5000;
@@ -66,6 +77,7 @@ export function gradeAttemptPure({ test, questionsById, answers }) {
   let answeredCount = 0;
   let correctCount = 0;
   let wrongCount = 0;
+  let pendingManualCount = 0;
   const gradedAnswers = [];
 
   for (const item of test.items || []) {
@@ -73,33 +85,175 @@ export function gradeAttemptPure({ test, questionsById, answers }) {
     const q = questionsById.get(qId);
     const rawAns = answerByQ.get(qId);
     const selected = [...new Set((rawAns?.selected || []).map(String))];
+    const numericAnswer = typeof rawAns?.numericAnswer === 'string' ? rawAns.numericAnswer : '';
+    const textAnswer = typeof rawAns?.textAnswer === 'string' ? rawAns.textAnswer : '';
     const topicId = rawAns?.topicId || q?.topicId;
+    const baseFields = {
+      questionId: item.questionId,
+      topicId,
+      selected: selected.map((id) => new mongoose.Types.ObjectId(id)),
+      numericAnswer,
+      textAnswer,
+      markedForReview: Boolean(rawAns?.markedForReview),
+      clientSeq: Number(rawAns?.clientSeq || 0),
+    };
 
     if (item.voided) {
       gradedAnswers.push({
-        questionId: item.questionId,
-        topicId,
-        selected: selected.map((id) => new mongoose.Types.ObjectId(id)),
-        markedForReview: Boolean(rawAns?.markedForReview),
-        clientSeq: Number(rawAns?.clientSeq || 0),
+        ...baseFields,
         isCorrect: null,
         marks: 0,
+        needsManualGrading: false,
+        manualFeedback: rawAns?.manualFeedback || '',
+        gradedBy: rawAns?.gradedBy || null,
+        gradedAt: rawAns?.gradedAt || null,
       });
       continue;
     }
 
     const qMarksCents = toCents(item.marks);
     effectiveMaxCents += qMarksCents;
+    const qType = q?.type || 'single';
 
+    if (qType === 'descriptive') {
+      const trimmed = textAnswer.trim();
+      if (!trimmed) {
+        // Answer #2: blank descriptive auto-scores 0 immediately (does NOT block completion)
+        gradedAnswers.push({
+          ...baseFields,
+          isCorrect: null,
+          marks: 0,
+          needsManualGrading: false,
+          manualFeedback: rawAns?.manualFeedback || '',
+          gradedBy: rawAns?.gradedBy || null,
+          gradedAt: rawAns?.gradedAt || null,
+        });
+        continue;
+      }
+
+      answeredCount += 1;
+      // Preserve existing manual mark on regrade / void recalculation!
+      if (rawAns?.gradedAt && rawAns.marks !== null && rawAns.marks !== undefined) {
+        const manualCents = Math.min(qMarksCents, Math.max(0, toCents(rawAns.marks)));
+        const isCorr = descriptiveIsCorrect(manualCents, qMarksCents);
+        sumCents += manualCents;
+        if (isCorr === true) correctCount += 1;
+        else if (isCorr === false) wrongCount += 1;
+        gradedAnswers.push({
+          ...baseFields,
+          isCorrect: isCorr,
+          marks: fromCents(manualCents),
+          needsManualGrading: false,
+          manualFeedback: rawAns.manualFeedback || '',
+          gradedBy: rawAns.gradedBy || null,
+          gradedAt: rawAns.gradedAt,
+        });
+      } else {
+        pendingManualCount += 1;
+        gradedAnswers.push({
+          ...baseFields,
+          isCorrect: null,
+          marks: null,
+          needsManualGrading: true,
+          manualFeedback: '',
+          gradedBy: null,
+          gradedAt: null,
+        });
+      }
+      continue;
+    }
+
+    if (qType === 'numerical') {
+      const target =
+        item.correctedNumericalAnswer !== undefined
+          ? item.correctedNumericalAnswer
+          : q?.numericalAnswer;
+      const tol =
+        item.correctedTolerance !== undefined
+          ? item.correctedTolerance
+          : q?.numericalTolerance ?? '0';
+      // Addition #7: incomplete/invalid text counts as unanswered (null) with NO negative marks!
+      const isCorr = compareNumericalAnswer({ studentInput: numericAnswer, target, tolerance: tol });
+      if (isCorr === null) {
+        gradedAnswers.push({
+          ...baseFields,
+          isCorrect: null,
+          marks: 0,
+          needsManualGrading: false,
+          manualFeedback: '',
+          gradedBy: null,
+          gradedAt: null,
+        });
+        continue;
+      }
+      answeredCount += 1;
+      const itemNegCents = Math.min(qMarksCents, negCents);
+      const earnedCents = isCorr ? qMarksCents : -itemNegCents;
+      sumCents += earnedCents;
+      if (isCorr) correctCount += 1;
+      else wrongCount += 1;
+      gradedAnswers.push({
+        ...baseFields,
+        isCorrect: isCorr,
+        marks: fromCents(earnedCents),
+        needsManualGrading: false,
+        manualFeedback: '',
+        gradedBy: null,
+        gradedAt: null,
+      });
+      continue;
+    }
+
+    if (qType === 'fillblank') {
+      const accepted =
+        Array.isArray(item.correctedAcceptedAnswers) && item.correctedAcceptedAnswers.length > 0
+          ? item.correctedAcceptedAnswers
+          : q?.acceptedAnswers || [];
+      const cs =
+        item.correctedCaseSensitive !== undefined
+          ? Boolean(item.correctedCaseSensitive)
+          : Boolean(q?.caseSensitive);
+      const isCorr = matchesFillBlankAnswer({ studentInput: textAnswer, acceptedAnswers: accepted, caseSensitive: cs });
+      if (isCorr === null) {
+        gradedAnswers.push({
+          ...baseFields,
+          isCorrect: null,
+          marks: 0,
+          needsManualGrading: false,
+          manualFeedback: '',
+          gradedBy: null,
+          gradedAt: null,
+        });
+        continue;
+      }
+      answeredCount += 1;
+      const itemNegCents = Math.min(qMarksCents, negCents);
+      const earnedCents = isCorr ? qMarksCents : -itemNegCents;
+      sumCents += earnedCents;
+      if (isCorr) correctCount += 1;
+      else wrongCount += 1;
+      gradedAnswers.push({
+        ...baseFields,
+        isCorrect: isCorr,
+        marks: fromCents(earnedCents),
+        needsManualGrading: false,
+        manualFeedback: '',
+        gradedBy: null,
+        gradedAt: null,
+      });
+      continue;
+    }
+
+    // Legacy MCQ: single, multiple, truefalse
     if (selected.length === 0) {
       gradedAnswers.push({
-        questionId: item.questionId,
-        topicId,
-        selected: [],
-        markedForReview: Boolean(rawAns?.markedForReview),
-        clientSeq: Number(rawAns?.clientSeq || 0),
+        ...baseFields,
         isCorrect: null,
         marks: 0,
+        needsManualGrading: false,
+        manualFeedback: '',
+        gradedBy: null,
+        gradedAt: null,
       });
       continue;
     }
@@ -112,7 +266,7 @@ export function gradeAttemptPure({ test, questionsById, answers }) {
     const correctSet = new Set(correctList);
 
     let isCorrect = false;
-    if (q?.type === 'multiple') {
+    if (qType === 'multiple') {
       isCorrect =
         selected.length === correctSet.size && selected.every((id) => correctSet.has(id));
     } else {
@@ -126,23 +280,27 @@ export function gradeAttemptPure({ test, questionsById, answers }) {
     else wrongCount += 1;
 
     gradedAnswers.push({
-      questionId: item.questionId,
-      topicId,
-      selected: selected.map((id) => new mongoose.Types.ObjectId(id)),
-      markedForReview: Boolean(rawAns?.markedForReview),
-      clientSeq: Number(rawAns?.clientSeq || 0),
+      ...baseFields,
       isCorrect,
       marks: fromCents(earnedCents),
+      needsManualGrading: false,
+      manualFeedback: '',
+      gradedBy: null,
+      gradedAt: null,
     });
   }
 
   const notScored = effectiveMaxCents === 0;
-  const totalScore = notScored ? null : fromCents(Math.max(0, sumCents));
+  const gradingStatus = !notScored && pendingManualCount > 0 ? 'pending' : 'complete';
+  const totalScore =
+    notScored || gradingStatus === 'pending' ? null : fromCents(Math.max(0, sumCents));
 
   return {
     gradedAnswers,
     score: totalScore,
     notScored,
+    gradingStatus,
+    pendingManualCount,
     effectiveMaxMarks: fromCents(effectiveMaxCents),
     answeredCount,
     correctCount,
@@ -455,7 +613,110 @@ async function validateBatchesAndSubject({ actor, batchIds, subjectId }) {
   return { subject, batches, uniqBatchIds };
 }
 
-async function validateTestItems({ items = [], subjectId, allowExistingIds = new Set() }) {
+function normalizeSectionsAndMapItems(rawSections = [], builtItems = []) {
+  if (!Array.isArray(rawSections) || rawSections.length === 0) {
+    return { sections: [], items: builtItems.map((it) => ({ ...it, sectionId: null })) };
+  }
+  const seenKey = new Set();
+  const sections = rawSections
+    .map((s, idx) => {
+      const title = String(s?.title || '').trim();
+      if (title.length < 2 || title.length > 100) {
+        throw new AppError('Section titles must be between 2 and 100 characters.', {
+          statusCode: 400,
+          code: 'INVALID_SECTION',
+        });
+      }
+      const key = String(s?._id || s?.key || `sec_${idx}`);
+      if (seenKey.has(key)) {
+        throw new AppError('Duplicate section identifier.', { statusCode: 400, code: 'INVALID_SECTION' });
+      }
+      seenKey.add(key);
+      return {
+        _id: s?._id && mongoose.isValidObjectId(s._id)
+          ? new mongoose.Types.ObjectId(s._id)
+          : new mongoose.Types.ObjectId(),
+        tempKey: key,
+        title,
+        order: Number.isInteger(s?.order) ? s.order : idx,
+      };
+    })
+    .sort((a, b) => a.order - b.order)
+    .map((s, idx) => ({ ...s, order: idx }));
+
+  const keyToId = new Map();
+  for (const s of sections) {
+    keyToId.set(String(s._id), s._id);
+    keyToId.set(s.tempKey, s._id);
+  }
+
+  const countBySec = new Map(sections.map((s) => [String(s._id), 0]));
+  const items = builtItems.map((it) => {
+    const rawSec = it.sectionId ? String(it.sectionId) : '';
+    const resolved = keyToId.get(rawSec);
+    if (!resolved) {
+      throw new AppError('Every question must be assigned to a valid section.', {
+        statusCode: 400,
+        code: 'INVALID_SECTION',
+      });
+    }
+    countBySec.set(String(resolved), (countBySec.get(String(resolved)) || 0) + 1);
+    return { ...it, sectionId: resolved };
+  });
+
+  if (items.length > 0) {
+    for (const s of sections) {
+      if ((countBySec.get(String(s._id)) || 0) === 0) {
+        throw new AppError(`Section "${s.title}" has no questions. Remove empty sections or add a question.`, {
+          statusCode: 400,
+          code: 'EMPTY_SECTION',
+        });
+      }
+    }
+  }
+
+  return {
+    sections: sections.map(({ _id, title, order }) => ({ _id, title, order })),
+    items,
+  };
+}
+
+function buildSectionSummaries(test, answersByQ = new Map(), includeEarned = false) {
+  const sections = [...(test.sections || [])].sort((a, b) => a.order - b.order);
+  if (!sections.length) return [];
+  const items = test.items || [];
+  return sections.map((sec) => {
+    const sid = String(sec._id);
+    let maxCents = 0;
+    let earnedCents = 0;
+    let qCount = 0;
+    for (const it of items) {
+      if (String(it.sectionId || '') !== sid) continue;
+      qCount += 1;
+      if (it.voided) continue;
+      maxCents += toCents(it.marks);
+      if (includeEarned) {
+        const ans = answersByQ.get(String(it.questionId));
+        if (ans?.marks !== null && ans?.marks !== undefined) earnedCents += toCents(ans.marks);
+      }
+    }
+    return {
+      id: sid,
+      title: sec.title,
+      order: sec.order,
+      questionCount: qCount,
+      maxMarks: fromCents(maxCents),
+      ...(includeEarned ? { earnedMarks: fromCents(Math.max(0, earnedCents)) } : {}),
+    };
+  });
+}
+
+async function validateTestItems({
+  items = [],
+  subjectId,
+  allowExistingIds = new Set(),
+  forbidDescriptive = false,
+}) {
   if (!Array.isArray(items)) {
     throw new AppError('Items must be an array.', { statusCode: 400, code: 'VALIDATION_ERROR' });
   }
@@ -486,7 +747,7 @@ async function validateTestItems({ items = [], subjectId, allowExistingIds = new
   if (!qIds.length) return { builtItems: [], maxMarks: 0 };
 
   const questions = await Question.find({ _id: { $in: qIds } })
-    .select('_id subjectId status approved')
+    .select('_id subjectId type status approved')
     .lean();
   const qMap = new Map(questions.map((q) => [String(q._id), q]));
 
@@ -519,10 +780,18 @@ async function validateTestItems({ items = [], subjectId, allowExistingIds = new
         code: 'QUESTION_NOT_APPROVED',
       });
     }
+    // Addition #8: strictly block descriptive questions in daily quizzes, DPPs & revision quizzes!
+    if (forbidDescriptive && q.type === 'descriptive') {
+      throw new AppError('Descriptive questions cannot be added to daily quizzes, DPPs, or revision quizzes.', {
+        statusCode: 400,
+        code: 'DESCRIPTIVE_NOT_ALLOWED',
+      });
+    }
     const mCents = toCents(it.marks);
     totalCents += mCents;
     builtItems.push({
       questionId: q._id,
+      sectionId: it.sectionId || null,
       marks: fromCents(mCents),
       voided: false,
       voidReason: '',
@@ -545,7 +814,7 @@ export async function finalizeOverdueAttemptIfNeeded(attempt, now = getNow()) {
 
   const qIds = (test.items || []).map((i) => i.questionId);
   const questions = await Question.find({ _id: { $in: qIds } })
-    .select('_id topicId type correct')
+    .select('_id topicId type correct numericalAnswer numericalTolerance acceptedAnswers caseSensitive')
     .lean();
   const qMap = new Map(questions.map((q) => [String(q._id), q]));
 
@@ -555,6 +824,7 @@ export async function finalizeOverdueAttemptIfNeeded(attempt, now = getNow()) {
     answers: attempt.answers || [],
   });
 
+  // Addition #5: every submit path sets gradingStatus & score=null while pending!
   const updated = await Attempt.findOneAndUpdate(
     { _id: attempt._id, status: 'in_progress' },
     {
@@ -563,6 +833,7 @@ export async function finalizeOverdueAttemptIfNeeded(attempt, now = getNow()) {
         submittedAt: new Date(attempt.deadlineAt),
         score: graded.score,
         notScored: graded.notScored,
+        gradingStatus: graded.gradingStatus,
         answers: graded.gradedAnswers,
       },
     },
@@ -614,13 +885,20 @@ export async function createTest({ actor, data }) {
     subjectId: data.subjectId,
   });
 
-  const { builtItems, maxMarks } = await validateTestItems({
+  const testKind = data.kind === 'dpp' || data.kind === 'daily' ? data.kind : 'test';
+  const { builtItems: rawBuiltItems, maxMarks } = await validateTestItems({
     items: data.items || [],
     subjectId: data.subjectId,
+    forbidDescriptive: testKind === 'dpp' || testKind === 'daily',
   });
+  const { sections, items: builtItems } = normalizeSectionsAndMapItems(
+    data.sections || [],
+    rawBuiltItems
+  );
 
   const created = await Test.create({
-    kind: 'test',
+    kind: testKind,
+    sections,
     title: String(data.title || '').trim(),
     batchIds: uniqBatchIds.map((id) => new mongoose.Types.ObjectId(id)),
     subjectId: new mongoose.Types.ObjectId(data.subjectId),
@@ -758,14 +1036,22 @@ export async function updateTest({ actor, testId, data }) {
   });
 
   const existingItemQIds = new Set((existing.items || []).map((i) => String(i.questionId)));
-  const { builtItems, maxMarks } =
+  const forbidDesc = existing.kind === 'dpp' || existing.kind === 'daily' || existing.kind === 'revision';
+  const { builtItems: rawBuiltItems, maxMarks } =
     data.items !== undefined
       ? await validateTestItems({
           items: data.items,
           subjectId: nextSubjectId,
           allowExistingIds: existingItemQIds,
+          forbidDescriptive: forbidDesc,
         })
       : { builtItems: existing.items, maxMarks: existing.maxMarks };
+
+  const rawSections = data.sections !== undefined ? data.sections : existing.sections || [];
+  const { sections: nextSections, items: builtItems } = normalizeSectionsAndMapItems(
+    rawSections,
+    rawBuiltItems
+  );
 
   if (nextPublished && builtItems.length === 0) {
     throw new AppError('Add at least one question before publishing a test.', {
@@ -781,6 +1067,7 @@ export async function updateTest({ actor, testId, data }) {
         title: nextTitle,
         batchIds: uniqBatchIds.map((id) => new mongoose.Types.ObjectId(id)),
         subjectId: new mongoose.Types.ObjectId(nextSubjectId),
+        sections: nextSections,
         items: builtItems,
         maxMarks,
         opensAt: openD,
@@ -992,8 +1279,9 @@ export async function listTests({ actor, query = {} }) {
       let displayStatus = 'upcoming';
       if (att?.status === 'absent') displayStatus = 'absent';
       else if (att?.status === 'in_progress') displayStatus = 'in_progress';
-      else if (att?.status === 'submitted' || att?.status === 'auto_submitted') displayStatus = 'completed';
-      else if (isOpen) displayStatus = isLateJoiner ? 'optional' : 'available';
+      else if (att?.status === 'submitted' || att?.status === 'auto_submitted') {
+        displayStatus = isAttemptMarkingPending(att) ? 'marking_pending' : 'completed';
+      } else if (isOpen) displayStatus = isLateJoiner ? 'optional' : 'available';
       else if (isClosed) displayStatus = isLateJoiner ? 'optional' : 'missed';
 
       const kid = kidMap.get(String(sid));
@@ -1032,10 +1320,14 @@ export async function listTests({ actor, query = {} }) {
           ? {
               id: String(att._id),
               status: att.status,
+              gradingStatus: att.gradingStatus || 'complete',
               startedAt: att.startedAt,
               deadlineAt: att.deadlineAt,
               submittedAt: att.submittedAt,
-              score: att.status === 'in_progress' ? null : att.score,
+              score:
+                att.status === 'in_progress' || isAttemptMarkingPending(att)
+                  ? null
+                  : att.score,
               notScored: Boolean(att.notScored),
             }
           : null,
@@ -1196,6 +1488,9 @@ export async function getTestById({ actor, testId }) {
     title: test.title,
     subjectId: String(test.subjectId),
     subjectName: subj?.name || '',
+    sections: [...(test.sections || [])]
+      .sort((a, b) => a.order - b.order)
+      .map((s) => ({ id: String(s._id), title: s.title, order: s.order })),
     questionCount: (test.items || []).length,
     maxMarks: test.maxMarks,
     effectiveMaxMarks: getEffectiveMaxMarks(test),
@@ -1210,10 +1505,14 @@ export async function getTestById({ actor, testId }) {
       ? {
           id: String(att._id),
           status: att.status,
+          gradingStatus: att.gradingStatus || 'complete',
           startedAt: att.startedAt,
           deadlineAt: att.deadlineAt,
           submittedAt: att.submittedAt,
-          score: att.status === 'in_progress' ? null : att.score,
+          score:
+            att.status === 'in_progress' || isAttemptMarkingPending(att)
+              ? null
+              : att.score,
           notScored: Boolean(att.notScored),
         }
       : null,
@@ -1294,7 +1593,26 @@ export async function startOrResumeAttempt({ actor, testId }) {
     .lean();
   const qMap = new Map(questions.map((q) => [String(q._id), q]));
 
-  const questionOrder = test.shuffle ? shuffleArray(qIds) : qIds;
+  // Shuffle ONLY inside each section (sections always remain in order)!
+  const orderedSections = [...(test.sections || [])].sort((a, b) => a.order - b.order);
+  let questionOrder;
+  if (orderedSections.length > 0) {
+    questionOrder = [];
+    for (const sec of orderedSections) {
+      const secQIds = test.items
+        .filter((i) => String(i.sectionId || '') === String(sec._id))
+        .map((i) => i.questionId);
+      questionOrder.push(...(test.shuffle ? shuffleArray(secQIds) : secQIds));
+    }
+    const secIdSet = new Set(orderedSections.map((s) => String(s._id)));
+    const leftovers = test.items
+      .filter((i) => !secIdSet.has(String(i.sectionId || '')))
+      .map((i) => i.questionId);
+    if (leftovers.length) questionOrder.push(...(test.shuffle ? shuffleArray(leftovers) : leftovers));
+  } else {
+    questionOrder = test.shuffle ? shuffleArray(qIds) : qIds;
+  }
+
   const optionOrders = qIds.map((qid) => {
     const q = qMap.get(String(qid));
     const optIds = (q?.options || []).map((o) => o._id);
@@ -1307,10 +1625,14 @@ export async function startOrResumeAttempt({ actor, testId }) {
     questionId: qid,
     topicId: qMap.get(String(qid))?.topicId,
     selected: [],
+    numericAnswer: '',
+    textAnswer: '',
     markedForReview: false,
     clientSeq: 0,
     isCorrect: null,
     marks: null,
+    needsManualGrading: false,
+    manualFeedback: '',
   }));
 
   // Untimed DPP has durationMin = null -> deadlineAt = closesAt!
@@ -1346,9 +1668,11 @@ async function buildAttemptPayload({ actor, test, attempt, now = getNow() }) {
   const isStaff = actor.role === 'admin' || actor.role === 'teacher';
   const testClosed = now >= new Date(test.closesAt);
   const qIds = (attempt.questionOrder?.length ? attempt.questionOrder : test.items.map((i) => i.questionId));
-  const questions = await Question.find({ _id: { $in: qIds } }).lean();
+  // Staff / eligible post-close review needs +modelAnswer; zero-leak enforced per question below!
+  const questions = await Question.find({ _id: { $in: qIds } }).select('+modelAnswer').lean();
   const qMap = new Map(questions.map((q) => [String(q._id), q]));
   const itemMap = new Map((test.items || []).map((i) => [String(i.questionId), i]));
+  const sectionTitleMap = new Map((test.sections || []).map((s) => [String(s._id), s.title]));
   const optOrderMap = new Map(
     (attempt.optionOrders || []).map((oo) => [String(oo.questionId), oo.optionIds.map(String)])
   );
@@ -1366,6 +1690,7 @@ async function buildAttemptPayload({ actor, test, attempt, now = getNow() }) {
 
   const canRevealReviewGlobal = isStaff || (testClosed && attempt.status !== 'in_progress');
   const effMax = getEffectiveMaxMarks(test);
+  const isPending = isAttemptMarkingPending(attempt);
 
   const renderedQuestions = [];
   for (const rawQid of qIds) {
@@ -1375,38 +1700,71 @@ async function buildAttemptPayload({ actor, test, attempt, now = getNow() }) {
     const ans = ansMap.get(qid);
     if (!q || !item) continue;
 
-    // Order options strictly by stored optionOrders!
     const storedOrder = optOrderMap.get(qid);
     const rawOptMap = new Map((q.options || []).map((o) => [String(o._id), o]));
     const orderedOptions = storedOrder?.length
       ? storedOrder.map((oid) => rawOptMap.get(oid)).filter(Boolean)
       : q.options || [];
 
-    const revealThis =
-      canRevealReviewGlobal && !blockedByOtherOpenTest.has(qid);
+    const revealThis = canRevealReviewGlobal && !blockedByOtherOpenTest.has(qid);
 
     const correctKey =
       Array.isArray(item.correctedCorrect) && item.correctedCorrect.length > 0
         ? item.correctedCorrect.map(String)
         : (q.correct || []).map(String);
 
+    const itemNumAnswer =
+      item.correctedNumericalAnswer !== undefined
+        ? item.correctedNumericalAnswer
+        : q.numericalAnswer;
+    const itemNumTol =
+      item.correctedTolerance !== undefined
+        ? item.correctedTolerance
+        : q.numericalTolerance ?? '0';
+    const itemAccepted =
+      Array.isArray(item.correctedAcceptedAnswers) && item.correctedAcceptedAnswers.length > 0
+        ? item.correctedAcceptedAnswers
+        : q.acceptedAnswers || [];
+    const itemCaseSensitive =
+      item.correctedCaseSensitive !== undefined
+        ? Boolean(item.correctedCaseSensitive)
+        : Boolean(q.caseSensitive);
+
     renderedQuestions.push({
       questionId: qid,
+      sectionId: item.sectionId ? String(item.sectionId) : null,
+      sectionTitle: item.sectionId ? sectionTitleMap.get(String(item.sectionId)) || '' : '',
       type: q.type,
       text: q.text,
       marks: item.marks,
+      maxLength: q.type === 'descriptive' ? q.maxLength || 2000 : undefined,
+      formatHint: q.type === 'numerical' ? NUMERICAL_FORMAT_HINT : undefined,
       voided: Boolean(item.voided),
       hasImage: Boolean(q.image?.publicId),
       options: orderedOptions.map((o) => ({ id: String(o._id), text: o.text })),
       selected: (ans?.selected || []).map(String),
+      numericAnswer: typeof ans?.numericAnswer === 'string' ? ans.numericAnswer : '',
+      textAnswer: typeof ans?.textAnswer === 'string' ? ans.textAnswer : '',
       markedForReview: Boolean(ans?.markedForReview),
+      needsManualGrading: Boolean(ans?.needsManualGrading && !item.voided),
       clientSeq: Number(ans?.clientSeq || 0),
       ...(revealThis
         ? {
-            correct: correctKey,
+            ...(q.type === 'single' || q.type === 'multiple' || q.type === 'truefalse'
+              ? { correct: correctKey }
+              : {}),
+            ...(q.type === 'numerical'
+              ? { numericalAnswer: itemNumAnswer, numericalTolerance: itemNumTol }
+              : {}),
+            ...(q.type === 'fillblank'
+              ? { acceptedAnswers: itemAccepted, caseSensitive: itemCaseSensitive }
+              : {}),
+            ...(q.type === 'descriptive' ? { modelAnswer: q.modelAnswer || '' } : {}),
             explanation: q.explanation || '',
             isCorrect: ans?.isCorrect ?? null,
-            earnedMarks: ans?.marks ?? null,
+            // Never expose null/ungraded descriptive answer as 0 earned marks!
+            earnedMarks: ans?.needsManualGrading && !item.voided ? null : ans?.marks ?? null,
+            manualFeedback: ans?.manualFeedback || '',
             voidReason: item.voidReason || '',
           }
         : {}),
@@ -1418,8 +1776,13 @@ async function buildAttemptPayload({ actor, test, attempt, now = getNow() }) {
     });
   }
 
-  const answeredCount = (attempt.answers || []).filter((a) => (a.selected || []).length > 0).length;
+  const answeredCount = (attempt.answers || []).filter((a) => isAnswerProvided(a)).length;
   const markedCount = (attempt.answers || []).filter((a) => Boolean(a.markedForReview)).length;
+  const sectionSummaries = buildSectionSummaries(
+    test,
+    ansMap,
+    canRevealReviewGlobal && !isPending && !attempt.notScored
+  );
 
   return {
     id: String(attempt._id),
@@ -1428,6 +1791,8 @@ async function buildAttemptPayload({ actor, test, attempt, now = getNow() }) {
     studentId: String(attempt.studentId),
     batchId: String(attempt.batchId),
     status: attempt.status,
+    gradingStatus: attempt.gradingStatus || 'complete',
+    gradingRevision: Number(attempt.gradingRevision || 0),
     startedAt: attempt.startedAt,
     deadlineAt: attempt.deadlineAt,
     submittedAt: attempt.submittedAt,
@@ -1439,12 +1804,13 @@ async function buildAttemptPayload({ actor, test, attempt, now = getNow() }) {
     maxMarks: test.maxMarks,
     effectiveMaxMarks: effMax,
     originalMaxMarks: test.originalMaxMarks,
-    score: attempt.status === 'in_progress' ? null : attempt.score,
+    // NEVER show partial/ungraded score while marking is pending!
+    score: attempt.status === 'in_progress' || isPending ? null : attempt.score,
     notScored: Boolean(attempt.notScored),
+    sections: sectionSummaries,
     answeredCount,
     markedCount,
     totalQuestions: renderedQuestions.length,
-    // Hide individual questions before close once submitted (so score shows without exposing questions if teacher prefers, OR wait: showing questions only in_progress or post-close!)
     questions:
       attempt.status === 'in_progress' || canRevealReviewGlobal
         ? renderedQuestions
@@ -1517,7 +1883,7 @@ export async function autosaveAttempt({ actor, attemptId, updates = [] }) {
 
   const qIds = (test.items || []).map((i) => i.questionId);
   const questions = await Question.find({ _id: { $in: qIds } })
-    .select('_id type options._id')
+    .select('_id type options._id maxLength')
     .lean();
   const qMap = new Map(questions.map((q) => [String(q._id), q]));
 
@@ -1532,16 +1898,28 @@ export async function autosaveAttempt({ actor, attemptId, updates = [] }) {
     const incomingSeq = Math.floor(Number(upd.clientSeq || 0));
     if (!Number.isFinite(incomingSeq) || incomingSeq < 1) continue;
 
-    const optSet = new Set((q.options || []).map((o) => String(o._id)));
-    let selected = [...new Set((upd.selected || []).map(String))].filter((id) => optSet.has(id));
-    if (q.type !== 'multiple' && selected.length > 1) {
-      selected = [selected[0]];
-    }
-
     const setFields = {
-      'answers.$[elem].selected': selected.map((id) => new mongoose.Types.ObjectId(id)),
       'answers.$[elem].clientSeq': incomingSeq,
     };
+    if (q.type === 'numerical') {
+      // Addition #7: autosave accepts incomplete text (e.g. "-", "3.") up to 20 chars!
+      setFields['answers.$[elem].numericAnswer'] = String(upd.numericAnswer ?? '').slice(0, NUMERICAL_MAX_LEN);
+      setFields['answers.$[elem].selected'] = [];
+    } else if (q.type === 'fillblank') {
+      setFields['answers.$[elem].textAnswer'] = String(upd.textAnswer ?? '').slice(0, 200);
+      setFields['answers.$[elem].selected'] = [];
+    } else if (q.type === 'descriptive') {
+      const cap = Math.min(5000, Math.max(100, q.maxLength || 2000));
+      setFields['answers.$[elem].textAnswer'] = String(upd.textAnswer ?? '').slice(0, cap);
+      setFields['answers.$[elem].selected'] = [];
+    } else {
+      const optSet = new Set((q.options || []).map((o) => String(o._id)));
+      let selected = [...new Set((upd.selected || []).map(String))].filter((id) => optSet.has(id));
+      if (q.type !== 'multiple' && selected.length > 1) {
+        selected = [selected[0]];
+      }
+      setFields['answers.$[elem].selected'] = selected.map((id) => new mongoose.Types.ObjectId(id));
+    }
     if (upd.markedForReview !== undefined) {
       setFields['answers.$[elem].markedForReview'] = Boolean(upd.markedForReview);
     }
@@ -1611,7 +1989,7 @@ export async function submitAttempt({ actor, attemptId }) {
 
   const qIds = (test.items || []).map((i) => i.questionId);
   const questions = await Question.find({ _id: { $in: qIds } })
-    .select('_id topicId type correct')
+    .select('_id topicId type correct numericalAnswer numericalTolerance acceptedAnswers caseSensitive')
     .lean();
   const qMap = new Map(questions.map((q) => [String(q._id), q]));
 
@@ -1621,6 +1999,7 @@ export async function submitAttempt({ actor, attemptId }) {
     answers: attempt.answers || [],
   });
 
+  // Addition #5: every submit path sets gradingStatus & score=null while pending!
   const updated = await Attempt.findOneAndUpdate(
     { _id: attempt._id, status: 'in_progress' },
     {
@@ -1629,6 +2008,7 @@ export async function submitAttempt({ actor, attemptId }) {
         submittedAt,
         score: graded.score,
         notScored: graded.notScored,
+        gradingStatus: graded.gradingStatus,
         answers: graded.gradedAnswers,
       },
     },
@@ -1699,7 +2079,19 @@ export async function getTestQuestionImageUrl({ actor, testId, questionId }) {
  * - Optionally retires old question & creates corrected copy in the question bank.
  * - Notifies ONLY students whose score actually changed!
  */
-export async function regradeTest({ actor, testId, action, questionId, correctedCorrect, reason, alsoUpdateBank = false }) {
+export async function regradeTest({
+  actor,
+  testId,
+  action,
+  questionId,
+  correctedCorrect,
+  correctedNumericalAnswer,
+  correctedTolerance,
+  correctedAcceptedAnswers,
+  correctedCaseSensitive,
+  reason,
+  alsoUpdateBank = false,
+}) {
   const test = await Test.findById(testId).lean();
   await assertStaffTestAccess(test, actor);
 
@@ -1707,7 +2099,7 @@ export async function regradeTest({ actor, testId, action, questionId, corrected
   if (itemIdx < 0) {
     throw new AppError('Question not found in this test.', { statusCode: 404, code: 'NOT_FOUND' });
   }
-  const q = await Question.findById(questionId).lean();
+  const q = await Question.findById(questionId).select('+modelAnswer').lean();
   if (!q) throw new AppError('Question not found.', { statusCode: 404, code: 'NOT_FOUND' });
 
   const now = getNow();
@@ -1725,47 +2117,104 @@ export async function regradeTest({ actor, testId, action, questionId, corrected
     target.correctedAt = now;
     target.correctedBy = actor._id;
   } else if (action === 'correct_key') {
-    const validOptSet = new Set((q.options || []).map((o) => String(o._id)));
-    const cleaned = [...new Set((correctedCorrect || []).map(String))].filter((id) => validOptSet.has(id));
-    if (q.type === 'multiple' && cleaned.length < 1) {
-      throw new AppError('Select at least one valid correct option.', { statusCode: 400, code: 'INVALID_CORRECT_OPTIONS' });
-    }
-    if (q.type !== 'multiple' && cleaned.length !== 1) {
-      throw new AppError('Select exactly one valid correct option.', { statusCode: 400, code: 'INVALID_CORRECT_OPTIONS' });
-    }
-    target.voided = false;
-    target.voidReason = '';
-    target.correctedCorrect = cleaned.map((id) => new mongoose.Types.ObjectId(id));
-    target.correctedAt = now;
-    target.correctedBy = actor._id;
-    target.correctionNote = String(reason || '').trim();
+    if (q.type === 'descriptive') {
+      throw new AppError('Descriptive questions do not have an auto-graded answer key. Use void/unvoid or manual marking.', {
+        statusCode: 400,
+        code: 'DESCRIPTIVE_NO_KEY',
+      });
+    } else if (q.type === 'numerical') {
+      const nextAns = String(correctedNumericalAnswer ?? '').trim();
+      const nextTol = String(correctedTolerance ?? '0').trim() || '0';
+      if (!isValidNumericalString(nextAns, { allowNegative: true })) {
+        throw new AppError(`Invalid numerical answer. ${NUMERICAL_FORMAT_HINT}`, {
+          statusCode: 400,
+          code: 'INVALID_NUMERICAL_ANSWER',
+        });
+      }
+      if (!isValidNumericalString(nextTol, { allowNegative: false })) {
+        throw new AppError('Tolerance must be >= 0 with up to 6 decimals.', {
+          statusCode: 400,
+          code: 'INVALID_TOLERANCE',
+        });
+      }
+      target.voided = false;
+      target.voidReason = '';
+      target.correctedNumericalAnswer = nextAns;
+      target.correctedTolerance = nextTol;
+      target.correctedAt = now;
+      target.correctedBy = actor._id;
+      target.correctionNote = String(reason || '').trim();
 
-    if (alsoUpdateBank && q.status === 'active') {
-      // Retire old Q & create corrected copy in the bank for future tests!
-      await Question.updateOne({ _id: q._id }, { $set: { status: 'retired' } });
-      const oldToNew = new Map();
-      const newOpts = (q.options || []).map((o) => {
-        const nid = new mongoose.Types.ObjectId();
-        oldToNew.set(String(o._id), nid);
-        return { _id: nid, text: o.text };
-      });
-      await Question.create({
-        subjectId: q.subjectId,
-        topicId: q.topicId,
-        type: q.type,
-        text: q.text,
-        normalizedText: q.normalizedText,
-        image: q.image,
-        options: newOpts,
-        correct: cleaned.map((id) => oldToNew.get(id)).filter(Boolean),
-        status: 'active',
-        explanation: q.explanation,
-        difficulty: q.difficulty,
-        source: q.source,
-        approved: q.approved,
-        replacesQuestionId: q._id,
-        createdBy: actor._id,
-      });
+      if (alsoUpdateBank && q.status === 'active') {
+        await Question.updateOne({ _id: q._id }, { $set: { status: 'retired' } });
+        await Question.create({
+          subjectId: q.subjectId, topicId: q.topicId, type: q.type, text: q.text,
+          normalizedText: q.normalizedText, image: q.image, options: [], correct: [],
+          numericalAnswer: nextAns, numericalTolerance: nextTol,
+          status: 'active', explanation: q.explanation, difficulty: q.difficulty,
+          source: q.source, approved: q.approved, replacesQuestionId: q._id, createdBy: actor._id,
+        });
+      }
+    } else if (q.type === 'fillblank') {
+      const cs = Boolean(correctedCaseSensitive);
+      const cleaned = [...new Set(
+        (correctedAcceptedAnswers || [])
+          .map((a) => String(a ?? '').normalize('NFC').replace(/\s+/gu, ' ').trim())
+          .filter(Boolean)
+      )];
+      if (!cleaned.length || cleaned.length > 20) {
+        throw new AppError('Provide 1 to 20 accepted answers.', { statusCode: 400, code: 'INVALID_ACCEPTED_ANSWER' });
+      }
+      target.voided = false;
+      target.voidReason = '';
+      target.correctedAcceptedAnswers = cleaned;
+      target.correctedCaseSensitive = cs;
+      target.correctedAt = now;
+      target.correctedBy = actor._id;
+      target.correctionNote = String(reason || '').trim();
+
+      if (alsoUpdateBank && q.status === 'active') {
+        await Question.updateOne({ _id: q._id }, { $set: { status: 'retired' } });
+        await Question.create({
+          subjectId: q.subjectId, topicId: q.topicId, type: q.type, text: q.text,
+          normalizedText: q.normalizedText, image: q.image, options: [], correct: [],
+          acceptedAnswers: cleaned, caseSensitive: cs,
+          status: 'active', explanation: q.explanation, difficulty: q.difficulty,
+          source: q.source, approved: q.approved, replacesQuestionId: q._id, createdBy: actor._id,
+        });
+      }
+    } else {
+      const validOptSet = new Set((q.options || []).map((o) => String(o._id)));
+      const cleaned = [...new Set((correctedCorrect || []).map(String))].filter((id) => validOptSet.has(id));
+      if (q.type === 'multiple' && cleaned.length < 1) {
+        throw new AppError('Select at least one valid correct option.', { statusCode: 400, code: 'INVALID_CORRECT_OPTIONS' });
+      }
+      if (q.type !== 'multiple' && cleaned.length !== 1) {
+        throw new AppError('Select exactly one valid correct option.', { statusCode: 400, code: 'INVALID_CORRECT_OPTIONS' });
+      }
+      target.voided = false;
+      target.voidReason = '';
+      target.correctedCorrect = cleaned.map((id) => new mongoose.Types.ObjectId(id));
+      target.correctedAt = now;
+      target.correctedBy = actor._id;
+      target.correctionNote = String(reason || '').trim();
+
+      if (alsoUpdateBank && q.status === 'active') {
+        await Question.updateOne({ _id: q._id }, { $set: { status: 'retired' } });
+        const oldToNew = new Map();
+        const newOpts = (q.options || []).map((o) => {
+          const nid = new mongoose.Types.ObjectId();
+          oldToNew.set(String(o._id), nid);
+          return { _id: nid, text: o.text };
+        });
+        await Question.create({
+          subjectId: q.subjectId, topicId: q.topicId, type: q.type, text: q.text,
+          normalizedText: q.normalizedText, image: q.image, options: newOpts,
+          correct: cleaned.map((id) => oldToNew.get(id)).filter(Boolean),
+          status: 'active', explanation: q.explanation, difficulty: q.difficulty,
+          source: q.source, approved: q.approved, replacesQuestionId: q._id, createdBy: actor._id,
+        });
+      }
     }
   } else {
     throw new AppError('Invalid regrade action.', { statusCode: 400, code: 'INVALID_ACTION' });
@@ -1787,10 +2236,9 @@ export async function regradeTest({ actor, testId, action, questionId, corrected
     { returnDocument: 'after' }
   ).lean();
 
-  // Regrade ALL submitted / auto_submitted attempts!
   const allQIds = updatedTest.items.map((i) => i.questionId);
   const allQs = await Question.find({ _id: { $in: allQIds } })
-    .select('_id topicId type correct')
+    .select('_id topicId type correct numericalAnswer numericalTolerance acceptedAnswers caseSensitive')
     .lean();
   const qMap = new Map(allQs.map((x) => [String(x._id), x]));
 
@@ -1800,29 +2248,44 @@ export async function regradeTest({ actor, testId, action, questionId, corrected
   }).lean();
 
   let changedCount = 0;
+  let conflictsCount = 0;
   for (const att of attempts) {
     const graded = gradeAttemptPure({
       test: updatedTest,
       questionsById: qMap,
       answers: att.answers || [],
     });
+    const prevPending = isAttemptMarkingPending(att);
+    const nextPending = graded.gradingStatus === 'pending';
     const scoreChanged =
-      att.score !== graded.score || Boolean(att.notScored) !== Boolean(graded.notScored);
+      prevPending !== nextPending ||
+      att.score !== graded.score ||
+      Boolean(att.notScored) !== Boolean(graded.notScored);
 
-    await Attempt.updateOne(
-      { _id: att._id },
+    // Addition #4: share gradingRevision with manual grading so concurrent writes NEVER overwrite each other!
+    const expectedRev = Number(att.gradingRevision || 0);
+    const saved = await Attempt.findOneAndUpdate(
+      { _id: att._id, gradingRevision: expectedRev },
       {
         $set: {
           score: graded.score,
           notScored: graded.notScored,
+          gradingStatus: graded.gradingStatus,
           answers: graded.gradedAnswers,
         },
-      }
-    );
+        $inc: { gradingRevision: 1 },
+      },
+      { returnDocument: 'after' }
+    ).lean();
 
-    if (scoreChanged) {
+    if (!saved) {
+      conflictsCount += 1;
+      continue;
+    }
+
+    if (scoreChanged && !nextPending) {
       changedCount += 1;
-      const oldLabel = att.notScored ? 'not scored' : `${att.score}`;
+      const oldLabel = prevPending ? 'marking pending' : att.notScored ? 'not scored' : `${att.score}`;
       const newLabel = graded.notScored ? 'not scored' : `${graded.score}/${graded.effectiveMaxMarks}`;
       await notifyUserWithPrefs({
         userId: att.studentId,
@@ -1833,6 +2296,13 @@ export async function regradeTest({ actor, testId, action, questionId, corrected
         dedupeKey: `test_regrade:${updatedTest._id}:v${nextRegradeVer}:${att.studentId}`,
       });
     }
+  }
+
+  if (conflictsCount > 0) {
+    throw new AppError(
+      `${conflictsCount} attempt(s) were being manually graded at the same time. Please re-run regrade.`,
+      { statusCode: 409, code: 'GRADING_REVISION_CONFLICT', fields: { conflictsCount } }
+    );
   }
 
   await recordActivity({
@@ -1929,19 +2399,34 @@ export async function getTestResults({ actor, testId }) {
       batchName: batchMap.get(String(att?.batchId || enr?.batchId || '')) || '',
       attemptId: att ? String(att._id) : null,
       status,
+      gradingStatus: att?.gradingStatus || 'complete',
+      gradingRevision: Number(att?.gradingRevision || 0),
       isOptional: isLateJoiner,
       startedAt: att?.startedAt || null,
       submittedAt: att?.submittedAt || null,
-      score: att && att.status !== 'in_progress' && att.status !== 'absent' ? att.score : null,
+      score:
+        att &&
+        att.status !== 'in_progress' &&
+        att.status !== 'absent' &&
+        !isAttemptMarkingPending(att)
+          ? att.score
+          : null,
       notScored: Boolean(att?.notScored),
       rank: null,
     });
   }
 
-  // Standard competition ranking (1, 2, 2, 4) ONLY after close! Absent, missed, and all-voided stay unranked!
-  if (isClosed) {
+  // Addition #3: ranks appear ONLY after close AND when NO attempt in this test is pending manual marking!
+  const hasPendingMarking = attempts.some((a) => isAttemptMarkingPending(a));
+  if (isClosed && !hasPendingMarking) {
     const rankable = rows
-      .filter((r) => (r.status === 'submitted' || r.status === 'auto_submitted') && !r.notScored && r.score != null)
+      .filter(
+        (r) =>
+          (r.status === 'submitted' || r.status === 'auto_submitted') &&
+          r.gradingStatus !== 'pending' &&
+          !r.notScored &&
+          r.score != null
+      )
       .sort((a, b) => b.score - a.score);
     let prevScore = null;
     let prevRank = 0;
@@ -1956,17 +2441,23 @@ export async function getTestResults({ actor, testId }) {
 
   const effMax = isOffline ? test.maxMarks : getEffectiveMaxMarks(test);
   const scoredAttempts = attempts.filter(
-    (a) => (a.status === 'submitted' || a.status === 'auto_submitted') && !a.notScored && a.score != null
+    (a) =>
+      (a.status === 'submitted' || a.status === 'auto_submitted') &&
+      !isAttemptMarkingPending(a) &&
+      !a.notScored &&
+      a.score != null
   );
   const scores = scoredAttempts.map((a) => a.score);
   const summary = {
     totalStudents: rows.length,
     submittedCount: attempts.filter((a) => a.status === 'submitted' || a.status === 'auto_submitted').length,
+    pendingMarkingCount: attempts.filter((a) => isAttemptMarkingPending(a)).length,
+    hasPendingMarking,
     absentCount: attempts.filter((a) => a.status === 'absent').length,
     inProgressCount: attempts.filter((a) => a.status === 'in_progress').length,
-    avgScore: scores.length ? Math.round((scores.reduce((s, x) => s + x, 0) / scores.length) * 100) / 100 : null,
-    highestScore: scores.length ? Math.max(...scores) : null,
-    lowestScore: scores.length ? Math.min(...scores) : null,
+    avgScore: !hasPendingMarking && scores.length ? Math.round((scores.reduce((s, x) => s + x, 0) / scores.length) * 100) / 100 : null,
+    highestScore: !hasPendingMarking && scores.length ? Math.max(...scores) : null,
+    lowestScore: !hasPendingMarking && scores.length ? Math.min(...scores) : null,
     effectiveMaxMarks: effMax,
     notScored: !isOffline && effMax === 0,
   };
@@ -1984,13 +2475,12 @@ export async function getTestResults({ actor, testId }) {
     let correct = 0;
     let wrong = 0;
     for (const a of attempts) {
-      if (a.status === 'in_progress' || a.status === 'absent') continue;
+      if (a.status === 'in_progress' || a.status === 'absent' || isAttemptMarkingPending(a)) continue;
       const ans = (a.answers || []).find((x) => String(x.questionId) === qid);
-      if (ans && (ans.selected || []).length > 0) {
+      if (ans && isAnswerProvided(ans)) {
         attempted += 1;
         if (ans.isCorrect === true) correct += 1;
         else if (ans.isCorrect === false) wrong += 1;
-        // Topic accuracy excludes voided items!
         if (!it.voided && q?.topicId && ans.isCorrect != null) {
           const tpId = String(q.topicId);
           if (!topicAgg.has(tpId)) {
@@ -2029,9 +2519,289 @@ export async function getTestResults({ actor, testId }) {
     published: Boolean(test.published),
     title: test.title,
     isClosed,
+    hasPendingMarking,
+    sections: buildSectionSummaries(test),
     summary,
     rows,
     questionStats,
     topicAccuracy,
+  };
+}
+
+/**
+ * Manual marking queue (FE5):
+ * - Addition #1: teachers see ONLY attempts from batches where they currently teach `test.subjectId`.
+ * - Addition #2: opens ONLY after `test.closesAt`.
+ */
+export async function getManualGradingQueue({ actor, testId }) {
+  const test = await Test.findById(testId).lean();
+  if (!test) throw new AppError('Test not found.', { statusCode: 404, code: 'NOT_FOUND' });
+
+  let allowedBatchIds = null;
+  if (actor.role === 'teacher') {
+    const batches = await Batch.find({
+      _id: { $in: test.batchIds || [] },
+      status: 'active',
+      teaching: { $elemMatch: { teacherId: actor._id, subjectId: test.subjectId } },
+    })
+      .select('_id')
+      .lean();
+    if (!batches.length) {
+      throw new AppError('You do not currently teach this subject in any batch for this test.', {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+    allowedBatchIds = batches.map((b) => b._id);
+  } else if (actor.role !== 'admin') {
+    throw new AppError('Forbidden.', { statusCode: 403, code: 'FORBIDDEN' });
+  }
+
+  const now = getNow();
+  if (test.kind !== 'offline' && now < new Date(test.closesAt)) {
+    throw new AppError('Manual marking opens after the test closes.', {
+      statusCode: 409,
+      code: 'TEST_STILL_OPEN',
+    });
+  }
+
+  const qIds = (test.items || []).map((i) => i.questionId);
+  const descQuestions = await Question.find({ _id: { $in: qIds }, type: 'descriptive' })
+    .select('+modelAnswer _id text type maxLength topicId')
+    .lean();
+  const descQMap = new Map(descQuestions.map((q) => [String(q._id), q]));
+  const itemMap = new Map((test.items || []).map((i) => [String(i.questionId), i]));
+
+  const attFilter = {
+    testId: test._id,
+    status: { $in: ['submitted', 'auto_submitted'] },
+  };
+  if (allowedBatchIds) attFilter.batchId = { $in: allowedBatchIds };
+
+  const rawAttempts = await Attempt.find(attFilter).sort({ submittedAt: 1 }).lean();
+  const studentIds = [...new Set(rawAttempts.map((a) => String(a.studentId)))];
+  const users = studentIds.length
+    ? await User.find({ _id: { $in: studentIds } }).select('name studentProfile.admissionNo').lean()
+    : [];
+  const uMap = new Map(users.map((u) => [String(u._id), u]));
+
+  const items = rawAttempts.map((att) => {
+    const u = uMap.get(String(att.studentId));
+    const descriptiveAnswers = [];
+    for (const it of test.items || []) {
+      const q = descQMap.get(String(it.questionId));
+      if (!q) continue;
+      const ans = (att.answers || []).find((a) => String(a.questionId) === String(it.questionId));
+      const textAnswer = typeof ans?.textAnswer === 'string' ? ans.textAnswer : '';
+      descriptiveAnswers.push({
+        questionId: String(q._id),
+        text: q.text,
+        modelAnswer: q.modelAnswer || '',
+        maxMarks: itemMap.get(String(q._id))?.marks ?? it.marks,
+        voided: Boolean(it.voided),
+        textAnswer,
+        isBlank: textAnswer.trim() === '',
+        needsManualGrading: Boolean(ans?.needsManualGrading && !it.voided),
+        marks: ans?.needsManualGrading && !it.voided ? null : ans?.marks ?? 0,
+        manualFeedback: ans?.manualFeedback || '',
+      });
+    }
+    return {
+      attemptId: String(att._id),
+      studentId: String(att.studentId),
+      studentName: u?.name || 'Student',
+      admissionNo: u?.studentProfile?.admissionNo || '',
+      gradingStatus: att.gradingStatus || 'complete',
+      gradingRevision: Number(att.gradingRevision || 0),
+      pendingCount: descriptiveAnswers.filter((d) => d.needsManualGrading).length,
+      score: isAttemptMarkingPending(att) ? null : att.score,
+      descriptiveAnswers,
+    };
+  });
+
+  return {
+    testId: String(test._id),
+    title: test.title,
+    isClosed: true,
+    descriptiveQuestionCount: descQuestions.length,
+    effectiveMaxMarks: getEffectiveMaxMarks(test),
+    attempts: items,
+  };
+}
+
+/**
+ * Atomic manual marking of descriptive answers (FE5):
+ * - Addition #1: teacher must currently teach `test.subjectId` in `attempt.batchId`.
+ * - Addition #2: only allowed after `test.closesAt`.
+ * - Addition #4: shares `gradingRevision` with regrade/void (`409 GRADING_REVISION_CONFLICT`).
+ * - Answer #1: full marks = true, strictly below half = false, middle = null.
+ */
+export async function submitManualGrades({
+  actor,
+  attemptId,
+  expectedGradingRevision,
+  grades = [],
+}) {
+  const attempt = await Attempt.findById(attemptId).lean();
+  if (!attempt) throw new AppError('Attempt not found.', { statusCode: 404, code: 'NOT_FOUND' });
+  if (attempt.status !== 'submitted' && attempt.status !== 'auto_submitted') {
+    throw new AppError('Only submitted attempts can be manually graded.', {
+      statusCode: 409,
+      code: 'ATTEMPT_NOT_SUBMITTED',
+    });
+  }
+
+  const test = await Test.findById(attempt.testId).lean();
+  if (!test) throw new AppError('Test not found.', { statusCode: 404, code: 'NOT_FOUND' });
+
+  // Addition #1: strict batch + subject check for teacher!
+  if (actor.role === 'teacher') {
+    const allowed = await Batch.exists({
+      _id: attempt.batchId,
+      status: 'active',
+      teaching: { $elemMatch: { teacherId: actor._id, subjectId: test.subjectId } },
+    });
+    if (!allowed) {
+      throw new AppError('You do not currently teach this subject in this student’s batch.', {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+      });
+    }
+  } else if (actor.role !== 'admin') {
+    throw new AppError('Forbidden.', { statusCode: 403, code: 'FORBIDDEN' });
+  }
+
+  // Addition #2: manual marking opens ONLY after the test closes!
+  const now = getNow();
+  if (test.kind !== 'offline' && now < new Date(test.closesAt)) {
+    throw new AppError('Manual marking opens after the test closes.', {
+      statusCode: 409,
+      code: 'TEST_STILL_OPEN',
+    });
+  }
+
+  const itemMap = new Map((test.items || []).map((i) => [String(i.questionId), i]));
+  const qIds = (test.items || []).map((i) => i.questionId);
+  const questions = await Question.find({ _id: { $in: qIds } })
+    .select('_id topicId type correct numericalAnswer numericalTolerance acceptedAnswers caseSensitive')
+    .lean();
+  const qMap = new Map(questions.map((q) => [String(q._id), q]));
+
+  const nextAnswers = (attempt.answers || []).map((a) => ({ ...a }));
+  const ansByQ = new Map(nextAnswers.map((a) => [String(a.questionId), a]));
+
+  for (const g of grades) {
+    const qid = String(g.questionId);
+    const q = qMap.get(qid);
+    const item = itemMap.get(qid);
+    if (!q || !item) {
+      throw new AppError('Question not found in this test.', { statusCode: 404, code: 'QUESTION_NOT_FOUND' });
+    }
+    if (q.type !== 'descriptive') {
+      throw new AppError('Only descriptive questions can be manually graded.', {
+        statusCode: 400,
+        code: 'NOT_DESCRIPTIVE',
+      });
+    }
+    if (item.voided) {
+      throw new AppError('Voided questions cannot be graded.', { statusCode: 400, code: 'QUESTION_VOIDED' });
+    }
+    const maxCents = toCents(item.marks);
+    const mNum = Number(g.marks);
+    if (!Number.isFinite(mNum) || mNum < 0 || !hasAtMostTwoDecimals(mNum) || toCents(mNum) > maxCents) {
+      throw new AppError(`Marks must be between 0 and ${item.marks} with at most 2 decimals.`, {
+        statusCode: 400,
+        code: 'INVALID_MARKS',
+      });
+    }
+
+    const ans = ansByQ.get(qid);
+    if (!ans) continue;
+    ans.marks = fromCents(toCents(mNum));
+    ans.isCorrect = descriptiveIsCorrect(toCents(mNum), maxCents);
+    ans.needsManualGrading = false;
+    ans.manualFeedback = String(g.feedback || '').trim();
+    ans.gradedBy = actor._id;
+    ans.gradedAt = now;
+  }
+
+  // Recompute total score across ALL non-voided items!
+  const graded = gradeAttemptPure({
+    test,
+    questionsById: qMap,
+    answers: nextAnswers,
+  });
+
+  const prevPending = isAttemptMarkingPending(attempt);
+  const nextPending = graded.gradingStatus === 'pending';
+
+  // Atomic shared revision guard (Addition #4)
+  const saved = await Attempt.findOneAndUpdate(
+    { _id: attempt._id, gradingRevision: Number(expectedGradingRevision) },
+    {
+      $set: {
+        answers: graded.gradedAnswers,
+        score: graded.score,
+        notScored: graded.notScored,
+        gradingStatus: graded.gradingStatus,
+      },
+      $inc: { gradingRevision: 1 },
+    },
+    { returnDocument: 'after' }
+  ).lean();
+
+  if (!saved) {
+    throw new AppError(
+      'This attempt was just updated by another marker or a regrade. Reload and try again.',
+      { statusCode: 409, code: 'GRADING_REVISION_CONFLICT' }
+    );
+  }
+
+  // Notify student & linked parents when marking completes OR score changes later!
+  const scoreChanged = !prevPending && attempt.score !== saved.score;
+  if ((prevPending && !nextPending) || scoreChanged) {
+    const student = await User.findById(attempt.studentId)
+      .select('studentProfile.parentIds')
+      .lean();
+    const recipients = [attempt.studentId, ...(student?.studentProfile?.parentIds || [])];
+    const type = prevPending ? 'test_graded' : 'test_score_updated';
+    const title = prevPending
+      ? `Result ready: ${test.title}`
+      : `Score updated: ${test.title}`;
+    const body = saved.notScored
+      ? `${test.title} is marked as not scored.`
+      : `Your score is ${saved.score}/${graded.effectiveMaxMarks}.`;
+    await Promise.all(
+      recipients.map((uid) =>
+        notifyUserWithPrefs({
+          userId: uid,
+          type,
+          title,
+          body,
+          link: String(uid) === String(attempt.studentId) ? '/student/tests' : '/parent/tests',
+          dedupeKey: `manual_grade:${saved._id}:r${saved.gradingRevision}:${uid}`,
+        }).catch(() => {})
+      )
+    );
+  }
+
+  await recordActivity({
+    actorId: actor._id,
+    action: 'attempt.manual_grade',
+    entity: 'attempts',
+    entityId: saved._id,
+    after: {
+      gradingStatus: saved.gradingStatus,
+      gradingRevision: saved.gradingRevision,
+      score: saved.score,
+    },
+  });
+
+  return {
+    attemptId: String(saved._id),
+    gradingStatus: saved.gradingStatus,
+    gradingRevision: saved.gradingRevision,
+    score: saved.score,
+    pendingManualCount: graded.pendingManualCount,
   };
 }

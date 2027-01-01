@@ -12,9 +12,11 @@ import { Skeleton } from '../../../components/ui/Skeleton.jsx';
 import { ErrorState } from '../../../components/ui/ErrorState.jsx';
 import { useToast } from '../../../components/ui/Toast.jsx';
 import {
+  useManualGradingQueue,
   usePublishTest,
   useRegradeTest,
   useSaveOfflineResults,
+  useSubmitManualGrades,
   useTest,
   useTestResults,
 } from '../api/useTests.js';
@@ -23,6 +25,7 @@ const STATUS_LABEL = {
   submitted: { text: 'Submitted', variant: 'success' },
   auto_submitted: { text: 'Auto-submitted', variant: 'primary' },
   in_progress: { text: 'In progress', variant: 'accent' },
+  marking_pending: { text: 'Marking pending', variant: 'accent' },
   absent: { text: 'Absent', variant: 'danger' },
   optional: { text: 'Optional', variant: 'neutral' },
   missed: { text: 'Missed', variant: 'danger' },
@@ -40,12 +43,43 @@ export default function TestResultsPage() {
   const regradeMut = useRegradeTest();
   const saveOfflineMut = useSaveOfflineResults();
   const publishMut = usePublishTest();
+  const manualGradeMut = useSubmitManualGrades();
+
+  const hasDescriptive = (resultsQ.data?.questionStats || []).some((q) => q.type === 'descriptive');
+  const canLoadManualQueue =
+    Boolean(resultsQ.data) &&
+    resultsQ.data.kind !== 'offline' &&
+    resultsQ.data.isClosed &&
+    hasDescriptive;
+  const manualQ = useManualGradingQueue(testId, { enabled: canLoadManualQueue });
 
   const [regradeItem, setRegradeItem] = useState(null);
   const [action, setAction] = useState('correct_key');
   const [selectedCorrect, setSelectedCorrect] = useState([]);
+  const [corrNumAns, setCorrNumAns] = useState('');
+  const [corrNumTol, setCorrNumTol] = useState('0');
+  const [corrAccepted, setCorrAccepted] = useState('');
+  const [corrCaseSensitive, setCorrCaseSensitive] = useState(false);
   const [reason, setReason] = useState('');
   const [alsoUpdateBank, setAlsoUpdateBank] = useState(true);
+
+  // Manual marking drafts: { attemptId: { qid: { marks, feedback } } }
+  const [gradeDrafts, setGradeDrafts] = useState({});
+
+  useEffect(() => {
+    if (!manualQ.data?.attempts) return;
+    const init = {};
+    for (const att of manualQ.data.attempts) {
+      init[att.attemptId] = {};
+      for (const d of att.descriptiveAnswers || []) {
+        init[att.attemptId][d.questionId] = {
+          marks: d.marks != null ? String(d.marks) : '',
+          feedback: d.manualFeedback || '',
+        };
+      }
+    }
+    setGradeDrafts(init);
+  }, [manualQ.data]);
 
   // Offline marks state
   const [offlineRows, setOfflineRows] = useState({});
@@ -68,11 +102,25 @@ export default function TestResultsPage() {
   const openRegrade = (qStat) => {
     const fullItem = (testQ.data?.items || []).find((i) => i.questionId === qStat.questionId);
     setRegradeItem({ ...qStat, question: fullItem?.question, correctedCorrect: fullItem?.correctedCorrect });
-    setAction(qStat.voided ? 'unvoid' : 'correct_key');
+    const qType = fullItem?.question?.type || qStat.type;
+    setAction(qStat.voided ? 'unvoid' : qType === 'descriptive' ? 'void' : 'correct_key');
     setSelectedCorrect(
       fullItem?.correctedCorrect?.length
         ? fullItem.correctedCorrect
         : fullItem?.question?.correct || []
+    );
+    setCorrNumAns(fullItem?.correctedNumericalAnswer || fullItem?.question?.numericalAnswer || '');
+    setCorrNumTol(fullItem?.correctedTolerance || fullItem?.question?.numericalTolerance || '0');
+    setCorrAccepted(
+      (fullItem?.correctedAcceptedAnswers?.length
+        ? fullItem.correctedAcceptedAnswers
+        : fullItem?.question?.acceptedAnswers || []
+      ).join('\n')
+    );
+    setCorrCaseSensitive(
+      fullItem?.correctedCaseSensitive !== undefined
+        ? Boolean(fullItem.correctedCaseSensitive)
+        : Boolean(fullItem?.question?.caseSensitive)
     );
     setReason(qStat.voidReason || '');
     setAlsoUpdateBank(true);
@@ -80,17 +128,29 @@ export default function TestResultsPage() {
 
   const handleRegrade = async () => {
     if (!regradeItem) return;
+    const qType = regradeItem.question?.type || regradeItem.type;
+    const body = {
+      action,
+      questionId: regradeItem.questionId,
+      reason,
+      alsoUpdateBank: action === 'correct_key' ? alsoUpdateBank : false,
+    };
+    if (action === 'correct_key') {
+      if (qType === 'numerical') {
+        body.correctedNumericalAnswer = corrNumAns.trim();
+        body.correctedTolerance = corrNumTol.trim() || '0';
+      } else if (qType === 'fillblank') {
+        body.correctedAcceptedAnswers = corrAccepted
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        body.correctedCaseSensitive = corrCaseSensitive;
+      } else {
+        body.correctedCorrect = selectedCorrect;
+      }
+    }
     try {
-      const res = await regradeMut.mutateAsync({
-        id: testId,
-        body: {
-          action,
-          questionId: regradeItem.questionId,
-          correctedCorrect: action === 'correct_key' ? selectedCorrect : undefined,
-          reason,
-          alsoUpdateBank: action === 'correct_key' ? alsoUpdateBank : false,
-        },
-      });
+      const res = await regradeMut.mutateAsync({ id: testId, body });
       toast({
         tone: 'success',
         message: `Regraded ${res.data.regradedAttempts} attempt(s); ${res.data.changedScores} score(s) updated.`,
@@ -98,6 +158,51 @@ export default function TestResultsPage() {
       setRegradeItem(null);
     } catch (err) {
       toast({ tone: 'error', message: err?.message || 'Could not regrade test.' });
+    }
+  };
+
+  const handleSaveManualMarks = async (att) => {
+    const draft = gradeDrafts[att.attemptId] || {};
+    const grades = [];
+    for (const d of att.descriptiveAnswers || []) {
+      if (d.voided || d.isBlank) continue;
+      const entry = draft[d.questionId];
+      if (!entry || entry.marks === '') continue;
+      grades.push({
+        questionId: d.questionId,
+        marks: Number(entry.marks),
+        feedback: entry.feedback || '',
+      });
+    }
+    if (!grades.length) {
+      toast({ tone: 'warning', message: 'Enter marks for at least one descriptive answer.' });
+      return;
+    }
+    try {
+      const res = await manualGradeMut.mutateAsync({
+        testId,
+        attemptId: att.attemptId,
+        expectedGradingRevision: att.gradingRevision,
+        grades,
+      });
+      toast({
+        tone: 'success',
+        message:
+          res.data.gradingStatus === 'complete'
+            ? `Marks saved. Final score: ${res.data.score}.`
+            : `Marks saved (${res.data.pendingManualCount} remaining).`,
+      });
+    } catch (err) {
+      if (err?.code === 'GRADING_REVISION_CONFLICT') {
+        toast({
+          tone: 'error',
+          message: 'Someone else just updated this attempt. Reloaded latest values.',
+        });
+        manualQ.refetch();
+        resultsQ.refetch();
+      } else {
+        toast({ tone: 'error', message: err?.message || 'Could not save marks.' });
+      }
     }
   };
 
@@ -150,7 +255,18 @@ export default function TestResultsPage() {
     return <ErrorState message="Could not load test results." onRetry={resultsQ.refetch} />;
   }
 
-  const { title, kind, published, isClosed, summary, rows = [], questionStats = [], topicAccuracy = [] } = resultsQ.data;
+  const {
+    title,
+    kind,
+    published,
+    isClosed,
+    hasPendingMarking,
+    sections = [],
+    summary,
+    rows = [],
+    questionStats = [],
+    topicAccuracy = [],
+  } = resultsQ.data;
   const isOffline = kind === 'offline';
 
   return (
@@ -199,16 +315,42 @@ export default function TestResultsPage() {
         <Card className="p-4">
           <p className="text-xs text-muted">Average</p>
           <p className="mt-1 font-heading text-2xl font-bold text-text">
-            {summary.avgScore != null ? summary.avgScore : '—'}
+            {hasPendingMarking
+              ? 'Marking pending'
+              : summary.avgScore != null
+                ? summary.avgScore
+                : '—'}
           </p>
         </Card>
         <Card className="p-4">
           <p className="text-xs text-muted">Highest</p>
           <p className="mt-1 font-heading text-2xl font-bold text-text">
-            {summary.highestScore != null ? summary.highestScore : '—'}
+            {hasPendingMarking
+              ? 'Marking pending'
+              : summary.highestScore != null
+                ? summary.highestScore
+                : '—'}
           </p>
         </Card>
       </div>
+
+      {hasPendingMarking && (
+        <Card className="border-accent bg-accent/10 p-3 text-sm text-text">
+          <Badge variant="accent" className="mr-2">Marking pending</Badge>
+          {summary.pendingMarkingCount} attempt(s) still need manual marking. Ranks, averages,
+          and leaderboards are held until all descriptive answers are marked.
+        </Card>
+      )}
+
+      {sections.length > 0 && (
+        <Card className="flex flex-wrap gap-2 p-3">
+          {sections.map((s) => (
+            <Badge key={s.id} variant="neutral">
+              {s.title}: {s.maxMarks} marks ({s.questionCount}Q)
+            </Badge>
+          ))}
+        </Card>
+      )}
 
       {isOffline && (
         <Card className="max-w-xs p-4">
@@ -237,7 +379,7 @@ export default function TestResultsPage() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-text">{r.name}</span>
                   <div className="flex gap-1.5">
-                    {isClosed && r.rank != null && <Badge variant="accent">#{r.rank}</Badge>}
+                    {isClosed && !hasPendingMarking && r.rank != null && <Badge variant="accent">#{r.rank}</Badge>}
                     <Badge variant={st.variant}>{st.text}</Badge>
                   </div>
                 </div>
@@ -278,11 +420,15 @@ export default function TestResultsPage() {
                 ) : (
                   <p className="font-medium text-text">
                     Score:{' '}
-                    {r.notScored
-                      ? 'Not scored'
-                      : r.score != null
-                        ? `${r.score} / ${summary.effectiveMaxMarks}`
-                        : '—'}
+                    {r.gradingStatus === 'pending' ? (
+                      <Badge variant="accent">Marking pending</Badge>
+                    ) : r.notScored ? (
+                      'Not scored'
+                    ) : r.score != null ? (
+                      `${r.score} / ${summary.effectiveMaxMarks}`
+                    ) : (
+                      '—'
+                    )}
                   </p>
                 )}
               </div>
@@ -293,7 +439,7 @@ export default function TestResultsPage() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-border text-muted">
-                {isClosed && <th className="py-2 pr-3 font-medium">Rank</th>}
+                {isClosed && !hasPendingMarking && <th className="py-2 pr-3 font-medium">Rank</th>}
                 <th className="py-2 pr-3 font-medium">Student</th>
                 <th className="py-2 pr-3 font-medium">Batch</th>
                 <th className="py-2 pr-3 font-medium">Status</th>
@@ -306,7 +452,7 @@ export default function TestResultsPage() {
                 const off = offlineRows[r.studentId] || { absent: false, score: '' };
                 return (
                   <tr key={r.studentId} className="border-b border-border last:border-0">
-                    {isClosed && (
+                    {isClosed && !hasPendingMarking && (
                       <td className="py-2.5 pr-3">
                         {r.rank != null ? <Badge variant="accent">#{r.rank}</Badge> : <span className="text-xs text-muted">—</span>}
                       </td>
@@ -351,6 +497,8 @@ export default function TestResultsPage() {
                             Absent
                           </label>
                         </div>
+                      ) : r.gradingStatus === 'pending' ? (
+                        <Badge variant="accent">Marking pending</Badge>
                       ) : r.notScored ? (
                         'Not scored'
                       ) : r.score != null ? (
@@ -366,6 +514,145 @@ export default function TestResultsPage() {
           </table>
         </div>
       </Card>
+
+      {/* Manual Marking Panel for Descriptive Questions */}
+      {!isOffline && hasDescriptive && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-heading text-lg font-semibold text-text">Manual Marking</h2>
+              <p className="text-xs text-muted">
+                {isClosed
+                  ? 'Mark descriptive answers (negative marks never apply; blank answers auto-score 0).'
+                  : 'Manual marking opens after the test closes.'}
+              </p>
+            </div>
+            {hasPendingMarking && (
+              <Badge variant="accent">{summary.pendingMarkingCount} pending</Badge>
+            )}
+          </div>
+
+          {!isClosed ? (
+            <p className="rounded-input border border-border bg-bg p-3 text-sm text-muted">
+              This test is still open. Once it closes, descriptive answers will appear here for marking.
+            </p>
+          ) : manualQ.isLoading ? (
+            <Skeleton className="h-28 rounded-card" />
+          ) : manualQ.isError ? (
+            <ErrorState message="Could not load manual marking queue." onRetry={manualQ.refetch} />
+          ) : (manualQ.data?.attempts || []).length === 0 ? (
+            <p className="text-sm text-muted">No submitted attempts yet.</p>
+          ) : (
+            <div className="space-y-4">
+              {(manualQ.data.attempts || []).map((att) => (
+                <div key={att.attemptId} className="space-y-3 rounded-input border border-border bg-bg p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-text">
+                        {att.studentName}{' '}
+                        <span className="text-xs font-normal text-muted">{att.admissionNo}</span>
+                      </p>
+                      <p className="text-xs text-muted">
+                        {att.gradingStatus === 'pending'
+                          ? `Marking pending (${att.pendingCount} left)`
+                          : `Score: ${att.score} / ${summary.effectiveMaxMarks}`}
+                      </p>
+                    </div>
+                    <Badge variant={att.gradingStatus === 'pending' ? 'accent' : 'success'}>
+                      {att.gradingStatus === 'pending' ? 'Marking pending' : 'Marked'}
+                    </Badge>
+                  </div>
+
+                  <div className="space-y-3">
+                    {(att.descriptiveAnswers || []).map((d) => {
+                      const entry = gradeDrafts[att.attemptId]?.[d.questionId] || { marks: '', feedback: '' };
+                      return (
+                        <div key={d.questionId} className="space-y-2 rounded border border-border bg-surface p-3 text-sm">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-medium text-text">{d.text}</p>
+                            <Badge variant={d.voided ? 'danger' : d.isBlank ? 'neutral' : d.needsManualGrading ? 'accent' : 'success'}>
+                              {d.voided
+                                ? 'Voided'
+                                : d.isBlank
+                                  ? 'Blank — 0'
+                                  : `Max ${d.maxMarks}`}
+                            </Badge>
+                          </div>
+
+                          <div className="rounded border border-border bg-bg p-2.5 text-sm text-text">
+                            <p className="mb-1 text-xs font-semibold text-muted">Student answer</p>
+                            {d.isBlank ? (
+                              <span className="text-muted">No answer written (auto-scored 0).</span>
+                            ) : (
+                              <p className="whitespace-pre-wrap">{d.textAnswer}</p>
+                            )}
+                          </div>
+
+                          {d.modelAnswer && (
+                            <div className="rounded border border-border bg-bg p-2.5 text-xs text-text">
+                              <p className="mb-0.5 font-semibold text-muted">Model answer</p>
+                              <p className="whitespace-pre-wrap">{d.modelAnswer}</p>
+                            </div>
+                          )}
+
+                          {!d.voided && !d.isBlank && (
+                            <div className="grid gap-2 sm:grid-cols-[120px_1fr]">
+                              <Input
+                                label={`Marks (0–${d.maxMarks})`}
+                                type="number"
+                                step="0.01"
+                                min={0}
+                                max={d.maxMarks}
+                                value={entry.marks}
+                                onChange={(e) =>
+                                  setGradeDrafts((prev) => ({
+                                    ...prev,
+                                    [att.attemptId]: {
+                                      ...prev[att.attemptId],
+                                      [d.questionId]: { ...entry, marks: e.target.value },
+                                    },
+                                  }))
+                                }
+                              />
+                              <Input
+                                label="Feedback (optional)"
+                                value={entry.feedback}
+                                maxLength={1000}
+                                placeholder="Short note for the student"
+                                onChange={(e) =>
+                                  setGradeDrafts((prev) => ({
+                                    ...prev,
+                                    [att.attemptId]: {
+                                      ...prev[att.attemptId],
+                                      [d.questionId]: { ...entry, feedback: e.target.value },
+                                    },
+                                  }))
+                                }
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {(att.descriptiveAnswers || []).some((d) => !d.voided && !d.isBlank) && (
+                    <div className="flex justify-end">
+                      <Button
+                        size="sm"
+                        disabled={manualGradeMut.isPending}
+                        onClick={() => handleSaveManualMarks(att)}
+                      >
+                        <Save className="h-4 w-4" /> Save Marks
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* Topic Accuracy (online tests only, voided excluded) */}
       {!isOffline && topicAccuracy.length > 0 && (
@@ -433,13 +720,15 @@ export default function TestResultsPage() {
           <div className="space-y-4">
             <p className="text-sm text-text">{regradeItem.text}</p>
             <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant={action === 'correct_key' ? 'primary' : 'secondary'}
-                onClick={() => setAction('correct_key')}
-              >
-                Correct Answer Key
-              </Button>
+              {(regradeItem.question?.type || regradeItem.type) !== 'descriptive' && (
+                <Button
+                  size="sm"
+                  variant={action === 'correct_key' ? 'primary' : 'secondary'}
+                  onClick={() => setAction('correct_key')}
+                >
+                  Correct Answer Key
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant={action === 'void' ? 'danger' : 'secondary'}
@@ -459,41 +748,96 @@ export default function TestResultsPage() {
             </div>
 
             {action === 'correct_key' && regradeItem.question && (
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-muted">Select corrected option(s):</p>
-                {regradeItem.question.options.map((o) => {
-                  const checked = selectedCorrect.includes(o.id);
-                  return (
-                    <label
-                      key={o.id}
-                      className="flex cursor-pointer items-center gap-2 rounded-input border border-border bg-bg px-3 py-2 text-sm text-text"
-                    >
-                      <input
-                        type={regradeItem.question.type === 'multiple' ? 'checkbox' : 'radio'}
-                        checked={checked}
-                        onChange={() => {
-                          if (regradeItem.question.type === 'multiple') {
-                            setSelectedCorrect((prev) =>
-                              prev.includes(o.id) ? prev.filter((x) => x !== o.id) : [...prev, o.id]
-                            );
-                          } else {
-                            setSelectedCorrect([o.id]);
-                          }
-                        }}
-                      />
-                      <span>{o.text}</span>
-                    </label>
-                  );
-                })}
-                <label className="flex items-center gap-2 pt-1 text-sm text-text">
-                  <input
-                    type="checkbox"
-                    checked={alsoUpdateBank}
-                    onChange={(e) => setAlsoUpdateBank(e.target.checked)}
+              regradeItem.question.type === 'numerical' ? (
+                <div className="space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Input
+                      label="Corrected Numerical Answer"
+                      maxLength={20}
+                      value={corrNumAns}
+                      onChange={(e) => setCorrNumAns(e.target.value)}
+                    />
+                    <Input
+                      label="Allowed Tolerance (±)"
+                      maxLength={20}
+                      value={corrNumTol}
+                      onChange={(e) => setCorrNumTol(e.target.value)}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 pt-1 text-sm text-text">
+                    <input
+                      type="checkbox"
+                      checked={alsoUpdateBank}
+                      onChange={(e) => setAlsoUpdateBank(e.target.checked)}
+                    />
+                    <span>Also update question bank (retire old & create corrected copy)</span>
+                  </label>
+                </div>
+              ) : regradeItem.question.type === 'fillblank' ? (
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-muted">
+                    Accepted answers (one per line)
+                  </label>
+                  <textarea
+                    rows={3}
+                    className="w-full rounded-input border border-border bg-bg p-2.5 text-sm text-text"
+                    value={corrAccepted}
+                    onChange={(e) => setCorrAccepted(e.target.value)}
                   />
-                  <span>Also update question bank (retire old & create corrected copy)</span>
-                </label>
-              </div>
+                  <label className="flex items-center gap-2 text-sm text-text">
+                    <input
+                      type="checkbox"
+                      checked={corrCaseSensitive}
+                      onChange={(e) => setCorrCaseSensitive(e.target.checked)}
+                    />
+                    <span>Case-sensitive matching</span>
+                  </label>
+                  <label className="flex items-center gap-2 pt-1 text-sm text-text">
+                    <input
+                      type="checkbox"
+                      checked={alsoUpdateBank}
+                      onChange={(e) => setAlsoUpdateBank(e.target.checked)}
+                    />
+                    <span>Also update question bank (retire old & create corrected copy)</span>
+                  </label>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted">Select corrected option(s):</p>
+                  {regradeItem.question.options.map((o) => {
+                    const checked = selectedCorrect.includes(o.id);
+                    return (
+                      <label
+                        key={o.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-input border border-border bg-bg px-3 py-2 text-sm text-text"
+                      >
+                        <input
+                          type={regradeItem.question.type === 'multiple' ? 'checkbox' : 'radio'}
+                          checked={checked}
+                          onChange={() => {
+                            if (regradeItem.question.type === 'multiple') {
+                              setSelectedCorrect((prev) =>
+                                prev.includes(o.id) ? prev.filter((x) => x !== o.id) : [...prev, o.id]
+                              );
+                            } else {
+                              setSelectedCorrect([o.id]);
+                            }
+                          }}
+                        />
+                        <span>{o.text}</span>
+                      </label>
+                    );
+                  })}
+                  <label className="flex items-center gap-2 pt-1 text-sm text-text">
+                    <input
+                      type="checkbox"
+                      checked={alsoUpdateBank}
+                      onChange={(e) => setAlsoUpdateBank(e.target.checked)}
+                    />
+                    <span>Also update question bank (retire old & create corrected copy)</span>
+                  </label>
+                </div>
+              )
             )}
 
             {action === 'void' && (

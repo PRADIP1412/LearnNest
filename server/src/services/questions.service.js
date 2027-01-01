@@ -9,6 +9,11 @@ import { AppError } from '../middlewares/errorHandler.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
 import { recordActivity } from './activityLog.service.js';
 import {
+  isValidNumericalString,
+  normalizeBlankAnswer,
+  NUMERICAL_FORMAT_HINT,
+} from '../utils/questionTypes.js';
+import {
   deleteStudyFile,
   getExpiringStudyDownloadUrl,
   QUESTION_IMAGE_LINK_TTL_SEC,
@@ -213,6 +218,115 @@ export async function isQuestionLockedByPublishedOrAttempt(questionId, session =
   return Boolean(await qAtt);
 }
 
+function normalizeTypeSpecificFields({
+  type,
+  options,
+  correctIndices,
+  correctIds,
+  numericalAnswer,
+  numericalTolerance,
+  acceptedAnswers,
+  caseSensitive,
+  modelAnswer,
+  maxLength,
+}) {
+  if (type === 'numerical') {
+    const ans = String(numericalAnswer ?? '').trim();
+    if (!isValidNumericalString(ans, { allowNegative: true })) {
+      throw new AppError(`Invalid numerical answer. ${NUMERICAL_FORMAT_HINT}`, {
+        statusCode: 400,
+        code: 'INVALID_NUMERICAL_ANSWER',
+      });
+    }
+    const tolRaw = numericalTolerance === null || numericalTolerance === undefined || String(numericalTolerance).trim() === ''
+      ? '0'
+      : String(numericalTolerance).trim();
+    if (!isValidNumericalString(tolRaw, { allowNegative: false })) {
+      throw new AppError('Tolerance must be a non-negative number with up to 6 decimal places.', {
+        statusCode: 400,
+        code: 'INVALID_TOLERANCE',
+      });
+    }
+    return {
+      options: [],
+      correct: [],
+      numericalAnswer: ans,
+      numericalTolerance: tolRaw,
+      acceptedAnswers: [],
+      caseSensitive: false,
+      modelAnswer: '',
+      maxLength: 2000,
+    };
+  }
+
+  if (type === 'fillblank') {
+    const cs = Boolean(caseSensitive);
+    const rawList = Array.isArray(acceptedAnswers) ? acceptedAnswers : [];
+    const seen = new Set();
+    const cleaned = [];
+    for (const item of rawList) {
+      const display = String(item ?? '').normalize('NFC').replace(/\s+/gu, ' ').trim();
+      const key = normalizeBlankAnswer(display, { caseSensitive: cs });
+      if (!key || seen.has(key)) continue;
+      if (display.length > 200) {
+        throw new AppError('Each accepted answer must be 200 characters or fewer.', {
+          statusCode: 400,
+          code: 'INVALID_ACCEPTED_ANSWER',
+        });
+      }
+      seen.add(key);
+      cleaned.push(display);
+    }
+    if (cleaned.length < 1 || cleaned.length > 20) {
+      throw new AppError('Provide between 1 and 20 accepted answers for fill-in-the-blank.', {
+        statusCode: 400,
+        code: 'INVALID_ACCEPTED_ANSWER',
+      });
+    }
+    return {
+      options: [],
+      correct: [],
+      numericalAnswer: null,
+      numericalTolerance: '0',
+      acceptedAnswers: cleaned,
+      caseSensitive: cs,
+      modelAnswer: '',
+      maxLength: 2000,
+    };
+  }
+
+  if (type === 'descriptive') {
+    const maxLen = Math.min(5000, Math.max(100, Number(maxLength || 2000)));
+    return {
+      options: [],
+      correct: [],
+      numericalAnswer: null,
+      numericalTolerance: '0',
+      acceptedAnswers: [],
+      caseSensitive: false,
+      modelAnswer: String(modelAnswer || '').trim(),
+      maxLength: maxLen,
+    };
+  }
+
+  const { options: builtOpts, correct: builtCorrect } = normalizeOptionsAndCorrect({
+    type,
+    options,
+    correctIndices,
+    correctIds,
+  });
+  return {
+    options: builtOpts,
+    correct: builtCorrect,
+    numericalAnswer: null,
+    numericalTolerance: '0',
+    acceptedAnswers: [],
+    caseSensitive: false,
+    modelAnswer: '',
+    maxLength: 2000,
+  };
+}
+
 function serializeQuestionForStaff(q, { subjectName = '', topicName = '', isLocked = false } = {}) {
   return {
     id: String(q._id),
@@ -233,6 +347,12 @@ function serializeQuestionForStaff(q, { subjectName = '', topicName = '', isLock
       : null,
     options: (q.options || []).map((o) => ({ id: String(o._id), text: o.text })),
     correct: (q.correct || []).map(String),
+    numericalAnswer: q.numericalAnswer ?? null,
+    numericalTolerance: q.numericalTolerance ?? '0',
+    acceptedAnswers: q.acceptedAnswers || [],
+    caseSensitive: Boolean(q.caseSensitive),
+    modelAnswer: q.modelAnswer || '',
+    maxLength: q.maxLength || 2000,
     status: q.status,
     explanation: q.explanation || '',
     difficulty: q.difficulty || 'medium',
@@ -291,7 +411,7 @@ export async function listQuestions({ actor, query = {} }) {
 
   const [total, docs] = await Promise.all([
     Question.countDocuments(filter),
-    Question.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Question.find(filter).select('+modelAnswer').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
   ]);
 
   if (!docs.length) {
@@ -355,11 +475,17 @@ export async function createQuestion({ actor, data }) {
     throw new AppError('Question text is required.', { statusCode: 400, code: 'VALIDATION_ERROR' });
   }
 
-  const { options, correct } = normalizeOptionsAndCorrect({
+  const normalized = normalizeTypeSpecificFields({
     type: data.type,
     options: data.options,
     correctIndices: data.correctIndices,
     correctIds: data.correctIds,
+    numericalAnswer: data.numericalAnswer,
+    numericalTolerance: data.numericalTolerance,
+    acceptedAnswers: data.acceptedAnswers,
+    caseSensitive: data.caseSensitive,
+    modelAnswer: data.modelAnswer,
+    maxLength: data.maxLength,
   });
 
   let verifiedImage = null;
@@ -379,8 +505,7 @@ export async function createQuestion({ actor, data }) {
     text,
     normalizedText,
     image: verifiedImage,
-    options,
-    correct,
+    ...normalized,
     status: 'active',
     explanation: String(data.explanation || '').trim(),
     difficulty: data.difficulty || 'medium',
@@ -405,7 +530,8 @@ export async function createQuestion({ actor, data }) {
 }
 
 export async function updateQuestion({ actor, questionId, data }) {
-  const existing = await Question.findById(questionId).lean();
+  // Addition #6: explicitly select +modelAnswer so retire+copy NEVER loses modelAnswer!
+  const existing = await Question.findById(questionId).select('+modelAnswer').lean();
   if (!existing) throw new AppError('Question not found.', { statusCode: 404, code: 'NOT_FOUND' });
   await assertQuestionBankSubjectAccess(actor, existing.subjectId);
   if (existing.status === 'retired') {
@@ -445,24 +571,28 @@ export async function updateQuestion({ actor, questionId, data }) {
   }
   const nextNorm = normalizeQuestionText(nextText);
 
-  const shouldUpdateOptions =
-    data.options !== undefined ||
-    data.correctIds !== undefined ||
-    data.correctIndices !== undefined ||
-    data.type !== undefined;
-
-  const { options, correct } = shouldUpdateOptions
-    ? normalizeOptionsAndCorrect({
-        type: nextType,
-        options: data.options !== undefined ? data.options : existing.options,
-        correctIndices: data.correctIndices,
-        correctIds: data.correctIds !== undefined
-          ? data.correctIds
-          : data.correctIndices === undefined
-            ? existing.correct.map(String)
-            : null,
-      })
-    : { options: existing.options, correct: existing.correct };
+  const normalized = normalizeTypeSpecificFields({
+    type: nextType,
+    options: data.options !== undefined ? data.options : existing.options,
+    correctIndices: data.correctIndices,
+    correctIds:
+      data.correctIds !== undefined
+        ? data.correctIds
+        : data.correctIndices === undefined
+          ? existing.correct.map(String)
+          : null,
+    numericalAnswer:
+      data.numericalAnswer !== undefined ? data.numericalAnswer : existing.numericalAnswer,
+    numericalTolerance:
+      data.numericalTolerance !== undefined ? data.numericalTolerance : existing.numericalTolerance,
+    acceptedAnswers:
+      data.acceptedAnswers !== undefined ? data.acceptedAnswers : existing.acceptedAnswers,
+    caseSensitive:
+      data.caseSensitive !== undefined ? data.caseSensitive : existing.caseSensitive,
+    modelAnswer: data.modelAnswer !== undefined ? data.modelAnswer : existing.modelAnswer,
+    maxLength: data.maxLength !== undefined ? data.maxLength : existing.maxLength,
+  });
+  const { options, correct } = normalized;
 
   let nextImage = existing.image || null;
   let newUploadedImage = null;
@@ -527,6 +657,12 @@ export async function updateQuestion({ actor, questionId, data }) {
               image: nextImage,
               options: clonedOpts,
               correct: clonedCorrect,
+              numericalAnswer: normalized.numericalAnswer,
+              numericalTolerance: normalized.numericalTolerance,
+              acceptedAnswers: normalized.acceptedAnswers,
+              caseSensitive: normalized.caseSensitive,
+              modelAnswer: normalized.modelAnswer,
+              maxLength: normalized.maxLength,
               status: 'active',
               explanation: nextExplanation,
               difficulty: nextDifficulty,
@@ -580,6 +716,12 @@ export async function updateQuestion({ actor, questionId, data }) {
         image: nextImage,
         options,
         correct,
+        numericalAnswer: normalized.numericalAnswer,
+        numericalTolerance: normalized.numericalTolerance,
+        acceptedAnswers: normalized.acceptedAnswers,
+        caseSensitive: normalized.caseSensitive,
+        modelAnswer: normalized.modelAnswer,
+        maxLength: normalized.maxLength,
         explanation: nextExplanation,
         difficulty: nextDifficulty,
       },
@@ -611,7 +753,8 @@ export async function updateQuestion({ actor, questionId, data }) {
 }
 
 export async function retireQuestion({ actor, questionId }) {
-  const existing = await Question.findById(questionId).lean();
+  // Addition #6: explicitly select +modelAnswer so retire+copy NEVER loses modelAnswer!
+  const existing = await Question.findById(questionId).select('+modelAnswer').lean();
   if (!existing) throw new AppError('Question not found.', { statusCode: 404, code: 'NOT_FOUND' });
   await assertQuestionBankSubjectAccess(actor, existing.subjectId);
 
@@ -645,10 +788,13 @@ export async function getStaffQuestionImageUrl({ actor, questionId }) {
 
 export function getQuestionsCsvTemplate() {
   return [
-    'topic,type,text,optionA,optionB,optionC,optionD,optionE,optionF,correct,difficulty,explanation',
-    'Clustering,single,"Which algorithm partitions data into k clusters?",K-Means,Apriori,Naive Bayes,ID3,,,A,easy,"K-Means assigns points to k centroids."',
-    'Association Rules,multiple,"Select valid association rule metrics:",Support,Confidence,Entropy,Lift,,,A;B;D,medium,"Entropy is used in decision trees."',
-    'Clustering,truefalse,"K-Means requires specifying k beforehand.",True,False,,,,,True,easy,"The number of clusters k is an input parameter."',
+    'topic,type,text,optionA,optionB,optionC,optionD,optionE,optionF,correct,difficulty,explanation,numericalAnswer,tolerance,acceptedAnswers,caseSensitive,modelAnswer,maxLength',
+    'Clustering,single,"Which algorithm partitions data into k clusters?",K-Means,Apriori,Naive Bayes,ID3,,,A,easy,"K-Means assigns points to k centroids.",,,,,,',
+    'Association Rules,multiple,"Select valid association rule metrics:",Support,Confidence,Entropy,Lift,,,A;B;D,medium,"Entropy is used in decision trees.",,,,,,',
+    'Clustering,truefalse,"K-Means requires specifying k beforehand.",True,False,,,,,True,easy,"The number of clusters k is an input parameter.",,,,,,',
+    'Clustering,numerical,"What is -2.5 + 1.25?",,,,,,,,easy,"Add the decimals.",-1.25,0.01,,,,',
+    'Clustering,fillblank,"The centroid update uses the ____ of assigned points.",,,,,,,,easy,"Mean minimizes squared distance.",,,"mean|average",false,,',
+    'Clustering,descriptive,"Explain how K-Means converges.",,,,,,,,medium,"Explain both steps.",,,,,"Repeat assignment and centroid update until centroids stabilize.",1500',
   ].join('\n');
 }
 
@@ -757,8 +903,9 @@ export async function importQuestionsFromCsv({ actor, subjectId, csvText, mode =
     }
 
     const type = String(r.type || '').trim().toLowerCase();
-    if (!['single', 'multiple', 'truefalse'].includes(type)) {
-      errors.push(`Invalid type "${r.type || ''}". Use single, multiple, or truefalse.`);
+    const validTypes = ['single', 'multiple', 'truefalse', 'numerical', 'fillblank', 'descriptive'];
+    if (!validTypes.includes(type)) {
+      errors.push(`Invalid type "${r.type || ''}". Use single, multiple, truefalse, numerical, fillblank, or descriptive.`);
     }
 
     const text = cleanText(r.text || '');
@@ -769,29 +916,72 @@ export async function importQuestionsFromCsv({ actor, subjectId, csvText, mode =
       .map((v) => cleanText(v || ''))
       .filter(Boolean);
 
-    const optList = type === 'truefalse' && rawOpts.length === 0 ? ['True', 'False'] : rawOpts;
-    if (type === 'truefalse') {
-      if (optList.length !== 2) errors.push('True/False questions must have 2 options (or leave blank for True/False).');
-    } else if (['single', 'multiple'].includes(type)) {
-      if (optList.length < 2 || optList.length > 6) {
-        errors.push(`Provide 2 to 6 options (found ${optList.length}).`);
+    let optList = [];
+    let correctIndices = [];
+    let typeFields = {
+      numericalAnswer: null,
+      numericalTolerance: '0',
+      acceptedAnswers: [],
+      caseSensitive: false,
+      modelAnswer: '',
+      maxLength: 2000,
+    };
+
+    if (type === 'numerical') {
+      const ans = String(r.numericalanswer ?? '').trim();
+      const tol = String(r.numericaltolerance ?? r.tolerance ?? '0').trim() || '0';
+      if (!isValidNumericalString(ans, { allowNegative: true })) {
+        errors.push(`Invalid numericalAnswer "${ans}". ${NUMERICAL_FORMAT_HINT}`);
       }
-    }
+      if (!isValidNumericalString(tol, { allowNegative: false })) {
+        errors.push(`Invalid tolerance "${tol}". Must be >= 0 with up to 6 decimals.`);
+      }
+      typeFields.numericalAnswer = ans;
+      typeFields.numericalTolerance = tol;
+    } else if (type === 'fillblank') {
+      const csRaw = String(r.casesensitive ?? 'false').trim().toLowerCase();
+      const cs = csRaw === 'true' || csRaw === '1' || csRaw === 'yes';
+      const accepted = String(r.acceptedanswers ?? '')
+        .split(/[|;]/)
+        .map((a) => String(a).normalize('NFC').replace(/\s+/gu, ' ').trim())
+        .filter(Boolean);
+      if (accepted.length < 1 || accepted.length > 20) {
+        errors.push('fillblank requires 1 to 20 acceptedAnswers separated by |.');
+      }
+      typeFields.acceptedAnswers = [...new Set(accepted)];
+      typeFields.caseSensitive = cs;
+    } else if (type === 'descriptive') {
+      const mlRaw = r.maxlength ? Number(r.maxlength) : 2000;
+      if (!Number.isInteger(mlRaw) || mlRaw < 100 || mlRaw > 5000) {
+        errors.push('descriptive maxLength must be an integer between 100 and 5000.');
+      }
+      typeFields.modelAnswer = String(r.modelanswer || '').trim();
+      typeFields.maxLength = Number.isInteger(mlRaw) ? Math.min(5000, Math.max(100, mlRaw)) : 2000;
+    } else {
+      optList = type === 'truefalse' && rawOpts.length === 0 ? ['True', 'False'] : rawOpts;
+      if (type === 'truefalse') {
+        if (optList.length !== 2) errors.push('True/False questions must have 2 options (or leave blank for True/False).');
+      } else if (['single', 'multiple'].includes(type)) {
+        if (optList.length < 2 || optList.length > 6) {
+          errors.push(`Provide 2 to 6 options (found ${optList.length}).`);
+        }
+      }
 
-    const optLower = new Set();
-    for (const o of optList) {
-      const k = o.toLowerCase();
-      if (optLower.has(k)) errors.push(`Duplicate option "${o}".`);
-      optLower.add(k);
-    }
+      const optLower = new Set();
+      for (const o of optList) {
+        const k = o.toLowerCase();
+        if (optLower.has(k)) errors.push(`Duplicate option "${o}".`);
+        optLower.add(k);
+      }
 
-    const correctIndices = parseCorrectTokens(r.correct, type, optList.length);
-    if (type === 'single' && correctIndices.length !== 1) {
-      errors.push('Single-choice requires exactly 1 valid correct option (e.g. A or 1).');
-    } else if (type === 'truefalse' && correctIndices.length !== 1) {
-      errors.push('True/False requires True, False, A, or B as correct.');
-    } else if (type === 'multiple' && correctIndices.length < 1) {
-      errors.push('Multiple-choice requires 1+ valid correct options (e.g. A;C or 1;3).');
+      correctIndices = parseCorrectTokens(r.correct, type, optList.length);
+      if (type === 'single' && correctIndices.length !== 1) {
+        errors.push('Single-choice requires exactly 1 valid correct option (e.g. A or 1).');
+      } else if (type === 'truefalse' && correctIndices.length !== 1) {
+        errors.push('True/False requires True, False, A, or B as correct.');
+      } else if (type === 'multiple' && correctIndices.length < 1) {
+        errors.push('Multiple-choice requires 1+ valid correct options (e.g. A;C or 1;3).');
+      }
     }
 
     const difficultyRaw = String(r.difficulty || 'medium').trim().toLowerCase();
@@ -847,6 +1037,7 @@ export async function importQuestionsFromCsv({ actor, subjectId, csvText, mode =
       image: null,
       options: builtOpts,
       correct: correctIds,
+      ...typeFields,
       status: 'active',
       explanation,
       difficulty,
@@ -881,7 +1072,8 @@ export async function importQuestionsFromCsv({ actor, subjectId, csvText, mode =
 }
 
 export async function approveQuestion({ actor, questionId }) {
-  const existing = await Question.findById(questionId).lean();
+  // Addition #6: explicitly select +modelAnswer so retire+copy NEVER loses modelAnswer!
+  const existing = await Question.findById(questionId).select('+modelAnswer').lean();
   if (!existing) {
     throw new AppError('Question not found.', { statusCode: 404, code: 'NOT_FOUND' });
   }

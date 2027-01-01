@@ -2,7 +2,14 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-export const QUESTION_TYPES = ['single', 'multiple', 'truefalse'];
+export const QUESTION_TYPES = [
+  'single',
+  'multiple',
+  'truefalse',
+  'numerical',
+  'fillblank',
+  'descriptive',
+];
 export const QUESTION_DIFFICULTIES = ['easy', 'medium', 'hard'];
 export const QUESTION_STATUSES = ['active', 'retired'];
 export const QUESTION_SOURCES = ['manual', 'csv', 'ai'];
@@ -33,8 +40,17 @@ const questionSchema = new Schema(
     text: { type: String, required: true, trim: true, maxlength: 4000 },
     normalizedText: { type: String, required: true, trim: true },
     image: { type: fileSchema, default: null },
-    options: { type: [optionSchema], required: true, default: [] },
-    correct: { type: [Schema.Types.ObjectId], required: true, default: [] },
+    options: { type: [optionSchema], default: [] },
+    correct: { type: [Schema.Types.ObjectId], default: [] },
+    // Numerical (FE5): exact decimal string + non-negative tolerance (scaled BigInt math)
+    numericalAnswer: { type: String, trim: true, default: null },
+    numericalTolerance: { type: String, trim: true, default: '0' },
+    // Fill-in-the-blank (FE5): 1 blank with accepted answers list (Unicode NFC safe)
+    acceptedAnswers: { type: [String], default: [] },
+    caseSensitive: { type: Boolean, default: false },
+    // Descriptive (FE5): private model answer (NEVER exposed before close / to students during test)
+    modelAnswer: { type: String, trim: true, default: '', maxlength: 4000, select: false },
+    maxLength: { type: Number, default: 2000, min: 100, max: 5000 },
     status: { type: String, enum: QUESTION_STATUSES, default: 'active' },
     explanation: { type: String, trim: true, default: '', maxlength: 4000 },
     difficulty: { type: String, enum: QUESTION_DIFFICULTIES, default: 'medium' },

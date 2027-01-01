@@ -76,14 +76,19 @@ export default function TestReviewPage() {
     );
   }
 
+  const sections = att.sections || [];
+  const sectionMap = new Map(sections.map((s) => [s.id, s]));
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Review: ${att.testTitle}`}
         description={
-          att.notScored
-            ? 'Not scored (all questions voided)'
-            : `Score: ${att.score} / ${att.effectiveMaxMarks}`
+          att.gradingStatus === 'pending'
+            ? 'Marking pending — your score will appear after your teacher grades all descriptive answers.'
+            : att.notScored
+              ? 'Not scored (all questions voided)'
+              : `Score: ${att.score} / ${att.effectiveMaxMarks}`
         }
         actions={
           <Button variant="secondary" onClick={() => navigate(`/${user.role}/tests`)}>
@@ -92,20 +97,52 @@ export default function TestReviewPage() {
         }
       />
 
+      {att.gradingStatus === 'pending' && (
+        <Card className="border-accent bg-accent/10 p-4 text-sm text-text">
+          <Badge variant="accent" className="mr-2">Marking pending</Badge>
+          Descriptive answers are waiting to be marked by your teacher. Ungraded answers are not counted as zero.
+        </Card>
+      )}
+
+      {sections.length > 0 && (
+        <Card className="flex flex-wrap gap-2 p-3">
+          {sections.map((s) => (
+            <Badge key={s.id} variant="neutral">
+              {s.title}:{' '}
+              {s.earnedMarks != null
+                ? `${s.earnedMarks} / ${s.maxMarks}`
+                : `${s.maxMarks} marks`}{' '}
+              ({s.questionCount}Q)
+            </Badge>
+          ))}
+        </Card>
+      )}
+
       <div className="space-y-4">
         {(att.questions || []).map((q, idx) => {
           const isSaved = savedMap.has(q.questionId);
           const correctSet = new Set(q.correct || []);
           const selectedSet = new Set(q.selected || []);
+          const sec = q.sectionId ? sectionMap.get(q.sectionId) : null;
           return (
             <Card key={q.questionId} className="space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="neutral">Q{idx + 1}</Badge>
+                  {sec && <Badge variant="neutral">{sec.title}</Badge>}
+                  <Badge variant="neutral">{q.marks}m</Badge>
                   {q.voided ? (
                     <Badge variant="neutral">Voided</Badge>
                   ) : q.answerWithheldReason ? (
                     <Badge variant="neutral">Solution withheld</Badge>
+                  ) : q.needsManualGrading ? (
+                    <Badge variant="accent">Marking pending</Badge>
+                  ) : q.type === 'descriptive' ? (
+                    <Badge variant={q.earnedMarks === q.marks ? 'success' : q.earnedMarks === 0 ? 'neutral' : 'primary'}>
+                      {String(q.textAnswer || '').trim() === ''
+                        ? 'Blank — 0'
+                        : `Marked: ${q.earnedMarks} / ${q.marks}`}
+                    </Badge>
                   ) : q.isCorrect === true ? (
                     <Badge variant="success">Correct ({q.earnedMarks})</Badge>
                   ) : q.isCorrect === false ? (
@@ -151,31 +188,86 @@ export default function TestReviewPage() {
               <p className="whitespace-pre-wrap text-base font-medium text-text">{q.text}</p>
               {q.hasImage && <QuestionImage testId={testId} questionId={q.questionId} />}
 
-              <ul className="space-y-1.5">
-                {q.options.map((o) => {
-                  const chosen = selectedSet.has(o.id);
-                  const isRight = !q.answerWithheldReason && correctSet.has(o.id);
-                  let cls = 'border-border bg-bg';
-                  if (isRight) cls = 'border-success bg-success/10';
-                  else if (chosen && !q.answerWithheldReason && q.isCorrect === false) {
-                    cls = 'border-danger bg-danger/10';
-                  }
-                  return (
-                    <li
-                      key={o.id}
-                      className={`flex flex-wrap items-center gap-2 rounded-input border px-3 py-2 text-sm text-text ${cls}`}
-                    >
-                      {isRight && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
-                      {chosen && !isRight && !q.answerWithheldReason && (
-                        <XCircle className="h-4 w-4 shrink-0 text-danger" />
-                      )}
-                      <span className="flex-1">{o.text}</span>
-                      {chosen && <Badge variant="neutral">Your answer</Badge>}
-                      {isRight && <Badge variant="success">Correct</Badge>}
-                    </li>
-                  );
-                })}
-              </ul>
+              {q.type === 'numerical' ? (
+                <div className="space-y-2 text-sm">
+                  <div className="rounded-input border border-border bg-bg px-3 py-2 text-text">
+                    <span className="font-semibold">Your answer: </span>
+                    {String(q.numericAnswer || '').trim() || <span className="text-muted">Unanswered</span>}
+                  </div>
+                  {!q.answerWithheldReason && (
+                    <div className="rounded-input border border-success bg-success/10 px-3 py-2 text-text">
+                      <span className="font-semibold">Correct value: </span>
+                      {q.numericalAnswer}
+                      {q.numericalTolerance && q.numericalTolerance !== '0'
+                        ? ` (± ${q.numericalTolerance})`
+                        : ''}
+                    </div>
+                  )}
+                </div>
+              ) : q.type === 'fillblank' ? (
+                <div className="space-y-2 text-sm">
+                  <div className="rounded-input border border-border bg-bg px-3 py-2 text-text">
+                    <span className="font-semibold">Your answer: </span>
+                    {String(q.textAnswer || '').trim() || <span className="text-muted">Unanswered</span>}
+                  </div>
+                  {!q.answerWithheldReason && (
+                    <div className="rounded-input border border-success bg-success/10 px-3 py-2 text-text">
+                      <span className="font-semibold">Accepted answer(s): </span>
+                      {(q.acceptedAnswers || []).join(', ')}
+                      {q.caseSensitive ? ' (case-sensitive)' : ''}
+                    </div>
+                  )}
+                </div>
+              ) : q.type === 'descriptive' ? (
+                <div className="space-y-2 text-sm">
+                  <div className="rounded-input border border-border bg-bg px-3 py-2 text-text">
+                    <span className="font-semibold">Your answer: </span>
+                    {String(q.textAnswer || '').trim() ? (
+                      <p className="mt-1 whitespace-pre-wrap">{q.textAnswer}</p>
+                    ) : (
+                      <span className="text-muted">Blank — 0</span>
+                    )}
+                  </div>
+                  {q.manualFeedback && (
+                    <div className="rounded-input border border-primary/40 bg-primary/5 px-3 py-2 text-text">
+                      <span className="font-semibold">Teacher feedback: </span>
+                      <span className="whitespace-pre-wrap">{q.manualFeedback}</span>
+                    </div>
+                  )}
+                  {!q.answerWithheldReason && q.modelAnswer && (
+                    <div className="rounded-input border border-success bg-success/10 px-3 py-2 text-text">
+                      <span className="font-semibold">Model answer: </span>
+                      <p className="mt-1 whitespace-pre-wrap">{q.modelAnswer}</p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <ul className="space-y-1.5">
+                  {q.options.map((o) => {
+                    const chosen = selectedSet.has(o.id);
+                    const isRight = !q.answerWithheldReason && correctSet.has(o.id);
+                    let cls = 'border-border bg-bg';
+                    if (isRight) cls = 'border-success bg-success/10';
+                    else if (chosen && !q.answerWithheldReason && q.isCorrect === false) {
+                      cls = 'border-danger bg-danger/10';
+                    }
+                    return (
+                      <li
+                        key={o.id}
+                        className={`flex flex-wrap items-center gap-2 rounded-input border px-3 py-2 text-sm text-text ${cls}`}
+                      >
+                        {isRight && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
+                        {chosen && !isRight && !q.answerWithheldReason && (
+                          <XCircle className="h-4 w-4 shrink-0 text-danger" />
+                        )}
+                        <span className="flex-1">{o.text}</span>
+                        {chosen && <Badge variant="neutral">Your answer</Badge>}
+                        {isRight && <Badge variant="success">Correct</Badge>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
 
               {q.voided && q.voidReason && (
                 <p className="text-sm text-muted">Void reason: {q.voidReason}</p>

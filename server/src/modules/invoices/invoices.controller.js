@@ -25,12 +25,16 @@ export const listInvoicesController = asyncHandler(async (req, res) => {
 });
 
 export const listDefaultersController = asyncHandler(async (req, res) => {
-  const { defaulters, summary, meta } = await listDefaulters(req.validated.query);
+  const { defaulters, summary, meta } = await listDefaulters(req.validated.query, {
+    actor: req.user,
+  });
   return sendSuccess(res, { defaulters, summary }, { meta });
 });
 
 export const listNotBilledController = asyncHandler(async (req, res) => {
-  const { notBilled, meta } = await listNotBilledEnrollments(req.validated.query);
+  const { notBilled, meta } = await listNotBilledEnrollments(req.validated.query, {
+    actor: req.user,
+  });
   return sendSuccess(res, { notBilled }, { meta });
 });
 

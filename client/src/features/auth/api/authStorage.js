@@ -29,6 +29,7 @@ export const ROLE_HOME_PATHS = {
   teacher: '/teacher',
   student: '/student',
   parent: '/parent',
+  accountant: '/accountant',
 };
 
 export function getRoleHomePath(role) {

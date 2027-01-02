@@ -447,7 +447,7 @@ export async function assertStudentFeeAccess(actor, targetStudentId) {
       code: 'FORBIDDEN',
     });
   }
-  if (actor.role === 'admin') return;
+  if (actor.role === 'admin' || actor.role === 'accountant') return;
   if (actor.role === 'student') {
     if (String(actor._id) !== String(targetStudentId)) {
       throw new AppError('You can only view your own fees.', {
@@ -494,5 +494,6 @@ export async function getAllowedFeeStudentIds(actor) {
       .lean();
     return kids.map((k) => k._id);
   }
-  return null; // admin: all
+  if (actor.role === 'admin' || actor.role === 'accountant') return null;
+  throw new AppError('Forbidden.', { statusCode: 403, code: 'FORBIDDEN' });
 }

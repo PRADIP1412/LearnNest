@@ -60,6 +60,9 @@ export function initSocket(httpServer, { clientUrl }) {
 
     socket.on('class:join', async ({ lectureId } = {}, ack) => {
       try {
+        if (user?.role === 'accountant') {
+          return ack?.({ ok: false, error: 'FORBIDDEN', message: 'Access denied' });
+        }
         if (!lectureId || !/^[0-9a-fA-F]{24}$/.test(String(lectureId))) {
           return ack?.({ ok: false, error: 'INVALID_LECTURE_ID' });
         }
@@ -82,6 +85,9 @@ export function initSocket(httpServer, { clientUrl }) {
 
     socket.on('chat:join', async ({ conversationId } = {}, ack) => {
       try {
+        if (user?.role === 'accountant') {
+          return ack?.({ ok: false, error: 'FORBIDDEN', message: 'Access denied' });
+        }
         if (!conversationId || !/^[0-9a-fA-F]{24}$/.test(String(conversationId))) {
           return ack?.({ ok: false, error: 'INVALID_CONVERSATION_ID' });
         }
@@ -102,6 +108,9 @@ export function initSocket(httpServer, { clientUrl }) {
 
     socket.on('chat:send', async ({ conversationId, text } = {}, ack) => {
       try {
+        if (user?.role === 'accountant') {
+          return ack?.({ ok: false, error: 'FORBIDDEN', message: 'Access denied' });
+        }
         const { sendConversationMessage } = await import('../services/chat.service.js');
         const message = await sendConversationMessage({ conversationId, text, actor: user });
         return ack?.({ ok: true, message });

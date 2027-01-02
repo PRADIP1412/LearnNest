@@ -71,10 +71,10 @@ async function auditExport(req, reportType, filters, rowCount) {
   });
 }
 
-// Teachers strictly get 403 on fee reports!
+// Teachers strictly get 403 on fee reports; accountant may view & export CSV.
 router.get(
   '/fees',
-  requireRole('admin'),
+  requireRole('admin', 'accountant'),
   validate({ query: feesReportQuerySchema }),
   asyncHandler(async (req, res) => {
     const { format, ...opts } = req.validated.query;

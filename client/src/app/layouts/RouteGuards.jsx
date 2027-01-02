@@ -7,6 +7,7 @@ import AdminLayout from './AdminLayout.jsx';
 import TeacherLayout from './TeacherLayout.jsx';
 import StudentLayout from './StudentLayout.jsx';
 import ParentLayout from './ParentLayout.jsx';
+import AccountantLayout from './AccountantLayout.jsx';
 import PublicLandingPage from '../../features/public/pages/PublicLandingPage.jsx';
 
 function AuthLoadingScreen() {
@@ -63,10 +64,11 @@ export function RequireAuth({ allowMustChangePassword = false }) {
   return <Outlet />;
 }
 
-export function RequireRole({ role }) {
+export function RequireRole({ role, roles }) {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== role) {
+  const allowed = roles ? roles : [role];
+  if (!allowed.includes(user.role)) {
     return <Navigate to={getRoleHomePath(user.role)} replace />;
   }
   return <Outlet />;
@@ -107,5 +109,6 @@ export function RoleAwareLayout() {
   if (user?.role === 'teacher') return <TeacherLayout />;
   if (user?.role === 'student') return <StudentLayout />;
   if (user?.role === 'parent') return <ParentLayout />;
+  if (user?.role === 'accountant') return <AccountantLayout />;
   return <Outlet />;
 }

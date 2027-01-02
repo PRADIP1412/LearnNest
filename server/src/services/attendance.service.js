@@ -361,8 +361,16 @@ export async function saveLectureAttendance({ actor, lectureId, data }) {
         {
           $set: {
             attendanceMarked: true,
-            attendanceMarkedBy: actor._id,
-            attendanceMarkedAt: now,
+            // Preserve first-marked timestamp & marker on later edits so on-time entries never turn late (FE4 Addition #9).
+            ...(lecture.attendanceMarked && lecture.attendanceMarkedAt
+              ? {
+                  attendanceEditedBy: actor._id,
+                  attendanceEditedAt: now,
+                }
+              : {
+                  attendanceMarkedBy: actor._id,
+                  attendanceMarkedAt: now,
+                }),
           },
           $inc: { attendanceRevision: 1 },
         },

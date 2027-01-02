@@ -30,6 +30,7 @@ const ROLE_TABS = [
   { value: 'student', label: 'Students' },
   { value: 'teacher', label: 'Teachers' },
   { value: 'parent', label: 'Parents' },
+  { value: 'accountant', label: 'Accountants' },
   { value: 'admin', label: 'Admins' },
 ];
 
@@ -38,6 +39,7 @@ const ROLE_BADGE_VARIANT = {
   teacher: 'primary',
   student: 'success',
   parent: 'neutral',
+  accountant: 'neutral',
 };
 
 export default function UsersListPage() {

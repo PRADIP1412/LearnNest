@@ -31,12 +31,14 @@ import {
   useToast,
 } from '../../../components/ui/index.js';
 import { formatPaise } from '../../../lib/formatters.js';
+import { useAuth } from '../../auth/api/AuthContext.jsx';
 import { useBatchesQuery } from '../../academics/api/useAcademics.js';
 import {
   downloadReceiptPdf,
   useCheckOrderStatusMutation,
   useCreateFeePlanMutation,
   useDefaultersQuery,
+  useFeeBatchesQuery,
   useFeePlansQuery,
   useNotBilledQuery,
   usePaymentsQuery,
@@ -53,6 +55,9 @@ function emptyInstalment(no) {
 }
 
 export default function AdminFeesPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const ledgerBase = isAdmin ? '/admin/fees/students' : '/accountant/fees/students';
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('plans');
   const [batchFilter, setBatchFilter] = useState('');
@@ -68,8 +73,11 @@ export default function AdminFeesPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const batchesQuery = useBatchesQuery({ status: 'active', limit: 500 });
-  const batches = batchesQuery.data?.batches || [];
+  const adminBatchesQ = useBatchesQuery({ status: 'active', limit: 500 }, { enabled: isAdmin });
+  const feeBatchesQ = useFeeBatchesQuery({ status: 'active' }, { enabled: !isAdmin });
+  const batches = isAdmin
+    ? adminBatchesQ.data?.batches || []
+    : feeBatchesQ.data?.batches || [];
 
   const plansQuery = useFeePlansQuery(
     { batchId: batchFilter, search: debouncedSearch, page, limit: 20 },
@@ -278,28 +286,32 @@ export default function AdminFeesPage() {
         </div>
       ),
     },
-    {
-      key: 'actions',
-      label: 'Actions',
-      align: 'right',
-      render: (p) => (
-        <div className="flex justify-end gap-1.5">
-          {!p.isLocked && (
-            <Button size="sm" variant="secondary" leftIcon={PenLine} onClick={() => openEditPlan(p)}>
-              Edit
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            leftIcon={Archive}
-            onClick={() => setArchiveTarget(p)}
-          >
-            {p.status === 'active' ? 'Archive' : 'Restore'}
-          </Button>
-        </div>
-      ),
-    },
+    ...(isAdmin
+      ? [
+          {
+            key: 'actions',
+            label: 'Actions',
+            align: 'right',
+            render: (p) => (
+              <div className="flex justify-end gap-1.5">
+                {!p.isLocked && (
+                  <Button size="sm" variant="secondary" leftIcon={PenLine} onClick={() => openEditPlan(p)}>
+                    Edit
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  leftIcon={Archive}
+                  onClick={() => setArchiveTarget(p)}
+                >
+                  {p.status === 'active' ? 'Archive' : 'Restore'}
+                </Button>
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const notBilledColumns = [
@@ -309,20 +321,32 @@ export default function AdminFeesPage() {
       render: (r) => (
         <div>
           <p className="font-semibold text-text">{r.studentName}</p>
-          <p className="text-xs text-muted">{r.admissionNo || r.studentUsername}</p>
+          <p className="text-xs text-muted">{r.admissionNo || (isAdmin ? r.studentUsername : '—')}</p>
         </div>
       ),
     },
     { key: 'batch', label: 'Batch', render: (r) => `${r.batchName} (${r.academicYear})` },
     { key: 'from', label: 'Joined', render: (r) => r.from },
-    { key: 'conc', label: 'Concession', render: (r) => `${r.concessionPercent}%` },
+    ...(isAdmin
+      ? [{ key: 'conc', label: 'Concession', render: (r) => `${r.concessionPercent}%` }]
+      : []),
     {
       key: 'action',
       label: 'Action',
       align: 'right',
       render: (r) => (
         <Link
-          to={`/admin/fees/students/${r.studentId}`}
+          to={`${ledgerBase}/${r.studentId}`}
+          state={{
+            notBilled: {
+              enrollmentId: r.enrollmentId,
+              batchId: r.batchId,
+              batchName: r.batchName,
+              academicYear: r.academicYear,
+              studentName: r.studentName,
+              admissionNo: r.admissionNo,
+            },
+          }}
           className="inline-flex h-8 items-center rounded-input border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary hover:bg-primary/15"
         >
           Assign Plan &amp; Bill
@@ -339,10 +363,10 @@ export default function AdminFeesPage() {
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-semibold text-text">{d.studentName}</span>
-            {d.studentStatus === 'inactive' && <Badge variant="danger">Inactive</Badge>}
+            {isAdmin && d.studentStatus === 'inactive' && <Badge variant="danger">Inactive</Badge>}
           </div>
           <p className="text-xs text-muted">
-            {d.admissionNo || d.studentUsername} · {d.batches.join(', ') || 'Earlier batch'}
+            {d.admissionNo || (isAdmin ? d.studentUsername : '—')} · {d.batches.join(', ') || 'Earlier batch'}
           </p>
         </div>
       ),
@@ -357,7 +381,7 @@ export default function AdminFeesPage() {
       align: 'right',
       render: (d) => (
         <Link
-          to={`/admin/fees/students/${d.studentId}`}
+          to={`${ledgerBase}/${d.studentId}`}
           className="inline-flex h-8 items-center rounded-input border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary hover:bg-primary/15"
         >
           Open Ledger
@@ -407,7 +431,7 @@ export default function AdminFeesPage() {
       align: 'right',
       render: (p) => (
         <div className="flex flex-wrap justify-end gap-1.5">
-          {p.method === 'razorpay' && p.status === 'created' && p.orderId && (
+          {isAdmin && p.method === 'razorpay' && p.status === 'created' && p.orderId && (
             <Button
               size="sm"
               variant="secondary"
@@ -427,7 +451,7 @@ export default function AdminFeesPage() {
               PDF
             </Button>
           )}
-          {p.kind === 'payment' && p.status === 'success' && !p.reversed ? (
+          {isAdmin && p.kind === 'payment' && p.status === 'success' && !p.reversed ? (
             <Button
               size="sm"
               variant="ghost"
@@ -472,9 +496,11 @@ export default function AdminFeesPage() {
             >
               Send Reminders
             </Button>
-            <Button leftIcon={Plus} onClick={openCreatePlan} disabled={batches.length === 0}>
-              New Fee Plan
-            </Button>
+            {isAdmin && (
+              <Button leftIcon={Plus} onClick={openCreatePlan} disabled={batches.length === 0}>
+                New Fee Plan
+              </Button>
+            )}
           </div>
         }
       />
@@ -502,7 +528,7 @@ export default function AdminFeesPage() {
               { value: 'not-billed', label: 'Not Billed' },
               { value: 'defaulters', label: 'Defaulters' },
               { value: 'payments', label: 'Payments' },
-              { value: 'unallocated', label: 'Unallocated' },
+              ...(isAdmin ? [{ value: 'unallocated', label: 'Unallocated' }] : []),
               { value: 'reports', label: 'Reports' },
             ]}
           />

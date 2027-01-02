@@ -15,8 +15,10 @@ import {
   Swords,
   Trophy,
   UserCircle,
+  UserCheck,
   Users,
   Video,
+  Wallet,
 } from 'lucide-react';
 import { RoleShell } from './RoleShell.jsx';
 
@@ -40,6 +42,8 @@ const TEACHER_NAV = [
   { to: '/teacher/messages', label: 'Messages', icon: MessageSquare },
   { to: '/teacher/announcements', label: 'Announcements', icon: Megaphone },
   { to: '/teacher/reports', label: 'Reports', icon: FileBarChart2 },
+  { to: '/teacher/salary', label: 'My Salary', icon: Wallet },
+  { to: '/teacher/my-performance', label: 'My Performance', icon: UserCheck },
   { to: '/tickets', label: 'Feedback & Help', icon: LifeBuoy },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];

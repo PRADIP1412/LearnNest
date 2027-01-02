@@ -17,13 +17,24 @@ import {
 
 const router = Router();
 
-// Admin only — teachers get 403 on all fee endpoints!
-router.use(auth, requirePasswordChanged, requireRole('admin'));
+// Admin full access; accountant read-only; teachers get 403.
+router.use(auth, requirePasswordChanged);
 
-router.get('/', validate({ query: listFeePlansQuerySchema }), listFeePlansController);
-router.post('/', validate({ body: createFeePlanSchema }), createFeePlanController);
+router.get(
+  '/',
+  requireRole('admin', 'accountant'),
+  validate({ query: listFeePlansQuerySchema }),
+  listFeePlansController
+);
+router.post(
+  '/',
+  requireRole('admin'),
+  validate({ body: createFeePlanSchema }),
+  createFeePlanController
+);
 router.patch(
   '/:id',
+  requireRole('admin'),
   validate({ params: feePlanIdParamsSchema, body: updateFeePlanSchema }),
   updateFeePlanController
 );

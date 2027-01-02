@@ -30,7 +30,7 @@ const RESERVED_STUDENT_ID_RE = /^ln\d{4}-\d{4,}$/i;
 
 const createFormSchema = z
   .object({
-    role: z.enum(['student', 'teacher', 'parent', 'admin']),
+    role: z.enum(['student', 'teacher', 'parent', 'accountant', 'admin']),
     username: z.string().trim().optional(),
     name: z.string().trim().min(2, { error: 'Name must be at least 2 characters' }),
     email: z
@@ -62,7 +62,7 @@ const createFormSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['username'],
-        message: 'Username is required for teacher, parent, and admin accounts',
+        message: 'Username is required for teacher, parent, accountant, and admin accounts',
       });
     }
     if (data.username && RESERVED_STUDENT_ID_RE.test(data.username)) {
@@ -266,7 +266,7 @@ export default function UserCreatePage() {
     <div className="space-y-6">
       <PageHeader
         title="Add User"
-        description="Create a student, teacher, parent, or admin account with a one-time temporary password."
+        description="Create a student, teacher, parent, accountant, or admin account with a one-time temporary password."
         actions={
           <Link
             to="/admin/users"
@@ -289,6 +289,7 @@ export default function UserCreatePage() {
                 { value: 'student', label: 'Student' },
                 { value: 'teacher', label: 'Teacher' },
                 { value: 'parent', label: 'Parent' },
+                { value: 'accountant', label: 'Accountant' },
                 { value: 'admin', label: 'Admin' },
               ]}
               {...register('role')}

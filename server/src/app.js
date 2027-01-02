@@ -37,6 +37,7 @@ import aiRoutes from './modules/ai/ai.routes.js';
 import revisionRoutes from './modules/revision/revision.routes.js';
 import leavesRoutes from './modules/leaves/leaves.routes.js';
 import teachersRoutes from './modules/teachers/teachers.routes.js';
+import salariesRoutes from './modules/salaries/salaries.routes.js';
 import feePlansRoutes from './modules/feePlans/feePlans.routes.js';
 import invoicesRoutes from './modules/invoices/invoices.routes.js';
 import paymentsRoutes from './modules/payments/payments.routes.js';
@@ -190,6 +191,7 @@ export function createApp({
   );
   app.use('/api/v1/leaves', leavesRoutes);
   app.use('/api/v1/teachers', teachersRoutes);
+  app.use('/api/v1/salaries', salariesRoutes);
   app.use('/api/v1/fee-plans', feePlansRoutes);
   app.use('/api/v1/invoices', invoicesRoutes);
   app.use('/api/v1/payments', paymentsRoutes);

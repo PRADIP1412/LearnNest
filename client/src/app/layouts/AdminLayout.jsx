@@ -19,7 +19,9 @@ import {
   Swords,
   Trophy,
   UserCircle,
+  UserCheck,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { RoleShell } from './RoleShell.jsx';
 
@@ -45,6 +47,8 @@ const ADMIN_NAV = [
   { to: '/admin/announcements', label: 'Announcements', icon: Megaphone },
   { to: '/admin/tickets', label: 'Tickets', icon: LifeBuoy },
   { to: '/admin/fees', label: 'Fees', icon: IndianRupee },
+  { to: '/admin/salaries', label: 'Salaries', icon: Wallet },
+  { to: '/admin/teacher-performance', label: 'Teacher Perf.', icon: UserCheck },
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
   { to: '/admin/reports', label: 'Reports', icon: FileBarChart2 },
   { to: '/admin/settings', label: 'Settings', icon: Settings },

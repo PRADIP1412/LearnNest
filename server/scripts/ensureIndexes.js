@@ -61,6 +61,7 @@ const modelFiles = [
   'PtmSlot.js',
   'Question.js',
   'RevisionItem.js',
+  'Salary.js',
   'Setting.js',
   'SharedDoubt.js',
   'StudentIdCard.js',

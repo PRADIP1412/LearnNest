@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-export const USER_ROLES = ['admin', 'teacher', 'student', 'parent'];
+export const USER_ROLES = ['admin', 'teacher', 'student', 'parent', 'accountant'];
 export const USER_STATUSES = ['active', 'inactive'];
 
 export const fileSubSchema = new Schema(

@@ -33,21 +33,21 @@ router.use(auth, requirePasswordChanged);
 
 router.get(
   '/',
-  requireRole('admin', 'student', 'parent'),
+  requireRole('admin', 'accountant', 'student', 'parent'),
   validate({ query: listPaymentsQuerySchema }),
   listPaymentsController
 );
 
 router.post(
   '/offline/preview',
-  requireRole('admin'),
+  requireRole('admin', 'accountant'),
   validate({ body: previewOfflinePaymentSchema }),
   previewOfflinePaymentController
 );
 
 router.post(
   '/offline',
-  requireRole('admin'),
+  requireRole('admin', 'accountant'),
   validate({ body: createOfflinePaymentSchema }),
   recordOfflinePaymentController
 );
@@ -82,7 +82,7 @@ router.post(
 
 router.get(
   '/:id/receipt',
-  requireRole('admin', 'student', 'parent'),
+  requireRole('admin', 'accountant', 'student', 'parent'),
   validate({ params: paymentIdParamsSchema }),
   getReceiptPdfController
 );

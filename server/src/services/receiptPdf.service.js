@@ -74,7 +74,7 @@ function writeMultiscriptText(doc, text, { bold = false, width, continued = fals
   });
 }
 
-async function fetchLogoBufferSafe(url) {
+export async function fetchLogoBufferSafe(url) {
   if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) return null;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
@@ -196,7 +196,7 @@ export async function buildReceiptPdfBuffer({
     doc.moveDown(0.6);
     doc.font('NotoBold').text('Student: ', { continued: true });
     writeMultiscriptText(doc, student?.name || '—', { bold: false, width: 420 });
-    doc.font('NotoBold').text('Student ID: ', { continued: true }).font('NotoRegular').text(student?.studentProfile?.admissionNo || student?.username || '—');
+    doc.font('NotoBold').text('Student ID: ', { continued: true }).font('NotoRegular').text(student?.studentProfile?.admissionNo || '—');
     doc.moveDown(1);
 
     // Allocations table header

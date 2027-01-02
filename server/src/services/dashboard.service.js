@@ -12,6 +12,7 @@ import { Invoice } from '../models/Invoice.js';
 import { Lecture } from '../models/Lecture.js';
 import { Payment } from '../models/Payment.js';
 import { RevisionItem } from '../models/RevisionItem.js';
+import { Salary } from '../models/Salary.js';
 import { Subject } from '../models/Subject.js';
 import { Submission } from '../models/Submission.js';
 import { TeacherLeave } from '../models/TeacherLeave.js';
@@ -1198,10 +1199,90 @@ async function buildAdminDashboardSections({ todayIST, now, settings, sectionOve
   };
 }
 
+async function buildAccountantDashboardSections({ todayIST, sectionOverrides = {} }) {
+  const monthStart = `${todayIST.slice(0, 7)}-01`;
+  const currentMonth = todayIST.slice(0, 7);
+  const fyCode = getFinancialYearCode(todayIST);
+
+  const [fees, defaulters, notBilled, salaries] = await Promise.all([
+    runSection(
+      'fees',
+      async () => {
+        const [todayRep, monthRep, fyRep] = await Promise.all([
+          buildFeeReport({ view: 'daily', fromDate: todayIST, toDate: todayIST }),
+          buildFeeReport({ view: 'monthly', fromDate: monthStart, toDate: todayIST }),
+          buildFeeReport({ view: 'fy', fy: fyCode }),
+        ]);
+        const openInvoices = await Invoice.find({ status: { $in: ['pending', 'partial'] } })
+          .select('amount discount lateFinePerDay maxFine finePaid fineWaived paidAmount dueDate status')
+          .lean();
+        let overdueTotal = 0;
+        for (const inv of openInvoices) {
+          const st = computeInvoiceState(inv, todayIST);
+          if (st.isOverdue) overdueTotal += st.totalDue;
+        }
+        return {
+          todayNet: todayRep.summary?.netCollected || 0,
+          monthNet: monthRep.summary?.netCollected || 0,
+          fyCode,
+          fyNet: fyRep.summary?.netCollected || 0,
+          overdueTotal,
+        };
+      },
+      sectionOverrides
+    ),
+    runSection(
+      'defaulters',
+      async () => {
+        const openInvoices = await Invoice.find({ status: { $in: ['pending', 'partial'] } })
+          .select('studentId amount discount lateFinePerDay maxFine finePaid fineWaived paidAmount dueDate status')
+          .lean();
+        const defaulterIds = new Set();
+        for (const inv of openInvoices) {
+          const st = computeInvoiceState(inv, todayIST);
+          if (st.isOverdue || st.fineDue > 0) defaulterIds.add(String(inv.studentId));
+        }
+        return { count: defaulterIds.size };
+      },
+      sectionOverrides
+    ),
+    runSection(
+      'notBilled',
+      async () => {
+        const [activeEnrs, billedIds] = await Promise.all([
+          Enrollment.find({ status: 'active' }).select('_id').lean(),
+          Invoice.distinct('enrollmentId', { status: { $in: ['pending', 'partial', 'paid'] } }),
+        ]);
+        const billedSet = new Set(billedIds.map(String));
+        return { count: activeEnrs.filter((e) => !billedSet.has(String(e._id))).length };
+      },
+      sectionOverrides
+    ),
+    runSection(
+      'salaries',
+      async () => {
+        const [draftCount, paidThisMonthCount] = await Promise.all([
+          Salary.countDocuments({ status: 'draft' }),
+          Salary.countDocuments({ status: 'paid', month: currentMonth }),
+        ]);
+        return { month: currentMonth, draftCount, paidThisMonthCount };
+      },
+      sectionOverrides
+    ),
+  ]);
+
+  return { sections: { fees, defaulters, notBilled, salaries } };
+}
+
 export async function getDashboardForUser({ user, childId = null, sectionOverrides = {} }) {
   const now = getNow();
   const todayIST = getTodayIST();
   const settings = await getInstituteSettings();
+
+  if (user.role === 'accountant') {
+    const data = await buildAccountantDashboardSections({ todayIST, sectionOverrides });
+    return { role: 'accountant', asOfDate: todayIST, generatedAt: now.toISOString(), ...data };
+  }
 
   if (user.role === 'student') {
     const data = await buildStudentDashboardSections({

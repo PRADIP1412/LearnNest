@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { getEnv } from '../config/env.js';
+import { isAccountantRouteAllowed } from '../config/accountantAllowlist.js';
 import { User } from '../models/User.js';
 import { AppError } from './errorHandler.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -67,6 +68,14 @@ export const auth = asyncHandler(async (req, _res, next) => {
     throw new AppError('Session has been invalidated. Please sign in again.', {
       statusCode: 401,
       code: 'TOKEN_REVOKED',
+    });
+  }
+
+  // Central deny-by-default guard for accountant (covers ALL current & future routes).
+  if (user.role === 'accountant' && !isAccountantRouteAllowed(req.method, req.originalUrl)) {
+    throw new AppError('Accountants do not have access to this resource.', {
+      statusCode: 403,
+      code: 'FORBIDDEN',
     });
   }
 

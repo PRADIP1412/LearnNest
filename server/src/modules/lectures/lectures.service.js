@@ -977,8 +977,16 @@ export async function logLectureCoverage({ actor, lectureId, data }) {
         noNewTopic: Boolean(data.noNewTopic),
         noNewTopicKind: data.noNewTopic ? data.noNewTopicKind : null,
         coverageNote: data.coverageNote || '',
-        loggedBy: actor._id,
-        loggedAt: now,
+        // Preserve first-logged timestamp & logger on later edits so on-time entries never turn late (FE4 Addition #9).
+        ...(lecture.coverageLogged && lecture.loggedAt
+          ? {
+              coverageEditedBy: actor._id,
+              coverageEditedAt: now,
+            }
+          : {
+              loggedBy: actor._id,
+              loggedAt: now,
+            }),
         // Clear any pending cancellation request once logged.
         ...(lecture.cancelRequest?.status === 'pending' ? { cancelRequest: null } : {}),
       },

@@ -125,12 +125,18 @@ const lectureSchema = new Schema(
     coverageNote: { type: String, trim: true, default: '' },
     loggedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     loggedAt: { type: Date, default: null },
+    // Preserves first-logged timestamps when topics are edited later (FE4).
+    coverageEditedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    coverageEditedAt: { type: Date, default: null },
 
     // Attendance state (Section 4.1)
     attendanceMarked: { type: Boolean, default: false },
     attendanceRevision: { type: Number, default: 0, min: 0 },
     attendanceMarkedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     attendanceMarkedAt: { type: Date, default: null },
+    // Preserves first-marked timestamps when attendance is edited later (FE4).
+    attendanceEditedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    attendanceEditedAt: { type: Date, default: null },
 
     // Delivery fields (Section 4.2)
     kind: { type: String, enum: LECTURE_KINDS, default: 'class' },

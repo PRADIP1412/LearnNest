@@ -15,7 +15,33 @@ export const feeKeys = {
   paymentList: (params) => ['payments', 'list', params],
   feeReport: (params) => ['reports', 'fees', params],
   feeImpact: (enrollmentId, date) => ['enrollments', 'fee-impact', enrollmentId, date || 'today'],
+  feeBatches: (params) => ['fees', 'batches', params],
+  feeStudents: (params) => ['fees', 'students', params],
 };
+
+export function useFeeBatchesQuery(params = {}, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: feeKeys.feeBatches(params),
+    queryFn: async () => {
+      const res = await apiClient.get('/fees/batches', { params: clean(params) });
+      return { batches: res.data?.batches || [] };
+    },
+    enabled,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useFeeStudentsQuery(params = {}, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: feeKeys.feeStudents(params),
+    queryFn: async () => {
+      const res = await apiClient.get('/fees/students', { params: clean(params) });
+      return { students: res.data?.students || [], meta: res.meta };
+    },
+    enabled,
+    staleTime: 15 * 1000,
+  });
+}
 
 function clean(params = {}) {
   return Object.fromEntries(

@@ -21,8 +21,8 @@ Based on Final Functionality List v1.0 · MongoDB with Mongoose · 30 collection
 ## 2. People and Academic Setup
 
 ### users
-All four roles. (features A, B, C)
-- Identity: role* admin|teacher|student|parent, username*, name*, email, phone, avatar file, status active|inactive
+All five roles. (features A, B, C, FE9)
+- Identity: role* admin|teacher|student|parent|accountant, username*, name*, email, phone, avatar file, status active|inactive
 - Security: passwordHash*, mustChangePassword, tokenVersion, resetTokenHash, resetExpiry
 - notificationPrefs: {email, inApp, categories: {announcements, classes, attendance, study, tests, fees, doubts, chat}}
 - studentProfile: admissionNo, dob, gender, address, parentIds [users], documents [{label, file}], guardianConsent {byId, at}, remarks [{teacherId, text, visibleToParent, at}], leftOn, leftReason
@@ -224,9 +224,18 @@ Who changed what. (features K9)
 - Indexes: entity + entityId; createdAt
 
 ### counters
-Running numbers, permanent alert state and daily limits. (features B1, E3, I3, J6)
-- Fields: key*, value*, expiresAt (omitted for permanent keys: `student_id:*`, `receipt:*`, `low_att_state:*`)
+Running numbers, permanent alert state and daily limits. (features B1, E3, I3, J6, FE4)
+- Fields: key*, value*, expiresAt (omitted for permanent keys: `student_id:*`, `receipt:*`, `salary_slip:*`, `low_att_state:*`)
 - Indexes: key unique; auto-delete at expiresAt
+
+### salaries
+Monthly teacher salary records (integer paise; no tax calculation; no real money transfer). (features FE4, FE9)
+- Fields: teacherId*, month* (`YYYY-MM`, no future months; inactive teachers allowed), base*, additions [{_id, label, amount}], deductions [{_id, label, amount}], net* (server-computed, >= 0), note, status draft|paid|reversed, paidDate, paidAt, paidMethod cash|upi|bank|cheque, paymentReference, paidBy, slipNo (`LN-SAL-FYxxxx-xx-0001`), payIdempotencyKey (`select: false`), reversesSalaryId, reversedAt, reversedBy, reversalReason, createdBy*, updatedBy
+- Indexes: teacherId + month unique **partial** where `status $in ['draft', 'paid']` (reversed records free the slot for a replacement); status + month; paidDate; slipNo unique (sparse); payIdempotencyKey unique (sparse); reversesSalaryId unique (sparse)
+- Privacy: salary mutations log metadata only in `activityLogs` (never amounts); responses send `Cache-Control: no-store, private`.
+
+### lectures (Section 9.6 addition)
+- Added `coverageEditedBy`, `coverageEditedAt`, `attendanceEditedBy`, `attendanceEditedAt` so later edits preserve the original first-logged `loggedAt`/`loggedBy` and `attendanceMarkedAt`/`attendanceMarkedBy` timestamps for on-time teacher activity tracking.
 
 ## 7. Calculated, Not Stored
 

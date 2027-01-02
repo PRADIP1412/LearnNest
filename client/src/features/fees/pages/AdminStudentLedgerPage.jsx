@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Download,
@@ -24,6 +24,7 @@ import {
   useToast,
 } from '../../../components/ui/index.js';
 import { formatPaise } from '../../../lib/formatters.js';
+import { useAuth } from '../../auth/api/AuthContext.jsx';
 import { useEnrollmentsQuery } from '../../academics/api/useAcademics.js';
 import { getTodayISTClient } from '../../schedule/utils/time.js';
 import { useUserQuery } from '../../users/api/useUsers.js';
@@ -47,15 +48,30 @@ import {
 
 export default function AdminStudentLedgerPage() {
   const { id: studentId } = useParams();
+  const location = useLocation();
+  const passedEnrollment = location.state?.notBilled || null;
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const feesBackPath = isAdmin ? '/admin/fees' : '/accountant/fees';
   const { toast } = useToast();
   const todayIST = getTodayISTClient();
 
-  const studentQuery = useUserQuery(studentId);
-  const enrollmentsQuery = useEnrollmentsQuery({ studentId, limit: 20 });
+  const studentQuery = useUserQuery(studentId, { enabled: isAdmin });
+  const enrollmentsQuery = useEnrollmentsQuery({ studentId, limit: 20 }, { enabled: isAdmin });
   const invoicesQuery = useInvoicesQuery({ studentId, limit: 100 });
   const paymentsQuery = usePaymentsQuery({ studentId, limit: 50 });
 
-  const activeEnrollment = (enrollmentsQuery.data?.enrollments || []).find((e) => e.status === 'active');
+  const activeEnrollment = isAdmin
+    ? (enrollmentsQuery.data?.enrollments || []).find((e) => e.status === 'active')
+    : passedEnrollment
+      ? {
+          id: passedEnrollment.enrollmentId,
+          batchId: passedEnrollment.batchId,
+          batch: { name: passedEnrollment.batchName },
+          academicYear: passedEnrollment.academicYear,
+          feePlanId: '',
+        }
+      : null;
   const plansQuery = useFeePlansQuery(
     { batchId: activeEnrollment?.batchId, status: 'active', limit: 50 },
     { enabled: Boolean(activeEnrollment?.batchId) }
@@ -87,7 +103,19 @@ export default function AdminStudentLedgerPage() {
   const [reverseTarget, setReverseTarget] = useState(null);
   const [reverseReason, setReverseReason] = useState('');
 
-  const student = studentQuery.data;
+  const student = isAdmin
+    ? studentQuery.data
+    : invoicesQuery.data?.invoices?.[0]
+      ? {
+          name: invoicesQuery.data.invoices[0].studentName,
+          studentProfile: { admissionNo: invoicesQuery.data.invoices[0].admissionNo },
+        }
+      : paymentsQuery.data?.payments?.[0]
+        ? {
+            name: paymentsQuery.data.payments[0].studentName,
+            studentProfile: { admissionNo: paymentsQuery.data.payments[0].admissionNo },
+          }
+        : { name: 'Student', studentProfile: { admissionNo: '' } };
   const summary = invoicesQuery.data?.summary;
   const invoices = invoicesQuery.data?.invoices || [];
   const payments = paymentsQuery.data?.payments || [];
@@ -230,14 +258,14 @@ export default function AdminStudentLedgerPage() {
     );
   }
 
-  if (studentQuery.isError || !student) {
+  if (isAdmin && (studentQuery.isError || !student)) {
     return <ErrorState message={studentQuery.error?.message || 'Student not found'} />;
   }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2 text-sm text-muted">
-        <Link to="/admin/fees" className="inline-flex items-center gap-1 hover:text-primary">
+        <Link to={feesBackPath} className="inline-flex items-center gap-1 hover:text-primary">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Fees
         </Link>
@@ -245,8 +273,16 @@ export default function AdminStudentLedgerPage() {
 
       <PageHeader
         title={`${student.name} — Fee Ledger`}
-        description={`${student.studentProfile?.admissionNo || student.username} · All invoices and payments across current and earlier batches.`}
-        badge={student.status === 'inactive' ? <Badge variant="danger">Inactive</Badge> : <Badge variant="success">Active</Badge>}
+        description={`${student.studentProfile?.admissionNo || (isAdmin ? student.username : '—')} · All invoices and payments across current and earlier batches.`}
+        badge={
+          isAdmin ? (
+            student.status === 'inactive' ? (
+              <Badge variant="danger">Inactive</Badge>
+            ) : (
+              <Badge variant="success">Active</Badge>
+            )
+          ) : null
+        }
         actions={
           <Button leftIcon={IndianRupee} disabled={!summary?.totalDue} onClick={openPayModal}>
             Record Payment
@@ -267,7 +303,11 @@ export default function AdminStudentLedgerPage() {
       {activeEnrollment && (
         <Card
           title="Active Batch Fee Plan"
-          description={`Batch: ${activeEnrollment.batch?.name} (${activeEnrollment.academicYear}) · Concession: ${activeEnrollment.concessionPercent}%`}
+          description={
+            isAdmin
+              ? `Batch: ${activeEnrollment.batch?.name} (${activeEnrollment.academicYear}) · Concession: ${activeEnrollment.concessionPercent}%`
+              : `Batch: ${activeEnrollment.batch?.name} (${activeEnrollment.academicYear})`
+          }
         >
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-full sm:w-72">
@@ -336,7 +376,7 @@ export default function AdminStudentLedgerPage() {
                     </p>
                   )}
 
-                  {inv.status !== 'cancelled' && !inv.closedAtPaidAmount && (
+                  {isAdmin && inv.status !== 'cancelled' && !inv.closedAtPaidAmount && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       <Button
                         size="sm"
@@ -410,18 +450,20 @@ export default function AdminStudentLedgerPage() {
                   ) : (
                     <>
                       <Badge variant="success">Paid</Badge>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-danger hover:bg-danger/10"
-                        leftIcon={RotateCcw}
-                        onClick={() => {
-                          setReverseReason('');
-                          setReverseTarget(p);
-                        }}
-                      >
-                        Reverse
-                      </Button>
+                      {isAdmin && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-danger hover:bg-danger/10"
+                          leftIcon={RotateCcw}
+                          onClick={() => {
+                            setReverseReason('');
+                            setReverseTarget(p);
+                          }}
+                        >
+                          Reverse
+                        </Button>
+                      )}
                     </>
                   )}
                 </div>

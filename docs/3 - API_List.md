@@ -171,22 +171,37 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 
 | Endpoint | Who | Checks and errors | IDs |
 |---|---|---|---|
-| GET POST /fee-plans, PATCH /fee-plans/:id | A (T: 403) | Unique instalment nos, ordered due dates, sum matches total; locked once invoices exist | J1 |
-| POST /invoices/generate | A | Idempotent; single or batch bulk; concession rounding on last instalment; late joiner +7d; refuses plan change after payment | J1 |
-| GET /invoices, PATCH /invoices/:id | A; S, P read own (T: 403) | Live IST fine calculation; earlier-batch dues visible; extra discount & fine waive require reason; fine invariant guard | J1,J4,J5 |
-| GET /invoices/defaulters | A | Calculated overdue principal or unpaid fine, including inactive students (marked) | J5 |
-| GET /invoices/not-billed | A | Active enrollments without a fee plan | J1 |
+| GET POST /fee-plans, PATCH /fee-plans/:id | GET: A, Acc; writes: A (T: 403) | Unique instalment nos, ordered due dates, sum matches total; locked once invoices exist | J1,FE9 |
+| POST /invoices/generate | A, Acc | Idempotent; single or batch bulk; concession rounding on last instalment; late joiner +7d; refuses plan change after payment | J1,FE9 |
+| GET /invoices, PATCH /invoices/:id | GET: A, Acc, S/P own; PATCH: A (T: 403) | Live IST fine calculation; earlier-batch dues visible; accountant receives only student name, admissionNo, batch; extra discount & fine waive require reason | J1,J4,J5,FE9 |
+| GET /invoices/defaulters | A, Acc | Calculated overdue principal or unpaid fine, including inactive students (admin only sees phone/status; accountant gets name, admissionNo, batches only) | J5,FE9 |
+| GET /invoices/not-billed | A, Acc | Active enrollments without a fee plan (accountant gets name, admissionNo, batch only) | J1,FE9 |
 | POST /payments/order | S, P | Test mode only (`rzp_test_*`); server computes amount (min ₹1, partial ok, never above due); double-click reuses open order; pending never alters balances | J2 |
 | POST /payments/verify | S, P | HMAC check + Razorpay API fetch (order, amount, currency, captured); single idempotent settler; excess stored unallocated | J2 |
 | POST /payments/webhook | Razorpay | Raw body HMAC, exempt from normal rate limit; dup/unknown returns 200; temp error returns 5xx; out-of-order safe | J2 |
 | POST /payments/orders/:id/check-status | A, S, P own | Fetches order payments from Razorpay for closed browsers/localhost; settles if captured | J2 |
 | POST /payments/:id/resolve-unallocated | A | Apply excess to open invoice (no second receipt) OR mark refunded with ref; never both, never twice | J2,J3 |
-| POST /payments/offline/preview | A | Oldest-first, fine-first preview as of `paidDate` with `allocationToken` | J2,J4 |
-| POST /payments/offline | A | Cash/UPI/Bank; `Idempotency-Key` (409 if reused with different details); `409 ALLOCATION_CHANGED`; FY receipt; backdate guard | J2,J4 |
+| POST /payments/offline/preview | A, Acc | Oldest-first, fine-first preview as of `paidDate` with `allocationToken` | J2,J4,FE9 |
+| POST /payments/offline | A, Acc | Cash/UPI/Bank; `Idempotency-Key` (409 if reused with different details); `409 ALLOCATION_CHANGED`; FY receipt; backdate guard | J2,J4,FE9 |
 | POST /payments/:id/reverse | A | Reverses once (`reversesPaymentId` unique); blocked if excess pending/applied/refunded; online reversal shows bookkeeping-only notice | J3 |
-| GET /payments, GET /payments/:id/receipt | A; S, P own (T: 403) | History & PDF receipt (Unicode Noto fonts, ₹ symbol, REVERSED banner, unallocated line) | J3,J6 |
-| POST /fees/reminders | A | Upcoming within next 3 days + overdue; 7d dedupe per invoice+stage; prefs; daily email cap; fault-isolated | J6 |
-| GET /reports/fees | A (T: 403) | Daily, monthly, FY (Apr–Mar), by method, outstanding by batch; reversals on own date; unallocated shown separately; formula-safe CSV | J7,K5 |
+| GET /payments, GET /payments/:id/receipt | A, Acc; S, P own (T: 403) | History (accountant omits `studentUsername`) & PDF receipt (Unicode Noto fonts, ₹ symbol, REVERSED banner, unallocated line) | J3,J6,FE9 |
+| POST /fees/reminders | A, Acc | Upcoming within next 3 days + overdue; 7d dedupe per invoice+stage; prefs; daily email cap; fault-isolated | J6,FE9 |
+| GET /fees/students, GET /fees/batches | A, Acc | Minimal fee-desk pickers (student: `{id, name, admissionNo, activeBatchName}` only; batch: `{id, name, academicYear, status}` only) | FE9 |
+| GET /reports/fees | A, Acc (T: 403) | Daily, monthly, FY (Apr–Mar), by method, outstanding by batch; reversals on own date; unallocated shown separately; formula-safe CSV | J7,K5,FE9 |
+
+## 8b. Salaries & Teacher Activity (Section 9.6)
+
+> Central deny-by-default guard inside `auth` middleware (`server/src/config/accountantAllowlist.js`) restricts `accountant` strictly to an explicit `(method, path)` allowlist; every other authenticated route (including future routes) returns `403`. Public `POST /tickets` (inquiry/admission) remains unauthenticated. Broadcast announcements exclude `accountant`. Socket.IO denies `class:join`, `chat:join`, and `chat:send` for `accountant`.
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| GET /salaries/teachers | A, Acc | Minimal picker `{id, name, status}` incl. inactive teachers (no contacts/docs) | FE4,FE9 |
+| GET /salaries, GET /salaries/:id | A, Acc, T (own `paid` only) | `Cache-Control: no-store, private`; teachers never see `draft`, `reversed`, or other teachers | FE4,FE9 |
+| POST /salaries, PATCH /salaries/:id, DELETE /salaries/:id | A, Acc | Integer paise, server-computed `net >= 0`, no future months, inactive teacher allowed; partial unique `(teacherId, month)` for `draft`/`paid`; paid/reversed immutable (`409`); no amounts in `activityLogs` | FE4,FE9 |
+| POST /salaries/:id/pay | A, Acc | Atomic conditional `draft -> paid` (double-click safe `409`); optional `Idempotency-Key`; permanent `LN-SAL-FYxxxx-xx-0001` slip number; `salary_paid` notice with no amount | FE4,FE9 |
+| POST /salaries/:id/reverse | A, Acc | Atomic conditional `paid -> reversed` with required reason; frees `(teacherId, month)` for replacement | FE4,FE9 |
+| GET /salaries/:id/slip, GET /salaries/export | Slip: A, Acc, T (own `paid`); CSV: A, Acc | Unicode PDF slip (`REVERSED` banner when reversed) & UTF-8 BOM formula-safe CSV; `Cache-Control: no-store, private` | FE4,FE9 |
+| GET /teachers/performance, GET /teachers/:id/performance | All: A; Own: T (Acc: 403) | Live-calculated (classes held, attendance & topics on time within 48h after window ends or already on time, doubt response median via `getDoubtResponseTimes`, live marking pending); excludes admin-marked/logged, approved leave (even w/o sub), and classes covered by subs; edits never turn on-time late; no ranking, no overall score, no salary link, `null` -> `"No data"` | FE4 |
 
 ## 9. General
 

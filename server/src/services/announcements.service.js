@@ -65,8 +65,13 @@ async function resolveAnnouncementRecipients({ batchIds = [], roles = [], author
   const recipientIds = new Set();
 
   if (!hasBatches && !hasRoles) {
-    // Everyone active
-    const users = await User.find({ status: 'active' }).select('_id').lean();
+    // Everyone active EXCEPT accountant (Addition #5: never notify/email accountants on broadcast announcements)
+    const users = await User.find({
+      status: 'active',
+      role: { $in: ['admin', 'teacher', 'student', 'parent'] },
+    })
+      .select('_id')
+      .lean();
     for (const u of users) recipientIds.add(String(u._id));
   } else if (!hasBatches && hasRoles) {
     const users = await User.find({ status: 'active', role: { $in: roles } }).select('_id').lean();

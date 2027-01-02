@@ -26,28 +26,28 @@ router.use(auth, requirePasswordChanged);
 
 router.get(
   '/',
-  requireRole('admin', 'student', 'parent'),
+  requireRole('admin', 'accountant', 'student', 'parent'),
   validate({ query: listInvoicesQuerySchema }),
   listInvoicesController
 );
 
 router.get(
   '/defaulters',
-  requireRole('admin'),
+  requireRole('admin', 'accountant'),
   validate({ query: listDefaultersQuerySchema }),
   listDefaultersController
 );
 
 router.get(
   '/not-billed',
-  requireRole('admin'),
+  requireRole('admin', 'accountant'),
   validate({ query: listNotBilledQuerySchema }),
   listNotBilledController
 );
 
 router.post(
   '/generate',
-  requireRole('admin'),
+  requireRole('admin', 'accountant'),
   validate({ body: generateInvoicesSchema }),
   generateInvoicesController
 );

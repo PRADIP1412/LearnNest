@@ -5,6 +5,7 @@ import AdminLayout from './layouts/AdminLayout.jsx';
 import TeacherLayout from './layouts/TeacherLayout.jsx';
 import StudentLayout from './layouts/StudentLayout.jsx';
 import ParentLayout from './layouts/ParentLayout.jsx';
+import AccountantLayout from './layouts/AccountantLayout.jsx';
 import {
   GuestOnly,
   RequireAuth,
@@ -40,6 +41,10 @@ const TeacherStudentDetailPage = lazy(() => import('../features/academics/pages/
 const StudentDashboardPage = lazy(() => import('../features/dashboards/StudentDashboardPage.jsx'));
 const StudentBatchPage = lazy(() => import('../features/academics/pages/StudentBatchPage.jsx'));
 const ParentDashboardPage = lazy(() => import('../features/dashboards/ParentDashboardPage.jsx'));
+const AccountantDashboardPage = lazy(() => import('../features/dashboards/AccountantDashboardPage.jsx'));
+const SalariesPage = lazy(() => import('../features/salaries/pages/SalariesPage.jsx'));
+const TeacherSalaryPage = lazy(() => import('../features/salaries/pages/TeacherSalaryPage.jsx'));
+const TeacherPerformancePage = lazy(() => import('../features/teachers/pages/TeacherPerformancePage.jsx'));
 const AcademicHistoryPage = lazy(() => import('../features/dashboards/pages/AcademicHistoryPage.jsx'));
 const ParentChildrenPage = lazy(() => import('../features/academics/pages/ParentChildrenPage.jsx'));
 const CalendarPage = lazy(() => import('../features/schedule/pages/CalendarPage.jsx'));
@@ -150,20 +155,25 @@ const router = createBrowserRouter([
       {
         element: <RoleAwareLayout />,
         children: [
-          { path: '/syllabus/:id', element: <LazyPage Component={SyllabusViewPage} /> },
-          { path: '/teacher/lectures/:id/log', element: <LazyPage Component={QuickLogLecturePage} /> },
-          { path: '/live/:id', element: <LazyPage Component={LiveClassPage} /> },
-          { path: '/recordings/:id', element: <LazyPage Component={WatchRecordingPage} /> },
-          { path: '/assignments/:id', element: <LazyPage Component={AssignmentDetailPage} /> },
-          { path: '/tests/:id/take', element: <LazyPage Component={TestPlayerPage} /> },
-          { path: '/tests/:id/review', element: <LazyPage Component={TestReviewPage} /> },
-          { path: '/tests/:id/results', element: <LazyPage Component={TestResultsPage} /> },
-          { path: '/doubts/:id', element: <LazyPage Component={DoubtDetailPage} /> },
-          { path: '/messages', element: <LazyPage Component={MessagesPage} /> },
-          { path: '/announcements', element: <LazyPage Component={AnnouncementsPage} /> },
           { path: '/notifications', element: <LazyPage Component={NotificationsPage} /> },
-          { path: '/tickets', element: <LazyPage Component={MyTicketsPage} /> },
-          { path: '/verify-id/:token', element: <LazyPage Component={VerifyIdCardPage} /> },
+          {
+            element: <RequireRole roles={['admin', 'teacher', 'student', 'parent']} />,
+            children: [
+              { path: '/syllabus/:id', element: <LazyPage Component={SyllabusViewPage} /> },
+              { path: '/teacher/lectures/:id/log', element: <LazyPage Component={QuickLogLecturePage} /> },
+              { path: '/live/:id', element: <LazyPage Component={LiveClassPage} /> },
+              { path: '/recordings/:id', element: <LazyPage Component={WatchRecordingPage} /> },
+              { path: '/assignments/:id', element: <LazyPage Component={AssignmentDetailPage} /> },
+              { path: '/tests/:id/take', element: <LazyPage Component={TestPlayerPage} /> },
+              { path: '/tests/:id/review', element: <LazyPage Component={TestReviewPage} /> },
+              { path: '/tests/:id/results', element: <LazyPage Component={TestResultsPage} /> },
+              { path: '/doubts/:id', element: <LazyPage Component={DoubtDetailPage} /> },
+              { path: '/messages', element: <LazyPage Component={MessagesPage} /> },
+              { path: '/announcements', element: <LazyPage Component={AnnouncementsPage} /> },
+              { path: '/tickets', element: <LazyPage Component={MyTicketsPage} /> },
+              { path: '/verify-id/:token', element: <LazyPage Component={VerifyIdCardPage} /> },
+            ],
+          },
         ],
       },
       {
@@ -205,6 +215,8 @@ const router = createBrowserRouter([
               { path: 'settings', element: <LazyPage Component={AdminSettingsPage} /> },
               { path: 'fees', element: <LazyPage Component={AdminFeesPage} /> },
               { path: 'fees/students/:id', element: <LazyPage Component={AdminStudentLedgerPage} /> },
+              { path: 'salaries', element: <LazyPage Component={SalariesPage} /> },
+              { path: 'teacher-performance', element: <LazyPage Component={TeacherPerformancePage} /> },
               { path: 'activity-logs', element: <LazyPage Component={ActivityLogsPage} /> },
             ],
           },
@@ -238,6 +250,8 @@ const router = createBrowserRouter([
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
               { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
               { path: 'reports', element: <LazyPage Component={ReportsPage} /> },
+              { path: 'salary', element: <LazyPage Component={TeacherSalaryPage} /> },
+              { path: 'my-performance', element: <LazyPage Component={TeacherPerformancePage} /> },
               { path: 'students', element: <LazyPage Component={TeacherStudentsPage} /> },
               { path: 'students/:id', element: <LazyPage Component={TeacherStudentDetailPage} /> },
               { path: 'students/:id/history', element: <LazyPage Component={AcademicHistoryPage} /> },
@@ -295,6 +309,21 @@ const router = createBrowserRouter([
               { path: 'messages', element: <LazyPage Component={MessagesPage} /> },
               { path: 'announcements', element: <LazyPage Component={AnnouncementsPage} /> },
               { path: 'fees', element: <LazyPage Component={ParentFeesPage} /> },
+            ],
+          },
+        ],
+      },
+      {
+        path: '/accountant',
+        element: <RequireRole role="accountant" />,
+        children: [
+          {
+            element: <AccountantLayout />,
+            children: [
+              { index: true, element: <LazyPage Component={AccountantDashboardPage} /> },
+              { path: 'fees', element: <LazyPage Component={AdminFeesPage} /> },
+              { path: 'fees/students/:id', element: <LazyPage Component={AdminStudentLedgerPage} /> },
+              { path: 'salaries', element: <LazyPage Component={SalariesPage} /> },
             ],
           },
         ],

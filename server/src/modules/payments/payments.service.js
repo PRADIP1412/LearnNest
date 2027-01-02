@@ -26,7 +26,7 @@ function resolvePaidAtUTC(paidDate, todayIST) {
   return istMinutesToUTC(paidDate, 720);
 }
 
-function serializePayment(p, { studentMap, actorMap, reversedSet, reversalReasonMap }) {
+function serializePayment(p, { studentMap, actorMap, reversedSet, reversalReasonMap, isAccountant = false }) {
   const s = studentMap?.get(String(p.studentId));
   const actor = p.recordedBy ? actorMap?.get(String(p.recordedBy)) : null;
   const isReversed = p.kind === 'payment' && Boolean(reversedSet?.has(String(p._id)));
@@ -35,7 +35,7 @@ function serializePayment(p, { studentMap, actorMap, reversedSet, reversalReason
     id: String(p._id),
     studentId: String(p.studentId),
     studentName: s?.name || '',
-    studentUsername: s?.username || '',
+    ...(!isAccountant ? { studentUsername: s?.username || '' } : {}),
     admissionNo: s?.studentProfile?.admissionNo || '',
     kind: p.kind,
     reversesPaymentId: p.reversesPaymentId ? String(p.reversesPaymentId) : null,
@@ -673,7 +673,7 @@ export async function reversePayment({ actorId, paymentId, reason }) {
   return { ...hydrated[0], refundNotice };
 }
 
-async function hydratePayments(rows = []) {
+async function hydratePayments(rows = [], { isAccountant = false } = {}) {
   if (!rows.length) return [];
   const studentIds = [...new Set(rows.map((r) => String(r.studentId)))];
   const actorIds = [...new Set(rows.map((r) => r.recordedBy).filter(Boolean).map(String))];
@@ -703,7 +703,7 @@ async function hydratePayments(rows = []) {
   );
 
   return rows.map((p) =>
-    serializePayment(p, { studentMap, actorMap, reversedSet, reversalReasonMap })
+    serializePayment(p, { studentMap, actorMap, reversedSet, reversalReasonMap, isAccountant })
   );
 }
 
@@ -746,7 +746,7 @@ export async function listPayments({ actor, query = {} }) {
   ]);
 
   return {
-    payments: await hydratePayments(rows),
+    payments: await hydratePayments(rows, { isAccountant: actor?.role === 'accountant' }),
     meta: buildPaginationMeta({ page, limit, total }),
   };
 }

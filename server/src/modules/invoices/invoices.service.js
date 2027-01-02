@@ -19,7 +19,7 @@ import {
   notifyStudentAndParentsForFee,
 } from '../../services/fee.service.js';
 
-function serializeInvoice(inv, { asOfDate, studentMap, batchMap, planMap, enrollmentMap }) {
+function serializeInvoice(inv, { asOfDate, studentMap, batchMap, planMap, enrollmentMap, isAccountant = false }) {
   const state = computeInvoiceState(inv, asOfDate);
   const enrollment = enrollmentMap?.get(String(inv.enrollmentId));
   const batch = enrollment ? batchMap?.get(String(enrollment.batchId)) : null;
@@ -30,8 +30,12 @@ function serializeInvoice(inv, { asOfDate, studentMap, batchMap, planMap, enroll
     id: String(inv._id),
     studentId: String(inv.studentId),
     studentName: student?.name || '',
-    studentUsername: student?.username || '',
-    studentStatus: student?.status || '',
+    ...(!isAccountant
+      ? {
+          studentUsername: student?.username || '',
+          studentStatus: student?.status || '',
+        }
+      : {}),
     admissionNo: student?.studentProfile?.admissionNo || '',
     enrollmentId: String(inv.enrollmentId),
     enrollmentStatus: enrollment?.status || '',
@@ -387,12 +391,14 @@ export async function listInvoices({ actor, query = {} }) {
     ? await Batch.find({ _id: { $in: batchIds } }).select('name academicYear').lean()
     : [];
 
+  const isAccountant = actor?.role === 'accountant';
   const maps = {
     asOfDate: todayIST,
     studentMap: new Map(students.map((s) => [String(s._id), s])),
     enrollmentMap: new Map(enrollments.map((e) => [String(e._id), e])),
     planMap: new Map(plans.map((p) => [String(p._id), p])),
     batchMap: new Map(batches.map((b) => [String(b._id), b])),
+    isAccountant,
   };
 
   let totalBilled = 0;
@@ -432,7 +438,8 @@ export async function listInvoices({ actor, query = {} }) {
  * Addition #8: Dynamically calculated defaulters (overdue principal OR unpaid fine),
  * INCLUDING inactive students, clearly marked with `studentStatus`.
  */
-export async function listDefaulters(query = {}) {
+export async function listDefaulters(query = {}, { actor = null } = {}) {
+  const isAccountant = actor?.role === 'accountant';
   const { page, limit, skip } = parsePagination(query);
   const todayIST = getTodayIST();
 
@@ -524,10 +531,14 @@ export async function listDefaulters(query = {}) {
     return {
       studentId: r.studentId,
       studentName: s?.name || '',
-      studentUsername: s?.username || '',
       admissionNo: s?.studentProfile?.admissionNo || '',
-      phone: s?.phone || '',
-      studentStatus: s?.status || 'inactive',
+      ...(!isAccountant
+        ? {
+            studentUsername: s?.username || '',
+            phone: s?.phone || '',
+            studentStatus: s?.status || 'inactive',
+          }
+        : {}),
       batches: batchNames,
       overdueCount: r.overdueCount,
       oldestDueDate: r.oldestDueDate,
@@ -543,7 +554,7 @@ export async function listDefaulters(query = {}) {
     hydrated = hydrated.filter(
       (r) =>
         rx.test(r.studentName) ||
-        rx.test(r.studentUsername) ||
+        (!isAccountant && rx.test(r.studentUsername || '')) ||
         rx.test(r.admissionNo)
     );
   }
@@ -568,7 +579,8 @@ export async function listDefaulters(query = {}) {
 /**
  * Addition #7: Admin "not billed" list — active enrollments without a fee plan.
  */
-export async function listNotBilledEnrollments(query = {}) {
+export async function listNotBilledEnrollments(query = {}, { actor = null } = {}) {
+  const isAccountant = actor?.role === 'accountant';
   const { page, limit, skip } = parsePagination(query);
   const filter = {
     status: 'active',
@@ -601,13 +613,17 @@ export async function listNotBilledEnrollments(query = {}) {
     enrollmentId: String(e._id),
     studentId: e.studentId ? String(e.studentId._id) : '',
     studentName: e.studentId?.name || '',
-    studentUsername: e.studentId?.username || '',
     admissionNo: e.studentId?.studentProfile?.admissionNo || '',
-    studentStatus: e.studentId?.status || '',
+    ...(!isAccountant
+      ? {
+          studentUsername: e.studentId?.username || '',
+          studentStatus: e.studentId?.status || '',
+          concessionPercent: e.concessionPercent ?? 0,
+        }
+      : {}),
     batchId: e.batchId ? String(e.batchId._id) : '',
     batchName: e.batchId?.name || '',
     academicYear: e.academicYear,
-    concessionPercent: e.concessionPercent ?? 0,
     from: e.from,
   }));
 

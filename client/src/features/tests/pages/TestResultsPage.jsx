@@ -699,7 +699,10 @@ export default function TestResultsPage() {
                   </div>
                   <p className="text-sm text-text">{qs.text}</p>
                   <p className="text-xs text-muted">
-                    Attempted: {qs.attempted} · Correct: {qs.correct} · Wrong: {qs.wrong}
+                    Attempted: {qs.attempted}
+                    {qs.pendingMarking > 0 && qs.correct === 0 && qs.wrong === 0
+                      ? ` · Marking pending (${qs.pendingMarking})`
+                      : ` · Correct: ${qs.correct} · Wrong: ${qs.wrong}${qs.pendingMarking > 0 ? ` · Pending: ${qs.pendingMarking}` : ''}`}
                   </p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => openRegrade(qs)}>

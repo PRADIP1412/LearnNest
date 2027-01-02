@@ -2474,11 +2474,16 @@ export async function getTestResults({ actor, testId }) {
     let attempted = 0;
     let correct = 0;
     let wrong = 0;
+    let pendingMarking = 0;
     for (const a of attempts) {
-      if (a.status === 'in_progress' || a.status === 'absent' || isAttemptMarkingPending(a)) continue;
+      if (a.status === 'in_progress' || a.status === 'absent') continue;
       const ans = (a.answers || []).find((x) => String(x.questionId) === qid);
       if (ans && isAnswerProvided(ans)) {
         attempted += 1;
+        if (isAttemptMarkingPending(a)) {
+          pendingMarking += 1;
+          continue;
+        }
         if (ans.isCorrect === true) correct += 1;
         else if (ans.isCorrect === false) wrong += 1;
         if (!it.voided && q?.topicId && ans.isCorrect != null) {
@@ -2492,6 +2497,7 @@ export async function getTestResults({ actor, testId }) {
         }
       }
     }
+    const gradedAttempted = Math.max(0, attempted - pendingMarking);
     return {
       questionId: qid,
       text: q?.text || '',
@@ -2502,7 +2508,8 @@ export async function getTestResults({ actor, testId }) {
       attempted,
       correct,
       wrong,
-      accuracyPercent: attempted > 0 ? Math.round((correct / attempted) * 100) : null,
+      pendingMarking,
+      accuracyPercent: gradedAttempted > 0 ? Math.round((correct / gradedAttempted) * 100) : null,
     };
   });
 

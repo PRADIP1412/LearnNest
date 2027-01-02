@@ -92,3 +92,30 @@ Automated tests mock external services. Verify each live integration once manual
   1. PDFKit lacks HarfBuzz Indic shaping for complex Gujarati/Hindi conjuncts.
   2. Vite production bundle emits >500 kB chunk warnings for `index-*.js` (`557 kB`) and `LiveClassPage-*.js` (`659 kB`).
   3. Unlisted YouTube recording URLs cannot be prevented from being copied or screen-recorded by viewers.
+
+---
+
+## 6. Section 9 (`enhancements` Branch) Deployment & Live Checks
+
+- [ ] **Run `npm run ensure:indexes --prefix server` on deployment** (creates missing indexes on `learnnest`, including `salaries`, `refunds`, `backups`, `shareddoubts`, `competitions`, `ptmslots`, and `studentidcards`).
+- [ ] **Confirm new backup environment variables** in Render (and keep a copy of the key offline outside Render):
+  - [ ] Generate a fresh 64-hex `BACKUP_ENCRYPTION_KEY` (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Store it in a password manager — losing it makes existing backups permanently unreadable.
+  - [ ] Set `BACKUP_ENABLED=true` once the key is saved, and `BACKUP_RETENTION_COUNT=7` (optional default).
+  - [ ] Trigger one manual backup from `/admin/backups` and confirm it appears as `Success` with `Snapshot` mode and private authenticated raw chunks in Cloudinary.
+  - [ ] Test one real restore into a brand-new **empty** DB (`node server/scripts/restoreBackup.js --source-db learnnest --target-db learnnest_restore_check`) and verify counts/types, then drop the temp check DB.
+- [ ] **Razorpay refund webhooks (`FE10`):**
+  - [ ] Subscribe your Razorpay webhook to `refund.created`, `refund.processed`, and `refund.failed` (in addition to `payment.captured`, `order.paid`, `payment.failed`).
+  - [ ] Run one small real test-mode refund in LearnNest and confirm receipt PDF (`Refunds` + `Net Retained`) and fee reports (`Refunded` column).
+  - [ ] Issue one test-mode refund directly in the Razorpay Dashboard on a LearnNest test payment and verify it is flagged (`Dashboard` / `Needs reconcile`) and notifies admins.
+- [ ] **PWA check on a real phone (`FE12`):**
+  - [ ] Install the production build (Vercel HTTPS) to the home screen.
+  - [ ] Toggle Airplane mode and verify the offline fallback page loads cleanly with no cached private API responses.
+  - [ ] Deploy a new build and confirm the `"Update available"` banner appears without auto-reloading during a live class/test/payment/upload.
+- [ ] **Student ID card QR scan on a real phone camera (`FE12`):**
+  - [ ] Download a student's ID card PDF and scan the QR code with a phone camera.
+  - [ ] Confirm scanning opens `/verify-id/<token>`, requires admin/teacher login, and shows `Valid` (and `Revoked` / `Expired` after revocation or academic-year mismatch).
+- [ ] **Accountant & salary check (`FE4`, `FE9`):**
+  - [ ] Verify the `accountant` account sees only fee desk & salaries (blocked from doubts, chats, remarks, tests, teacher performance, refunds, and backups).
+  - [ ] Generate and download one salary slip PDF and check CSV export opens cleanly in Excel.
+- [ ] **Live class check (`F1`, `F2`, `F5`):** Re-verify LiveKit audio/video/screen share/recording/YouTube fallback on two real devices after deployment *(FE1 whiteboard/PDF sharing moved to future scope).*
+

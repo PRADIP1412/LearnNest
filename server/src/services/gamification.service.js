@@ -684,14 +684,19 @@ export async function getBatchXpLeaderboard({ actor, batchId, viewerStudentId = 
   const meStr = viewerStudentId ? String(viewerStudentId) : actor.role === 'student' ? String(actor._id) : null;
 
   // Strict privacy: NEVER include studentId, email, phone, or admissionNo!
-  const top = ranked
-    .filter((e) => e.rank != null && e.rank <= 10)
-    .map((e) => ({
-      rank: e.rank,
-      name: e.name,
-      xp: e.xp,
-      isMe: meStr ? e.studentId === meStr : false,
-    }));
+  // Prompt 9.8 #1: Limit displayed tied names in the top 10 so large ties don't dump dozens of names;
+  // always report how many more are tied and still return `myEntry` separately if omitted.
+  const allTop = ranked.filter((e) => e.rank != null && e.rank <= 10);
+  const MAX_DISPLAYED_TOP = 10;
+  const visibleTop = allTop.slice(0, MAX_DISPLAYED_TOP);
+  const tiedMoreCount = Math.max(0, allTop.length - visibleTop.length);
+
+  const top = visibleTop.map((e) => ({
+    rank: e.rank,
+    name: e.name,
+    xp: e.xp,
+    isMe: meStr ? e.studentId === meStr : false,
+  }));
 
   const mine = meStr ? ranked.find((e) => e.studentId === meStr) : null;
   const myEntry = mine
@@ -704,6 +709,7 @@ export async function getBatchXpLeaderboard({ actor, batchId, viewerStudentId = 
     note: 'Shows XP earned in this batch only (from your joining date), separate from all-time XP.',
     totalActiveStudents: activeEnrollments.length,
     top,
+    tiedMoreCount,
     myEntry,
   };
 }

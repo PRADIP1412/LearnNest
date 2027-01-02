@@ -190,6 +190,12 @@ export default function StudentXpPage() {
                 ))}
               </ul>
 
+              {lb.tiedMoreCount > 0 && (
+                <p className="text-xs text-muted px-3">
+                  +{lb.tiedMoreCount} more {lb.tiedMoreCount === 1 ? 'student' : 'students'} tied in the top 10.
+                </p>
+              )}
+
               {lb.myEntry && !lb.top.some((r) => r.isMe) && (
                 <div className="rounded-input border border-primary/40 bg-primary/8 px-3 py-2.5 flex items-center justify-between gap-3 text-sm font-semibold">
                   <div className="flex items-center gap-3 min-w-0">

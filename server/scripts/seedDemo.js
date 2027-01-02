@@ -77,6 +77,13 @@ const { Question } = await import('../src/models/Question.js');
 const { Test } = await import('../src/models/Test.js');
 const { Attempt } = await import('../src/models/Attempt.js');
 const { Doubt } = await import('../src/models/Doubt.js');
+const { SharedDoubt } = await import('../src/models/SharedDoubt.js');
+const { Competition } = await import('../src/models/Competition.js');
+const { PtmSlot } = await import('../src/models/PtmSlot.js');
+const { StudentIdCard } = await import('../src/models/StudentIdCard.js');
+const { Salary } = await import('../src/models/Salary.js');
+const { Refund } = await import('../src/models/Refund.js');
+const { Backup } = await import('../src/models/Backup.js');
 const { Announcement } = await import('../src/models/Announcement.js');
 const { toISTDateString } = await import('../src/utils/date.js');
 
@@ -123,6 +130,7 @@ async function upsertUser({ username, name, role, email, phone, studentProfile, 
 }
 
 const admin = await upsertUser({ username: 'demo_admin', name: 'Demo Admin', role: 'admin', email: 'admin@example.com' });
+const accountant = await upsertUser({ username: 'demo_accountant', name: 'Demo Accountant', role: 'accountant', email: 'accountant@example.com' });
 const teacher = await upsertUser({ username: 'demo_teacher', name: 'Prof. Mehta (Demo)', role: 'teacher', email: 'teacher@example.com' });
 const parent = await upsertUser({ username: 'demo_parent', name: 'Mrs. Shah (Demo)', role: 'parent', email: 'parent@example.com', phone: '9000000001' });
 const student = await upsertUser({
@@ -137,6 +145,19 @@ const student = await upsertUser({
     gender: 'female',
     parentIds: [parent._id],
     remarks: [{ teacherId: teacher._id, text: 'Great consistency in classwork (demo).', visibleToParent: true, at: new Date() }],
+  },
+});
+const student2 = await upsertUser({
+  username: 'demo_student2',
+  name: 'Aarav Patel (Demo)',
+  role: 'student',
+  email: 'student2@example.com',
+  phone: '9000000003',
+  studentProfile: {
+    admissionNo: 'LN2026-D002',
+    dob: '2011-08-20',
+    gender: 'male',
+    parentIds: [],
   },
 });
 
@@ -188,8 +209,16 @@ for (const s of srcSubjects) {
   demoSubjects.push(doc);
 }
 
-const primaryCourse = [...courseMap.values()].find((c) => c.medium === 'English') || [...courseMap.values()][0];
-const primarySubject = demoSubjects.find((s) => String(s.courseId) === String(primaryCourse?._id)) || demoSubjects[0];
+let primaryCourse = [...courseMap.values()].find((c) => c.medium === 'English') || [...courseMap.values()][0];
+let primarySubject = demoSubjects.find((s) => String(s.courseId) === String(primaryCourse?._id)) || demoSubjects[0];
+
+// Fallback: if `learnnest` source DB had no Std 10 courses, reuse courses/subjects already in `learnnest_demo`.
+if (!primaryCourse || !primarySubject) {
+  const existingCourses = await Course.find({ status: 'active' }).lean();
+  const existingSubjects = await Subject.find({ status: 'active' }).lean();
+  primaryCourse = existingCourses.find((c) => c.name === 'Std 10' && c.medium === 'English') || existingCourses[0];
+  primarySubject = existingSubjects.find((s) => String(s.courseId) === String(primaryCourse?._id)) || existingSubjects[0];
+}
 
 if (!primaryCourse || !primarySubject) {
   throw new Error('Could not find Std 10 library course/subject to mirror into learnnest_demo.');
@@ -387,21 +416,345 @@ if (!t) {
     createdBy: teacher._id,
   })).toObject();
 }
-await Attempt.updateOne(
-  { testId: t._id, studentId: student._id },
-  {
-    $setOnInsert: {
-      testId: t._id,
+  await Attempt.updateOne(
+    { testId: t._id, studentId: student._id },
+    {
+      $setOnInsert: {
+        testId: t._id,
+        studentId: student._id,
+        batchId: batch._id,
+        status: 'submitted',
+        startedAt: new Date(Date.now() - 2 * 86_400_000),
+        submittedAt: new Date(Date.now() - 2 * 86_400_000 + 300_000),
+        score: 2,
+      },
+    },
+    { upsert: true }
+  );
+
+  // =========================================================================
+  // SECTION 9 DEMO DATA (9.1, 9.2, 9.3, 9.4, 9.6, 9.7 — idempotent!)
+  // =========================================================================
+
+  // 9.1: Answered doubt + cleaned SharedDoubt copy (zero student info)
+  let solvedDoubt = await Doubt.findOne({ studentId: student._id, title: 'Demo Solved Doubt: Quadratic Roots' }).lean();
+  if (!solvedDoubt) {
+    const replyAt = new Date(Date.now() - 45 * 60_000);
+    solvedDoubt = (await Doubt.create({
       studentId: student._id,
       batchId: batch._id,
-      status: 'submitted',
-      startedAt: new Date(Date.now() - 2 * 86_400_000),
-      submittedAt: new Date(Date.now() - 2 * 86_400_000 + 300_000),
-      score: 2,
+      subjectId: primarySubject._id,
+      topicId: firstTopicId,
+      title: 'Demo Solved Doubt: Quadratic Roots',
+      text: 'How do we find the discriminant of a quadratic equation?',
+      assignedTo: teacher._id,
+      status: 'answered',
+      assignedAt: new Date(Date.now() - 60 * 60_000),
+      lastAnsweredAt: replyAt,
+      replies: [{
+        userId: teacher._id,
+        text: 'Use D = b^2 - 4ac. If D > 0, there are two distinct real roots.',
+        at: replyAt,
+      }],
+    })).toObject();
+  }
+  const hasShared = await SharedDoubt.exists({ sourceDoubtId: solvedDoubt._id });
+  if (!hasShared) {
+    await SharedDoubt.create({
+      sourceDoubtId: solvedDoubt._id,
+      subjectId: primarySubject._id,
+      topicId: firstTopicId,
+      title: 'Quadratic equation discriminant formula',
+      questionText: 'How do we find the discriminant of a quadratic equation?',
+      answerText: 'Use D = b^2 - 4ac. If D > 0, two distinct real roots exist.',
+      tokens: ['quadratic', 'equation', 'discriminant', 'formula'],
+      sharedBy: teacher._id,
+    });
+  }
+
+  // 9.2: Second batch + student2 + Batch Competition (provisional/active)
+  let batch2 = await Batch.findOne({ name: 'Demo Std 10 Afternoon', academicYear: '2026-27' }).lean();
+  if (!batch2) {
+    batch2 = (await Batch.create({
+      courseId: primaryCourse._id,
+      name: 'Demo Std 10 Afternoon',
+      academicYear: '2026-27',
+      capacity: 30,
+      activeCount: 1,
+      status: 'active',
+      startDate: todayIST,
+      generatedThrough: todayIST,
+      teaching: [{ subjectId: primarySubject._id, teacherId: teacher._id }],
+      slots: [],
+    })).toObject();
+  }
+  const enr2 = await Enrollment.findOne({ studentId: student2._id, academicYear: '2026-27', status: 'active' }).lean();
+  if (!enr2) {
+    await Enrollment.create({
+      studentId: student2._id,
+      batchId: batch2._id,
+      academicYear: '2026-27',
+      status: 'active',
+      from: todayIST,
+      subjectIds: [],
+    });
+  }
+  const compEnd = toISTDateString(new Date(Date.now() + 7 * 86_400_000));
+  const hasComp = await Competition.exists({ title: 'Demo Std 10 XP Challenge' });
+  if (!hasComp) {
+    await Competition.create({
+      title: 'Demo Std 10 XP Challenge',
+      courseId: primaryCourse._id,
+      academicYear: '2026-27',
+      batchIds: [batch._id, batch2._id],
+      startDate: todayIST,
+      endDate: compEnd,
+      status: 'active',
+      createdBy: admin._id,
+    });
+  }
+
+  // 9.3: PTM slots (1 available, 1 booked) + Student ID Card with random QR token
+  const ptmDate = toISTDateString(new Date(Date.now() + 3 * 86_400_000));
+  const ptmStart = new Date(Date.now() + 3 * 86_400_000);
+  const ptmEnd = new Date(ptmStart.getTime() + 20 * 60_000);
+  const hasPtmAvail = await PtmSlot.exists({ teacherId: teacher._id, date: ptmDate, startMin: 1020 });
+  if (!hasPtmAvail) {
+    await PtmSlot.create({
+      teacherId: teacher._id,
+      date: ptmDate,
+      startMin: 1020,
+      endMin: 1040,
+      startAt: ptmStart,
+      endAt: ptmEnd,
+      mode: 'in_person',
+      locationOrLink: 'Room 101',
+      status: 'available',
+      createdBy: teacher._id,
+    });
+  }
+  const hasPtmBooked = await PtmSlot.exists({ teacherId: teacher._id, date: ptmDate, startMin: 1050 });
+  if (!hasPtmBooked) {
+    await PtmSlot.create({
+      teacherId: teacher._id,
+      date: ptmDate,
+      startMin: 1050,
+      endMin: 1070,
+      startAt: new Date(ptmStart.getTime() + 30 * 60_000),
+      endAt: new Date(ptmEnd.getTime() + 30 * 60_000),
+      mode: 'online',
+      locationOrLink: 'https://example.com/demo-ptm',
+      status: 'booked',
+      booking: {
+        parentId: parent._id,
+        studentId: student._id,
+        batchId: batch._id,
+        note: 'Discuss Unit 1 progress',
+        bookedAt: new Date(),
+      },
+      createdBy: teacher._id,
+    });
+  }
+  const hasCard = await StudentIdCard.exists({ studentId: student._id, status: 'active' });
+  if (!hasCard) {
+    await StudentIdCard.create({
+      studentId: student._id,
+      token: crypto.randomBytes(32).toString('hex'),
+      status: 'active',
+      courseId: primaryCourse._id,
+      batchId: batch._id,
+      academicYear: '2026-27',
+      issuedBy: admin._id,
+    });
+  }
+
+  // 9.4: Sectioned test (numerical + fill_blank + descriptive) + pending manual-marking attempt
+  let qNum = await Question.findOne({ subjectId: primarySubject._id, text: 'Demo Numerical: What is 2.5 + 1.5?' }).lean();
+  if (!qNum) {
+    qNum = (await Question.create({
+      subjectId: primarySubject._id,
+      topicId: firstTopicId,
+      type: 'numerical',
+      difficulty: 'easy',
+      text: 'Demo Numerical: What is 2.5 + 1.5?',
+      normalizedText: 'demo numerical: what is 2.5 + 1.5?',
+      numericalAnswer: '4',
+      numericalTolerance: '0',
+      marks: 2,
+      negativeMarks: 0,
+      source: 'manual',
+      approved: true,
+      createdBy: teacher._id,
+    })).toObject();
+  }
+  let qFill = await Question.findOne({ subjectId: primarySubject._id, text: 'Demo Blank: Capital of Gujarat is ___.' }).lean();
+  if (!qFill) {
+    qFill = (await Question.create({
+      subjectId: primarySubject._id,
+      topicId: firstTopicId,
+      type: 'fillblank',
+      difficulty: 'easy',
+      text: 'Demo Blank: Capital of Gujarat is ___.',
+      normalizedText: 'demo blank: capital of gujarat is ___.',
+      acceptedAnswers: ['Gandhinagar', 'gandhinagar'],
+      caseSensitive: false,
+      marks: 2,
+      negativeMarks: 0,
+      source: 'manual',
+      approved: true,
+      createdBy: teacher._id,
+    })).toObject();
+  }
+  let qDesc = await Question.findOne({ subjectId: primarySubject._id, text: 'Demo Descriptive: Explain one property of prime numbers.' }).lean();
+  if (!qDesc) {
+    qDesc = (await Question.create({
+      subjectId: primarySubject._id,
+      topicId: firstTopicId,
+      type: 'descriptive',
+      difficulty: 'medium',
+      text: 'Demo Descriptive: Explain one property of prime numbers.',
+      normalizedText: 'demo descriptive: explain one property of prime numbers.',
+      modelAnswer: 'A prime number greater than 1 has exactly two positive divisors: 1 and itself.',
+      marks: 5,
+      negativeMarks: 0,
+      source: 'manual',
+      approved: true,
+      createdBy: teacher._id,
+    })).toObject();
+  }
+  let secTest = await Test.findOne({ title: 'Demo Sectioned Exam (FE5)', batchIds: batch._id }).lean();
+  if (!secTest) {
+    const secAId = new mongoose.Types.ObjectId();
+    const secBId = new mongoose.Types.ObjectId();
+    secTest = (await Test.create({
+      title: 'Demo Sectioned Exam (FE5)',
+      kind: 'test',
+      batchIds: [batch._id],
+      subjectId: primarySubject._id,
+      published: true,
+      durationMin: 30,
+      maxMarks: 9,
+      opensAt: new Date(Date.now() - 2 * 86_400_000),
+      closesAt: new Date(Date.now() - 3600_000),
+      negativeMarks: 0,
+      sections: [
+        { _id: secAId, title: 'Section A: Objective', order: 0 },
+        { _id: secBId, title: 'Section B: Written', order: 1 },
+      ],
+      items: [
+        { questionId: qNum._id, marks: 2, sectionId: secAId },
+        { questionId: qFill._id, marks: 2, sectionId: secAId },
+        { questionId: qDesc._id, marks: 5, sectionId: secBId },
+      ],
+      createdBy: teacher._id,
+    })).toObject();
+  }
+  await Attempt.updateOne(
+    { testId: secTest._id, studentId: student._id },
+    {
+      $setOnInsert: {
+        testId: secTest._id,
+        studentId: student._id,
+        batchId: batch._id,
+        status: 'submitted',
+        gradingStatus: 'pending',
+        startedAt: new Date(Date.now() - 2 * 86_400_000),
+        submittedAt: new Date(Date.now() - 2 * 86_400_000 + 600_000),
+        answers: [
+          { questionId: qNum._id, topicId: firstTopicId, numericAnswer: '4', isCorrect: true, marksAwarded: 2 },
+          { questionId: qFill._id, topicId: firstTopicId, textAnswer: 'Gandhinagar', isCorrect: true, marksAwarded: 2 },
+          { questionId: qDesc._id, topicId: firstTopicId, textAnswer: 'A prime number is divisible only by 1 and itself.', isCorrect: null, marksAwarded: null },
+        ],
+      },
     },
-  },
-  { upsert: true }
-);
+    { upsert: true }
+  );
+
+  // 9.6: Accountant role (created above) + paid & draft Salary records
+  const curMonth = todayIST.slice(0, 7);
+  const [yr, mo] = curMonth.split('-').map(Number);
+  const prevMonth = mo === 1 ? `${yr - 1}-12` : `${yr}-${String(mo - 1).padStart(2, '0')}`;
+  const hasPaidSal = await Salary.exists({ teacherId: teacher._id, month: prevMonth, status: 'paid' });
+  if (!hasPaidSal) {
+    await Salary.create({
+      teacherId: teacher._id,
+      month: prevMonth,
+      base: 2500000,
+      additions: [{ label: 'Extra batch bonus', amount: 250000 }],
+      deductions: [{ label: 'Leave deduction', amount: 50000 }],
+      net: 2700000,
+      status: 'paid',
+      paidDate: `${curMonth}-01`,
+      paidAt: new Date(),
+      paidMethod: 'bank',
+      paymentReference: 'DEMO-SAL-REF',
+      paidBy: accountant._id,
+      slipNo: `DEMO-SAL-${prevMonth}-0001`,
+      createdBy: accountant._id,
+    });
+  }
+  const hasDraftSal = await Salary.exists({ teacherId: teacher._id, month: curMonth, status: 'draft' });
+  if (!hasDraftSal) {
+    await Salary.create({
+      teacherId: teacher._id,
+      month: curMonth,
+      base: 2500000,
+      additions: [],
+      deductions: [],
+      net: 2500000,
+      status: 'draft',
+      note: 'Demo draft salary record',
+      createdBy: accountant._id,
+    });
+  }
+
+  // 9.7: Demo flagged dashboard refund & backup status records (no live gateway/Cloudinary calls)
+  const demoPay = await Payment.findOne({ receiptNo: 'DEMO-FY2627-0001' }).lean();
+  if (demoPay) {
+    const hasDemoRef = await Refund.exists({ receiptTag: 'ln_dash_demo_98' });
+    if (!hasDemoRef) {
+      await Refund.create({
+        paymentId: demoPay._id,
+        studentId: student._id,
+        origin: 'dashboard',
+        razorpayPaymentId: 'pay_demo_98',
+        razorpayRefundId: 'rfnd_demo_dash_98',
+        receiptTag: 'ln_dash_demo_98',
+        amount: 25000,
+        scope: 'external',
+        status: 'processed',
+        reason: 'Demo dashboard refund example (flagged for manual review)',
+        needsManualReconcile: true,
+        reconcileNote: 'Demo record only — no real money moved.',
+        requestedAt: new Date(),
+        processedAt: new Date(),
+        processedDate: todayIST,
+      });
+    }
+  }
+  const hasDemoBk = await Backup.exists({ backupId: 'bk_demo_2027-01-02_03-00-00' });
+  if (!hasDemoBk) {
+    await Backup.create({
+      backupId: 'bk_demo_2027-01-02_03-00-00',
+      dbName: 'learnnest_demo',
+      trigger: 'scheduled',
+      status: 'success',
+      dayIST: todayIST,
+      startedAt: new Date(),
+      finishedAt: new Date(),
+      durationMs: 1200,
+      snapshotMode: 'snapshot',
+      collectionCount: 35,
+      documentCount: 40,
+      rawBytes: 18000,
+      compressedBytes: 5200,
+      encryptedBytes: 5233,
+      chunkCount: 1,
+      chunks: [{ partIndex: 1, publicId: 'learnnest/learnnest_demo/backups/bk_demo_2027-01-02_03-00-00/part_001.enc', bytes: 5233, sha256: '0'.repeat(64) }],
+      manifestPublicId: 'learnnest/learnnest_demo/backups/bk_demo_2027-01-02_03-00-00/manifest.enc',
+      keyFingerprint: 'demo0000',
+    });
+  }
 
 console.log(JSON.stringify({
   db: mongoose.connection.name,
@@ -409,7 +762,7 @@ console.log(JSON.stringify({
   subjectsMirrored: demoSubjects.length,
   primaryCourse: `${primaryCourse.name} (${primaryCourse.medium})`,
   primarySubject: primarySubject.name,
-  accounts: ['demo_admin', 'demo_teacher', 'demo_student', 'demo_parent'],
+  accounts: ['demo_admin', 'demo_accountant', 'demo_teacher', 'demo_student', 'demo_student2', 'demo_parent'],
   emailDomain: 'example.com',
   passwordSource: generatedRandom ? 'generated_once' : 'env_or_cli',
   ...(generatedRandom ? { oneTimePassword: demoPassword } : {}),

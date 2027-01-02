@@ -118,17 +118,18 @@ export function AdminFeeReportsPanel() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
             <StatCard label="Gross collected" value={formatPaise(report.totals.grossCollected)} />
             <StatCard label="Unallocated excess" value={formatPaise(report.totals.unallocatedCollected)} />
             <StatCard label="Reversed" value={formatPaise(report.totals.reversedAmount)} />
+            <StatCard label="Refunded" value={formatPaise(report.totals.refundedAmount || 0)} />
             <StatCard label="Net collected" value={formatPaise(report.totals.netCollected)} />
           </div>
           <p className="text-xs text-muted">
-            Gross collected includes both allocated ({formatPaise(report.totals.allocatedCollected)}) and unallocated ({formatPaise(report.totals.unallocatedCollected)}) receipts so online totals match Razorpay. Reversals appear on their own date.
+            Gross collected includes both allocated ({formatPaise(report.totals.allocatedCollected)}) and unallocated ({formatPaise(report.totals.unallocatedCollected)}) receipts so online totals match Razorpay. Reversals appear on their own date, and processed Razorpay refunds appear separately on their processed date.
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-sm">
+            <table className="w-full min-w-[680px] text-left text-sm">
               <thead className="bg-bg text-xs uppercase text-muted">
                 <tr>
                   <th className="px-3 py-2">Period / Method</th>
@@ -137,6 +138,7 @@ export function AdminFeeReportsPanel() {
                   <th className="px-3 py-2">Unallocated</th>
                   <th className="px-3 py-2">Gross</th>
                   <th className="px-3 py-2">Reversed</th>
+                  <th className="px-3 py-2">Refunded</th>
                   <th className="px-3 py-2">Net</th>
                 </tr>
               </thead>
@@ -144,11 +146,12 @@ export function AdminFeeReportsPanel() {
                 {report.rows.map((r) => (
                   <tr key={r.key} className="border-t border-border">
                     <td className="px-3 py-2.5 font-medium text-text">{r.key}</td>
-                    <td className="px-3 py-2.5 text-muted">{r.paymentCount} pay / {r.reversalCount} rev</td>
+                    <td className="px-3 py-2.5 text-muted">{r.paymentCount} pay / {r.reversalCount} rev / {r.refundCount || 0} ref</td>
                     <td className="px-3 py-2.5 text-text">{formatPaise(r.allocatedCollected)}</td>
                     <td className="px-3 py-2.5 text-accent">{formatPaise(r.unallocatedCollected)}</td>
                     <td className="px-3 py-2.5 text-text">{formatPaise(r.grossCollected)}</td>
                     <td className="px-3 py-2.5 text-danger">{formatPaise(r.reversedAmount)}</td>
+                    <td className="px-3 py-2.5 text-danger">{formatPaise(r.refundedAmount || 0)}</td>
                     <td className="px-3 py-2.5 font-semibold text-success">{formatPaise(r.netCollected)}</td>
                   </tr>
                 ))}

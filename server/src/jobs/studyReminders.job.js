@@ -6,6 +6,7 @@ import {
 import { runAutoSubmitAttemptsSweep } from '../services/tests.service.js';
 import { ensureAutoDailyQuizzesForDate } from '../services/quizzesAndOffline.service.js';
 import { runAutoResolveDoubtsSweep } from '../services/doubts.service.js';
+import { runDatabaseBackup } from '../services/backup.service.js';
 import { runDailyJobOnce } from './startupCatchUp.js';
 
 let reminderTask = null;
@@ -13,6 +14,7 @@ let orphanTask = null;
 let autoSubmitTask = null;
 let dailyQuizTask = null;
 let doubtResolveTask = null;
+let backupTask = null;
 
 export function startStudyJobs() {
   if (process.env.NODE_ENV === 'test') return;
@@ -61,6 +63,18 @@ export function startStudyJobs() {
       });
     }, { timezone: 'Asia/Kolkata' });
   }
+  if (!backupTask) {
+    backupTask = cron.schedule('0 3 * * *', () => {
+      runDailyJobOnce({
+        name: 'dbBackup',
+        scheduledMinutesIST: 3 * 60,
+        requireAfterTime: true,
+        runner: () => runDatabaseBackup({ trigger: 'scheduled' }),
+      }).catch((err) => {
+        console.error('[dbBackup.job] failed:', err?.message || err);
+      });
+    }, { timezone: 'Asia/Kolkata' });
+  }
 }
 
 export function stopStudyJobs() {
@@ -83,5 +97,9 @@ export function stopStudyJobs() {
   if (doubtResolveTask) {
     doubtResolveTask.stop();
     doubtResolveTask = null;
+  }
+  if (backupTask) {
+    backupTask.stop();
+    backupTask = null;
   }
 }

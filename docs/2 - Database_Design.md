@@ -288,3 +288,18 @@ Monthly teacher salary records (integer paise; no tax calculation; no real money
 | Teacher leaves or is deactivated | Admin reassigns teaching and future lectures first; history stays |
 | Wrong answer key | Teacher corrects it and attempts are graded again |
 | Live join creates attendance | Counts only after the teacher confirms |
+
+## 10. Post-v1.0 Additions (Prompt 9.7 — FE10)
+
+### `payments` (new fields)
+- `refundedAmount`, `refundPendingAmount` (integer paise; gateway refund totals)
+- `unallocatedGatewayRefunded`, `unallocatedGatewayPending`, `unallocatedManualRefunded` (kept strictly separate from `unallocatedStatus` / `unallocatedAmount` so excess is never subtracted twice)
+- `allocatedGatewayRefunded`, `allocatedGatewayPending`
+
+### `refunds`
+- Fields: `paymentId`, `studentId`, `origin` (`app|dashboard`), `razorpayPaymentId`, `razorpayRefundId` (unique sparse), `receiptTag` (unique), `amount` (paise, `>= 100`), `scope` (`unallocated_only|allocated|external`), `status` (`pending|processed|failed`), `reason`, `idempotencyKey` (unique sparse), `requestHash` (`select: false`), `invoiceAdjustments[]`, `needsManualReconcile`, `reconcileNote`, `recoveredFromFailed`, `markedFailedManually`, `uncertainTimeout`, `requestedBy`, `requestedAt`, `processedAt`, `processedDate` (IST `YYYY-MM-DD`), `failureReason`, `webhookEventIds[]`, `lastCheckedAt`, `lastCheckFound`.
+- Indexes: `{ razorpayRefundId: 1 }` (unique sparse), `{ receiptTag: 1 }` (unique), `{ idempotencyKey: 1 }` (unique sparse), `{ paymentId: 1, createdAt: -1 }`, `{ studentId: 1, createdAt: -1 }`, `{ status: 1, createdAt: -1 }`, `{ status: 1, processedDate: 1 }`, `{ origin: 1, needsManualReconcile: 1 }`.
+
+### `backups`
+- Fields: `backupId` (unique), `dbName`, `trigger` (`scheduled|catchup|manual`), `status` (`running|success|failed|pruned`), `dayIST`, `startedAt`, `finishedAt`, `durationMs`, `snapshotMode` (`snapshot|sequential_fallback`), `snapshotNote`, `collectionCount`, `documentCount`, `rawBytes`, `compressedBytes`, `encryptedBytes`, `chunkCount`, `chunks[]` (`partIndex`, `publicId`, `bytes`, `sha256`), `manifestPublicId`, `manifestSha256`, `keyFingerprint`, `error`, `prunedAt`, `triggeredBy`.
+- Indexes: `{ backupId: 1 }` (unique), `{ status: 1, startedAt: -1 }`, `{ dayIST: 1, startedAt: -1 }`.

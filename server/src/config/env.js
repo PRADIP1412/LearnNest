@@ -65,6 +65,24 @@ const envSchema = z.object({
   LIVEKIT_URL: optionalString,
   LIVEKIT_API_KEY: optionalString,
   LIVEKIT_API_SECRET: optionalString,
+
+  // Automatic encrypted database backup (Prompt 9.7 FE10)
+  BACKUP_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false')
+    .transform((v) => v === 'true'),
+  BACKUP_ENCRYPTION_KEY: optionalString.refine(
+    (val) => {
+      if (!val) return true;
+      return /^[0-9a-fA-F]{64}$/.test(val);
+    },
+    {
+      error:
+        'BACKUP_ENCRYPTION_KEY must be a 64-character hex string (32 random bytes)',
+    }
+  ),
+  BACKUP_RETENTION_COUNT: z.coerce.number().int().min(1).max(30).default(7),
 });
 
 export function parseEnv(rawEnv = process.env) {

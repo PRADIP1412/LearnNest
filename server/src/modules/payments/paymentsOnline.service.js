@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { Invoice } from '../../models/Invoice.js';
 import { Payment } from '../../models/Payment.js';
+import { Refund } from '../../models/Refund.js';
 import { Enrollment } from '../../models/Enrollment.js';
 import { Batch } from '../../models/Batch.js';
 import { User } from '../../models/User.js';
@@ -26,6 +27,7 @@ import {
 } from '../../services/razorpay.service.js';
 import { buildReceiptPdfBuffer } from '../../services/receiptPdf.service.js';
 import { getInstituteSettings } from '../../services/settings.service.js';
+import { handleRazorpayRefundWebhook } from './refunds.service.js';
 
 function buildTargetKey({ studentId, amount, invoiceIds }) {
   const sorted = [...new Set(invoiceIds.map(String))].sort();
@@ -452,7 +454,7 @@ export async function verifyRazorpayPayment({ actor, data }) {
   };
 }
 
-export async function handleRazorpayWebhook({ rawBodyBuffer, signature }) {
+export async function handleRazorpayWebhook({ rawBodyBuffer, signature, eventId = null }) {
   const validSig = verifyWebhookSignature({ rawBodyBuffer, signature });
   if (!validSig) {
     throw new AppError('Invalid webhook signature.', {
@@ -472,6 +474,14 @@ export async function handleRazorpayWebhook({ rawBodyBuffer, signature }) {
   }
 
   const event = payload?.event;
+  if (
+    event === 'refund.created' ||
+    event === 'refund.processed' ||
+    event === 'refund.failed'
+  ) {
+    const rzpRefund = payload?.payload?.refund?.entity;
+    return handleRazorpayRefundWebhook({ event, eventId, rzpRefund });
+  }
   if (event === 'payment.captured' || event === 'order.paid') {
     const rzpPayment = payload?.payload?.payment?.entity;
     if (!rzpPayment?.id || !rzpPayment?.order_id) {
@@ -601,12 +611,31 @@ export async function resolveUnallocatedPayment({ actorId, paymentId, data }) {
         );
       }
 
+      // Prompt 9.7 #1: Keep gateway excess refunds strictly separate from manual resolution!
+      if ((payment.unallocatedGatewayPending || 0) > 0) {
+        throw new AppError(
+          `Cannot resolve excess manually while a Razorpay excess refund (${formatINR(payment.unallocatedGatewayPending)}) is pending confirmation.`,
+          { statusCode: 409, code: 'EXCESS_GATEWAY_REFUND_PENDING' }
+        );
+      }
+      const remainingExcess = Math.max(
+        0,
+        (payment.unallocatedAmount || 0) - (payment.unallocatedGatewayRefunded || 0)
+      );
+      if (remainingExcess <= 0) {
+        throw new AppError(
+          'All unallocated excess on this payment has already been refunded via Razorpay.',
+          { statusCode: 409, code: 'EXCESS_ALREADY_GATEWAY_REFUNDED' }
+        );
+      }
+
       if (data.action === 'refund') {
         updatedPayment = await Payment.findOneAndUpdate(
           { _id: payment._id, unallocatedStatus: 'pending_review' },
           {
             $set: {
               unallocatedStatus: 'refunded',
+              unallocatedManualRefunded: remainingExcess,
               unallocatedRefundRef: data.refundRef.trim(),
               unallocatedResolutionNote: data.note.trim(),
               unallocatedResolvedBy: actorId,
@@ -631,7 +660,7 @@ export async function resolveUnallocatedPayment({ actorId, paymentId, data }) {
           after: {
             unallocatedStatus: 'refunded',
             refundRef: data.refundRef.trim(),
-            amount: payment.unallocatedAmount,
+            amount: remainingExcess,
           },
           session,
         });
@@ -652,7 +681,7 @@ export async function resolveUnallocatedPayment({ actorId, paymentId, data }) {
         }
 
         const state = computeInvoiceState(inv, todayIST);
-        const excess = payment.unallocatedAmount;
+        const excess = remainingExcess;
         if (excess > state.totalDue) {
           throw new AppError(
             `Unallocated excess (${formatINR(excess)}) exceeds this invoice's due balance (${formatINR(state.totalDue)}). Choose an invoice with at least ${formatINR(excess)} due, or mark refunded.`,
@@ -737,10 +766,13 @@ export async function generateReceiptPdfForPayment({ actor, paymentId }) {
     });
   }
 
-  const [student, reversal] = await Promise.all([
+  const [student, reversal, refunds] = await Promise.all([
     User.findById(payment.studentId).select('name username studentProfile.admissionNo').lean(),
     Payment.findOne({ kind: 'reversal', reversesPaymentId: payment._id })
       .select('paidDate note')
+      .lean(),
+    Refund.find({ paymentId: payment._id, status: { $in: ['pending', 'processed'] } })
+      .sort({ createdAt: 1 })
       .lean(),
   ]);
 
@@ -793,6 +825,7 @@ export async function generateReceiptPdfForPayment({ actor, paymentId }) {
     reversed: Boolean(reversal),
     reversalReason: reversal?.note || '',
     reversalDate: reversal?.paidDate || '',
+    refunds,
     institute,
   });
 

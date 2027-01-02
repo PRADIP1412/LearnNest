@@ -4,6 +4,7 @@ import {
   CalendarOff,
   CheckSquare,
   ClipboardList,
+  Database,
   FileBarChart2,
   FileQuestion,
   FileText,
@@ -52,6 +53,7 @@ const ADMIN_NAV = [
   { to: '/admin/activity-logs', label: 'Activity Logs', icon: History },
   { to: '/admin/reports', label: 'Reports', icon: FileBarChart2 },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
+  { to: '/admin/backups', label: 'Backups', icon: Database },
   { to: '/profile', label: 'Profile', icon: UserCircle },
 ];
 

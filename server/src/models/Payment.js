@@ -120,6 +120,11 @@ const paymentSchema = new Schema(
       default: 0,
       min: 0,
     },
+    unallocatedManualRefunded: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     unallocatedResolvedBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -128,6 +133,38 @@ const paymentSchema = new Schema(
     unallocatedResolvedAt: {
       type: Date,
       default: null,
+    },
+    // Razorpay gateway refund totals (Prompt 9.7 FE10).
+    // Kept strictly SEPARATE from manual `unallocatedStatus: 'refunded'` so excess is never subtracted twice.
+    refundedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    refundPendingAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    unallocatedGatewayRefunded: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    unallocatedGatewayPending: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    allocatedGatewayRefunded: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    allocatedGatewayPending: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     receiptNo: {
       type: String,

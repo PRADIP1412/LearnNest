@@ -14,6 +14,11 @@ import {
   resolveUnallocatedPayment,
   verifyRazorpayPayment,
 } from './paymentsOnline.service.js';
+import {
+  initiateRazorpayRefund,
+  listRefundsForPayment,
+  previewRazorpayRefund,
+} from './refunds.service.js';
 
 export const listPaymentsController = asyncHandler(async (req, res) => {
   const { payments, meta } = await listPayments({
@@ -71,6 +76,7 @@ export const webhookController = asyncHandler(async (req, res) => {
   const result = await handleRazorpayWebhook({
     rawBodyBuffer: req.body,
     signature: req.get('X-Razorpay-Signature'),
+    eventId: req.get('X-Razorpay-Event-Id') || null,
   });
   return sendSuccess(res, result);
 });
@@ -100,4 +106,30 @@ export const getReceiptPdfController = asyncHandler(async (req, res) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   return res.status(200).send(buffer);
+});
+
+export const previewRefundController = asyncHandler(async (req, res) => {
+  const preview = await previewRazorpayRefund({
+    paymentId: req.validated.params.id,
+    data: req.validated.body,
+  });
+  return sendSuccess(res, { preview });
+});
+
+export const initiateRefundController = asyncHandler(async (req, res) => {
+  const result = await initiateRazorpayRefund({
+    actorId: req.user._id,
+    paymentId: req.validated.params.id,
+    data: req.validated.body,
+    headerIdempotencyKey: req.get('Idempotency-Key'),
+  });
+  const statusCode = result.uncertain ? 202 : result.duplicate ? 200 : 201;
+  return sendSuccess(res, result, { statusCode });
+});
+
+export const listPaymentRefundsController = asyncHandler(async (req, res) => {
+  const result = await listRefundsForPayment({
+    paymentId: req.validated.params.id,
+  });
+  return sendSuccess(res, result);
 });

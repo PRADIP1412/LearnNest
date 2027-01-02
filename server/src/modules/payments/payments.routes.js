@@ -7,8 +7,11 @@ import {
   checkOrderStatusController,
   createOrderController,
   getReceiptPdfController,
+  initiateRefundController,
+  listPaymentRefundsController,
   listPaymentsController,
   previewOfflinePaymentController,
+  previewRefundController,
   recordOfflinePaymentController,
   resolveUnallocatedController,
   reversePaymentController,
@@ -17,10 +20,12 @@ import {
 import {
   createOfflinePaymentSchema,
   createRazorpayOrderSchema,
+  initiateRefundSchema,
   listPaymentsQuerySchema,
   orderIdParamsSchema,
   paymentIdParamsSchema,
   previewOfflinePaymentSchema,
+  refundPreviewSchema,
   resolveUnallocatedSchema,
   reversePaymentSchema,
   verifyRazorpaySchema,
@@ -92,6 +97,28 @@ router.post(
   requireRole('admin'),
   validate({ params: paymentIdParamsSchema, body: reversePaymentSchema }),
   reversePaymentController
+);
+
+// Razorpay test-mode refunds (admin only; accountant strictly blocked by allowlist + requireRole)
+router.post(
+  '/:id/refund/preview',
+  requireRole('admin'),
+  validate({ params: paymentIdParamsSchema, body: refundPreviewSchema }),
+  previewRefundController
+);
+
+router.post(
+  '/:id/refund',
+  requireRole('admin'),
+  validate({ params: paymentIdParamsSchema, body: initiateRefundSchema }),
+  initiateRefundController
+);
+
+router.get(
+  '/:id/refunds',
+  requireRole('admin'),
+  validate({ params: paymentIdParamsSchema }),
+  listPaymentRefundsController
 );
 
 export default router;

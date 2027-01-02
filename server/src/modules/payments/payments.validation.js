@@ -104,3 +104,33 @@ export const reversePaymentSchema = z
       .max(240, { error: 'Reason must be at most 240 characters' }),
   })
   .strict();
+
+export const refundPreviewSchema = z
+  .object({
+    amount: z
+      .number({ error: 'Refund amount (in paise) is required' })
+      .int({ error: 'Amount must be a whole number in paise' })
+      .min(100, { error: 'Minimum refund amount is ₹1.00' }),
+    scope: z.enum(['unallocated_only', 'allocated'], {
+      error: 'Scope must be unallocated_only or allocated',
+    }),
+  })
+  .strict();
+
+export const initiateRefundSchema = z
+  .object({
+    amount: z
+      .number({ error: 'Refund amount (in paise) is required' })
+      .int({ error: 'Amount must be a whole number in paise' })
+      .min(100, { error: 'Minimum refund amount is ₹1.00' }),
+    scope: z.enum(['unallocated_only', 'allocated'], {
+      error: 'Scope must be unallocated_only or allocated',
+    }),
+    reason: z
+      .string({ error: 'A refund reason is required' })
+      .trim()
+      .min(3, { error: 'Reason must be at least 3 characters' })
+      .max(300, { error: 'Reason must be at most 300 characters' }),
+    idempotencyKey: z.string().trim().min(8).max(120).optional(),
+  })
+  .strict();

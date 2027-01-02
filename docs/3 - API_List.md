@@ -228,3 +228,19 @@ Base path /api/v1 · A = Admin, T = Teacher, S = Student, P = Parent
 | notification:new | New notification for a user |
 
 The socket checks the login token and allows joining only rooms the user belongs to.
+
+## 11. Refunds & Backups (Prompt 9.7 — FE10, Admin Only)
+
+Accountant and all non-admin roles receive `403 FORBIDDEN` on every route below (enforced by both `requireRole('admin')` and the central accountant allowlist).
+
+| Endpoint | Who | Checks and errors | IDs |
+|---|---|---|---|
+| POST /payments/:id/refund/preview | A | Test-mode (`rzp_test_*`) captured online payments only; caps `unallocated_only` and `allocated` separately; previews live invoice reopenings, `closedAtPaidAmount`, and current IST late fines | FE10 |
+| POST /payments/:id/refund | A | Requires `Idempotency-Key` (`409` on payload mismatch); reserves pending hold atomically under `feeLockSeq` before single Razorpay call (no blind retry); returns `202` on timeout/5xx; blocks when reversal exists (`409`); live invoice updates applied only on `processed` | FE10 |
+| GET /payments/:id/refunds | A | Lists payment refunds + separated summary (`manualExcessRefunded`, `unallocatedGatewayRefunded`, `remainingExcess`, `remainingAllocated`, `dashboardExternalAmount`, `safeOverallCap`) | FE10 |
+| GET /refunds | A | Paginated refunds list (`status`, `origin`, `studentId`, `needsReconcile`, `fromDate`, `toDate`) | FE10 |
+| POST /refunds/:id/check-status | A | Fetches refund by `razorpayRefundId` or scans `fetchMultipleRefund` matching `receiptTag`; confirmed `processed` applied once even if previously marked `failed` | FE10 |
+| POST /refunds/:id/mark-failed | A | Timed-out pending refunds without `razorpayRefundId` only, after prior not-found check and 15-min wait, with `confirm: true`; runs one final Razorpay check first | FE10 |
+| POST /payments/webhook | Public (HMAC) | Extended for `refund.created`, `refund.processed`, `refund.failed`; dedupes `X-Razorpay-Event-Id`; never downgrades `processed`; dashboard refunds on our payments are flagged (`origin: 'dashboard'`, `needsManualReconcile: true`) and notify admins | FE10 |
+| GET /backups, GET /backups/:id | A | Status, retention, key fingerprint (never the key), last success/failure, limits & recent runs | FE10 |
+| POST /backups/run | A | Triggers manual compressed + AES-256-GCM encrypted backup to private Cloudinary raw chunks (`<= 8 MB`) + encrypted `manifest.enc`; `409` if already running; `503` if key missing | FE10 |

@@ -3,6 +3,7 @@ import { getNow, getTodayIST } from '../utils/clock.js';
 import { ensureAutoDailyQuizzesForDate } from '../services/quizzesAndOffline.service.js';
 import { runAutoResolveDoubtsSweep } from '../services/doubts.service.js';
 import { runFeeReminders } from '../services/feeReminder.service.js';
+import { runDatabaseBackup } from '../services/backup.service.js';
 
 const CLAIM_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -101,6 +102,11 @@ export function getDailyCatchUpJobs() {
       name: 'feeReminders',
       scheduledMinutesIST: 9 * 60, // 09:00 IST
       runner: () => runFeeReminders({ stage: 'all' }),
+    },
+    {
+      name: 'dbBackup',
+      scheduledMinutesIST: 3 * 60, // 03:00 IST (no-op unless BACKUP_ENABLED=true)
+      runner: () => runDatabaseBackup({ trigger: 'catchup' }),
     },
   ];
 }

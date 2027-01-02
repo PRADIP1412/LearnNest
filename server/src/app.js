@@ -41,6 +41,8 @@ import salariesRoutes from './modules/salaries/salaries.routes.js';
 import feePlansRoutes from './modules/feePlans/feePlans.routes.js';
 import invoicesRoutes from './modules/invoices/invoices.routes.js';
 import paymentsRoutes from './modules/payments/payments.routes.js';
+import refundsRoutes from './modules/payments/refunds.routes.js';
+import backupsRoutes from './modules/backups/backups.routes.js';
 import { webhookController } from './modules/payments/payments.controller.js';
 import feesRoutes from './modules/fees/fees.routes.js';
 import reportsRoutes from './modules/reports/reports.routes.js';
@@ -195,6 +197,8 @@ export function createApp({
   app.use('/api/v1/fee-plans', feePlansRoutes);
   app.use('/api/v1/invoices', invoicesRoutes);
   app.use('/api/v1/payments', paymentsRoutes);
+  app.use('/api/v1/refunds', refundsRoutes);
+  app.use('/api/v1/backups', backupsRoutes);
   app.use('/api/v1/fees', feesRoutes);
   app.use('/api/v1/reports', reportsRoutes);
   app.use('/api/v1/attendance', attendanceRoutes);

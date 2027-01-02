@@ -83,6 +83,7 @@ const PublicAdmissionPage = lazy(() => import('../features/comms/pages/PublicAdm
 const MyTicketsPage = lazy(() => import('../features/comms/pages/MyTicketsPage.jsx'));
 const AdminTicketsPage = lazy(() => import('../features/comms/pages/AdminTicketsPage.jsx'));
 const AdminSettingsPage = lazy(() => import('../features/comms/pages/AdminSettingsPage.jsx'));
+const AdminBackupsPage = lazy(() => import('../features/comms/pages/AdminBackupsPage.jsx'));
 const RevisionPage = lazy(() => import('../features/ai/pages/RevisionPage.jsx'));
 const AiTutorPage = lazy(() => import('../features/ai/pages/AiTutorPage.jsx'));
 const StudentXpPage = lazy(() => import('../features/gamification/pages/StudentXpPage.jsx'));
@@ -213,6 +214,7 @@ const router = createBrowserRouter([
               { path: 'tickets', element: <LazyPage Component={AdminTicketsPage} /> },
               { path: 'reports', element: <LazyPage Component={ReportsPage} /> },
               { path: 'settings', element: <LazyPage Component={AdminSettingsPage} /> },
+              { path: 'backups', element: <LazyPage Component={AdminBackupsPage} /> },
               { path: 'fees', element: <LazyPage Component={AdminFeesPage} /> },
               { path: 'fees/students/:id', element: <LazyPage Component={AdminStudentLedgerPage} /> },
               { path: 'salaries', element: <LazyPage Component={SalariesPage} /> },

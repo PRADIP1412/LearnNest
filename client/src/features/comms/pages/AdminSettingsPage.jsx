@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, Save, Trash2 } from 'lucide-react';
+import { Database, ExternalLink, Save, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -166,15 +167,24 @@ export default function AdminSettingsPage() {
         title="Institute Settings"
         description="Configure branding, public website, email limits, attendance alerts, and daily quiz defaults."
         actions={
-          <a
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-sm font-medium text-text hover:border-primary/50"
-          >
-            <ExternalLink className="h-4 w-4 text-primary" aria-hidden="true" />
-            <span>Preview Website</span>
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/admin/backups"
+              className="inline-flex h-9 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-sm font-medium text-text hover:border-primary/50"
+            >
+              <Database className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Backups</span>
+            </Link>
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-input border border-border bg-surface px-3 text-sm font-medium text-text hover:border-primary/50"
+            >
+              <ExternalLink className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span>Preview Website</span>
+            </a>
+          </div>
         }
       />
 

@@ -102,6 +102,7 @@ export async function buildReceiptPdfBuffer({
   reversed = false,
   reversalReason = '',
   reversalDate = '',
+  refunds = [],
   institute = null,
 }) {
   const instName = institute?.instituteName || 'LearnNest Tuition';
@@ -242,7 +243,54 @@ export async function buildReceiptPdfBuffer({
     doc.font('NotoBold').fontSize(12).fillColor('#1F2A30');
     doc.text('Total Received', 56, y, { width: 350 });
     doc.text(formatINR(payment.amount || 0), 420, y, { width: 119, align: 'right' });
-    y += 28;
+    y += 26;
+
+    // Prompt 9.7 FE10: Show Razorpay refunds & net retained amount separately on receipts.
+    const processedRefunds = (refunds || []).filter((r) => r.status === 'processed');
+    const pendingRefunds = (refunds || []).filter((r) => r.status === 'pending');
+    if (processedRefunds.length > 0 || pendingRefunds.length > 0) {
+      doc.moveTo(48, y).lineTo(547, y).strokeColor('#E3E0D8').stroke();
+      y += 8;
+      doc.font('NotoBold').fontSize(10).fillColor('#B3261E').text('Refunds', 56, y);
+      y += 16;
+      doc.font('NotoRegular').fontSize(9).fillColor('#1F2A30');
+      let refundedTotal = 0;
+      for (const rf of processedRefunds) {
+        refundedTotal += Number(rf.amount || 0);
+        const tag = rf.origin === 'dashboard' ? ' [Dashboard]' : '';
+        const scopeLabel = rf.scope === 'unallocated_only' ? 'excess' : rf.scope;
+        doc.text(
+          `${rf.processedDate || '—'} · ${rf.razorpayRefundId || 'Refund'} (${scopeLabel})${tag}`,
+          56,
+          y,
+          { width: 350 }
+        );
+        doc.fillColor('#B3261E').text(`-${formatINR(rf.amount || 0)}`, 420, y, { width: 119, align: 'right' });
+        doc.fillColor('#1F2A30');
+        y += 16;
+      }
+      for (const rf of pendingRefunds) {
+        doc.fillColor('#A34F0A').text(
+          `Pending · ${rf.razorpayRefundId || rf.receiptTag || 'Refund'} (awaiting Razorpay confirmation)`,
+          56,
+          y,
+          { width: 350 }
+        );
+        doc.text(formatINR(rf.amount || 0), 420, y, { width: 119, align: 'right' });
+        doc.fillColor('#1F2A30');
+        y += 16;
+      }
+      if (refundedTotal > 0) {
+        const netRetained = Math.max(0, Number(payment.amount || 0) - refundedTotal);
+        y += 4;
+        doc.font('NotoBold').fontSize(10.5).fillColor('#0F766E');
+        doc.text('Net Retained', 56, y, { width: 350 });
+        doc.text(formatINR(netRetained), 420, y, { width: 119, align: 'right' });
+        doc.fillColor('#1F2A30');
+        y += 22;
+      }
+    }
+    y += 4;
 
     if (payment.note) {
       doc.font('NotoRegular').fontSize(9).fillColor('#5B6770').text(`Note: ${payment.note}`, 56, y, { width: 480 });

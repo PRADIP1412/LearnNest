@@ -47,6 +47,8 @@ import {
   useUpdateFeePlanMutation,
 } from '../api/useFees.js';
 import { AdminFeeReportsPanel } from '../components/AdminFeeReportsPanel.jsx';
+import { AdminRefundModal } from '../components/AdminRefundModal.jsx';
+import { AdminRefundsPanel } from '../components/AdminRefundsPanel.jsx';
 import { AdminUnallocatedPanel } from '../components/AdminUnallocatedPanel.jsx';
 import { paiseToInputString, parseRupeesToPaise } from '../utils/moneyInput.js';
 
@@ -120,6 +122,9 @@ export default function AdminFeesPage() {
   // Reverse payment modal
   const [reverseTarget, setReverseTarget] = useState(null);
   const [reverseReason, setReverseReason] = useState('');
+
+  // Razorpay refund modal (admin only)
+  const [refundTarget, setRefundTarget] = useState(null);
 
   const openCreatePlan = () => {
     setPlanForm({
@@ -451,6 +456,16 @@ export default function AdminFeesPage() {
               PDF
             </Button>
           )}
+          {isAdmin && p.kind === 'payment' && p.status === 'success' && p.method === 'razorpay' && !p.reversed && (
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={RotateCcw}
+              onClick={() => setRefundTarget(p)}
+            >
+              Refund
+            </Button>
+          )}
           {isAdmin && p.kind === 'payment' && p.status === 'success' && !p.reversed ? (
             <Button
               size="sm"
@@ -528,6 +543,7 @@ export default function AdminFeesPage() {
               { value: 'not-billed', label: 'Not Billed' },
               { value: 'defaulters', label: 'Defaulters' },
               { value: 'payments', label: 'Payments' },
+              ...(isAdmin ? [{ value: 'refunds', label: 'Refunds' }] : []),
               ...(isAdmin ? [{ value: 'unallocated', label: 'Unallocated' }] : []),
               { value: 'reports', label: 'Reports' },
             ]}
@@ -535,7 +551,7 @@ export default function AdminFeesPage() {
         </div>
 
         <div className="p-4 sm:p-5 space-y-4">
-          {activeTab !== 'payments' && activeTab !== 'unallocated' && activeTab !== 'reports' && (
+          {activeTab !== 'payments' && activeTab !== 'refunds' && activeTab !== 'unallocated' && activeTab !== 'reports' && (
             <div className="flex flex-wrap gap-3">
               <div className="w-full sm:w-64">
                 <Input
@@ -612,6 +628,8 @@ export default function AdminFeesPage() {
               </>
             )
           )}
+          {activeTab === 'refunds' && <AdminRefundsPanel />}
+
           {activeTab === 'unallocated' && <AdminUnallocatedPanel />}
 
           {activeTab === 'reports' && <AdminFeeReportsPanel />}
@@ -833,6 +851,8 @@ export default function AdminFeesPage() {
           </div>
         )}
       </Modal>
+
+      <AdminRefundModal payment={refundTarget} onClose={() => setRefundTarget(null)} />
     </div>
   );
 }

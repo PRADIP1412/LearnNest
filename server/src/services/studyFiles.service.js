@@ -401,8 +401,11 @@ export async function cleanupOrphanedStudyUploads({
         continue;
       }
       for (const r of resources) {
-        // Double-guard: strictly refuse deleting anything outside this database's folder prefix!
-        if (!String(r.public_id || '').startsWith(prefix)) continue;
+        // Double-guard: strictly refuse deleting anything outside this database's folder prefix
+        // and NEVER touch database backups!
+        const pid = String(r.public_id || '');
+        if (!pid.startsWith(prefix)) continue;
+        if (pid.includes('/backups/')) continue;
         checkedCount += 1;
         const createdMs = r.created_at ? new Date(r.created_at).getTime() : 0;
         if (!createdMs || nowMs - createdMs < maxAgeMs) continue;

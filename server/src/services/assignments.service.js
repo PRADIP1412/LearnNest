@@ -7,6 +7,7 @@ import { Question } from '../models/Question.js';
 import { Doubt } from '../models/Doubt.js';
 import { Message } from '../models/Message.js';
 import { Setting } from '../models/Setting.js';
+import { Backup } from '../models/Backup.js';
 import { Subject } from '../models/Subject.js';
 import { Submission } from '../models/Submission.js';
 import { User } from '../models/User.js';
@@ -1026,7 +1027,7 @@ export async function runAssignmentReminderSweep(now = getNow()) {
  * Cleans up orphaned private study/submission uploads older than 24 hours.
  */
 export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
-  const [mats, asgns, subs, questions, doubts, messages, subjects, settingsDocs] = await Promise.all([
+  const [mats, asgns, subs, questions, doubts, messages, subjects, settingsDocs, backups] = await Promise.all([
     Material.find({}).select('files.publicId').lean(),
     Assignment.find({}).select('files.publicId').lean(),
     Submission.find({}).select('files.publicId').lean(),
@@ -1035,6 +1036,7 @@ export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
     Message.find({}).select('+deletedFileBackup file.publicId').lean(),
     Subject.find({}).select('+draft syllabus.file.publicId units.file.publicId books.file.publicId').lean(),
     Setting.find({}).select('logo.publicId').lean(),
+    Backup.find({ status: { $ne: 'pruned' } }).select('chunks.publicId manifestPublicId').lean(),
   ]);
   const referenced = new Set();
   for (const doc of [...mats, ...asgns, ...subs]) {
@@ -1074,6 +1076,13 @@ export async function runOrphanUploadCleanupSweep(nowMs = Date.now()) {
   // Correction #4: ALWAYS treat institute logo as referenced!
   for (const st of settingsDocs) {
     if (st?.logo?.publicId) referenced.add(st.logo.publicId);
+  }
+  // Prompt 9.7 FE10: ALWAYS treat non-pruned backup chunks & manifests as referenced!
+  for (const bk of backups) {
+    if (bk?.manifestPublicId) referenced.add(bk.manifestPublicId);
+    for (const c of bk.chunks || []) {
+      if (c?.publicId) referenced.add(c.publicId);
+    }
   }
   return cleanupOrphanedStudyUploads({ referencedPublicIds: referenced, nowMs });
 }

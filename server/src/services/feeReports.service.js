@@ -1,4 +1,5 @@
 import { Payment } from '../models/Payment.js';
+import { Refund } from '../models/Refund.js';
 import { Invoice } from '../models/Invoice.js';
 import { Enrollment } from '../models/Enrollment.js';
 import { Batch } from '../models/Batch.js';
@@ -46,9 +47,11 @@ function emptyBucket(key) {
     allocatedCollected: 0,
     unallocatedCollected: 0,
     reversedAmount: 0,
+    refundedAmount: 0,
     netCollected: 0,
     paymentCount: 0,
     reversalCount: 0,
+    refundCount: 0,
   };
 }
 
@@ -144,10 +147,26 @@ export async function buildFeeReport({
     if (end) filter.paidDate.$lte = end;
   }
 
-  const entries = await Payment.find(filter)
-    .select('kind amount unallocatedAmount allocations method paidDate')
-    .sort({ paidDate: 1 })
-    .lean();
+  const refundFilter = {
+    status: 'processed',
+    processedDate: { $ne: null },
+  };
+  if (start || end) {
+    refundFilter.processedDate = {};
+    if (start) refundFilter.processedDate.$gte = start;
+    if (end) refundFilter.processedDate.$lte = end;
+  }
+
+  const [entries, refunds] = await Promise.all([
+    Payment.find(filter)
+      .select('kind amount unallocatedAmount allocations method paidDate')
+      .sort({ paidDate: 1 })
+      .lean(),
+    Refund.find(refundFilter)
+      .select('amount processedDate origin scope')
+      .sort({ processedDate: 1 })
+      .lean(),
+  ]);
 
   const totals = emptyBucket('TOTAL');
   const buckets = new Map();
@@ -190,6 +209,27 @@ export async function buildFeeReport({
     }
   }
 
+  // Prompt 9.7 FE10: Processed Razorpay refunds appear strictly on their own `processedDate`
+  // separate from bookkeeping reversals so collections always match Razorpay.
+  for (const rf of refunds) {
+    let key = rf.processedDate;
+    if (view === 'monthly') key = String(rf.processedDate).slice(0, 7);
+    else if (view === 'fy') key = getFinancialYearCode(rf.processedDate);
+    else if (view === 'by_method') key = 'razorpay';
+
+    if (!buckets.has(key)) buckets.set(key, emptyBucket(key));
+    const b = buckets.get(key);
+    const amt = Number(rf.amount) || 0;
+
+    b.refundedAmount += amt;
+    b.netCollected -= amt;
+    b.refundCount += 1;
+
+    totals.refundedAmount += amt;
+    totals.netCollected -= amt;
+    totals.refundCount += 1;
+  }
+
   const rows = [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key));
   return {
     view,
@@ -230,20 +270,24 @@ export function feeReportToCsv(report) {
     'Period / Method',
     'Payments',
     'Reversals',
+    'Refunds',
     'Allocated (INR)',
     'Unallocated (INR)',
     'Gross Collected (INR)',
     'Reversed (INR)',
+    'Refunded (INR)',
     'Net Collected (INR)',
   ];
   const rows = report.rows.map((r) => [
     r.key,
     r.paymentCount,
     r.reversalCount,
+    r.refundCount || 0,
     (r.allocatedCollected / 100).toFixed(2),
     (r.unallocatedCollected / 100).toFixed(2),
     (r.grossCollected / 100).toFixed(2),
     (r.reversedAmount / 100).toFixed(2),
+    ((r.refundedAmount || 0) / 100).toFixed(2),
     (r.netCollected / 100).toFixed(2),
   ]);
   return buildCsvDocument(headers, rows);

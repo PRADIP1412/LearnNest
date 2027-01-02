@@ -17,6 +17,9 @@ export const feeKeys = {
   feeImpact: (enrollmentId, date) => ['enrollments', 'fee-impact', enrollmentId, date || 'today'],
   feeBatches: (params) => ['fees', 'batches', params],
   feeStudents: (params) => ['fees', 'students', params],
+  refunds: ['refunds'],
+  refundList: (params) => ['refunds', 'list', params],
+  paymentRefunds: (paymentId) => ['payments', 'refunds', paymentId],
 };
 
 export function useFeeBatchesQuery(params = {}, { enabled = true } = {}) {
@@ -249,6 +252,82 @@ export function useResolveUnallocatedMutation() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: feeKeys.invoices });
       qc.invalidateQueries({ queryKey: feeKeys.payments });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+// Prompt 9.7 FE10: Razorpay refund hooks (admin only)
+export function usePaymentRefundsQuery(paymentId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: feeKeys.paymentRefunds(paymentId),
+    queryFn: async () => (await apiClient.get(`/payments/${paymentId}/refunds`)).data,
+    enabled: Boolean(paymentId) && enabled,
+    staleTime: 5 * 1000,
+  });
+}
+
+export function usePreviewRefundMutation() {
+  return useMutation({
+    mutationFn: async ({ id, amount, scope }) =>
+      (await apiClient.post(`/payments/${id}/refund/preview`, { amount, scope })).data.preview,
+  });
+}
+
+export function useInitiateRefundMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, idempotencyKey, ...payload }) =>
+      (
+        await apiClient.post(`/payments/${id}/refund`, payload, {
+          headers: { 'Idempotency-Key': idempotencyKey },
+        })
+      ).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: feeKeys.refunds });
+      qc.invalidateQueries({ queryKey: feeKeys.payments });
+      qc.invalidateQueries({ queryKey: feeKeys.invoices });
+      qc.invalidateQueries({ queryKey: ['reports', 'fees'] });
+      qc.invalidateQueries({ queryKey: activityLogsKeys.all });
+    },
+  });
+}
+
+export function useRefundsQuery(params = {}, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: feeKeys.refundList(params),
+    queryFn: async () => {
+      const res = await apiClient.get('/refunds', { params: clean(params) });
+      return { refunds: res.data?.refunds || [], meta: res.meta };
+    },
+    enabled,
+    staleTime: 10 * 1000,
+  });
+}
+
+export function useCheckRefundStatusMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (refundId) =>
+      (await apiClient.post(`/refunds/${refundId}/check-status`)).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: feeKeys.refunds });
+      qc.invalidateQueries({ queryKey: feeKeys.payments });
+      qc.invalidateQueries({ queryKey: feeKeys.invoices });
+      qc.invalidateQueries({ queryKey: ['reports', 'fees'] });
+    },
+  });
+}
+
+export function useMarkRefundFailedMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, confirm, reason }) =>
+      (await apiClient.post(`/refunds/${id}/mark-failed`, { confirm, reason })).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: feeKeys.refunds });
+      qc.invalidateQueries({ queryKey: feeKeys.payments });
+      qc.invalidateQueries({ queryKey: feeKeys.invoices });
       qc.invalidateQueries({ queryKey: activityLogsKeys.all });
     },
   });

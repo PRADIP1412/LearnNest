@@ -39,6 +39,7 @@ import {
   useReversePaymentMutation,
   useUpdateInvoiceMutation,
 } from '../api/useFees.js';
+import { AdminRefundModal } from '../components/AdminRefundModal.jsx';
 import {
   generateIdempotencyKey,
   invoiceStatusMeta,
@@ -102,6 +103,9 @@ export default function AdminStudentLedgerPage() {
   // Reverse modal
   const [reverseTarget, setReverseTarget] = useState(null);
   const [reverseReason, setReverseReason] = useState('');
+
+  // Razorpay refund modal (admin only)
+  const [refundTarget, setRefundTarget] = useState(null);
 
   const student = isAdmin
     ? studentQuery.data
@@ -450,6 +454,16 @@ export default function AdminStudentLedgerPage() {
                   ) : (
                     <>
                       <Badge variant="success">Paid</Badge>
+                      {isAdmin && p.method === 'razorpay' && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          leftIcon={RotateCcw}
+                          onClick={() => setRefundTarget(p)}
+                        >
+                          Refund
+                        </Button>
+                      )}
                       {isAdmin && (
                         <Button
                           size="sm"
@@ -615,6 +629,8 @@ export default function AdminStudentLedgerPage() {
           <Textarea label="Reason (required)" required rows={2} value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} />
         </form>
       </Modal>
+
+      <AdminRefundModal payment={refundTarget} onClose={() => setRefundTarget(null)} />
     </div>
   );
 }

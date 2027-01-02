@@ -30,7 +30,7 @@ describe('Stage 1 (8.2) — Startup catch-up daily jobs', () => {
 
   it('strictly excludes orphan file cleanup from startup catch-up jobs', () => {
     const names = getDailyCatchUpJobs().map((j) => j.name);
-    expect(names).toEqual(['dailyQuiz', 'doubtAutoResolve', 'feeReminders']);
+    expect(names).toEqual(['dailyQuiz', 'doubtAutoResolve', 'feeReminders', 'dbBackup']);
     expect(names).not.toContain('orphanCleanup');
   });
 

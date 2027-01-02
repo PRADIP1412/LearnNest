@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Invoice } from '../../models/Invoice.js';
 import { Payment } from '../../models/Payment.js';
+import { Refund } from '../../models/Refund.js';
 import { User } from '../../models/User.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { buildPaginationMeta, parsePagination } from '../../utils/pagination.js';
@@ -54,6 +55,12 @@ function serializePayment(p, { studentMap, actorMap, reversedSet, reversalReason
     unallocatedAppliedInvoiceId: p.unallocatedAppliedInvoiceId
       ? String(p.unallocatedAppliedInvoiceId)
       : null,
+    refundedAmount: p.refundedAmount || 0,
+    refundPendingAmount: p.refundPendingAmount || 0,
+    unallocatedGatewayRefunded: p.unallocatedGatewayRefunded || 0,
+    unallocatedGatewayPending: p.unallocatedGatewayPending || 0,
+    allocatedGatewayRefunded: p.allocatedGatewayRefunded || 0,
+    allocatedGatewayPending: p.allocatedGatewayPending || 0,
     failureReason: p.failureReason || '',
     paidAt: p.paidAt,
     paidDate: p.paidDate || toISTDateString(p.paidAt),
@@ -514,6 +521,18 @@ export async function reversePayment({ actorId, paymentId, reason }) {
           statusCode: 409,
           code: 'PAYMENT_ALREADY_REVERSED',
         });
+      }
+
+      // Prompt 9.7: Block bookkeeping reversal when ANY pending/processed gateway refund exists.
+      const existingRefund = await Refund.exists({
+        paymentId: pre._id,
+        status: { $in: ['pending', 'processed'] },
+      }).session(session);
+      if (existingRefund) {
+        throw new AppError(
+          'Cannot reverse this payment because it has a pending or processed Razorpay refund. Reconcile through refunds so money and invoices are never adjusted twice.',
+          { statusCode: 409, code: 'REVERSAL_BLOCKED_REFUND_EXISTS' }
+        );
       }
 
       const [rev] = await Payment.create(
